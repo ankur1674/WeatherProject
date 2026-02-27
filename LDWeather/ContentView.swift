@@ -1,27 +1,29 @@
 import SwiftUI
-import Charts
 import MapKit
 import Combine
+import SpriteKit
+import ActivityKit // NEW: Required for the Dynamic Island!
 
 struct ContentView: View {
     @StateObject private var weatherService = WeatherService()
-    @StateObject private var locationCompleter = LocationSearchCompleter()
     
-    @State private var expandedCard: String? = nil
+    @StateObject private var myCompleter = LocationSearchCompleter()
+    @StateObject private var herCompleter = LocationSearchCompleter()
     
     @State private var mySearchQuery = "Toronto"
     @State private var herSearchQuery = "Chicago"
-    
-    // NEW: Separate UI toggles so SwiftUI doesn't panic
     @State private var isSearchingMe = false
     @State private var isSearchingHer = false
     
-    enum SearchField: Hashable {
-        case me, her
-    }
+    @State private var isFlipped = false
+    @State private var planeRotation: Double = 0
+    
+    // NEW: Watches for when you swipe home!
+    @Environment(\.scenePhase) var scenePhase
+    
+    enum SearchField: Hashable { case me, her }
     @FocusState private var focusedField: SearchField?
     
-    // MARK: - Connection Engine
     var connectionBadge: (text: String, icon: String, color: Color)? {
         guard let mine = weatherService.myWeather, let hers = weatherService.herWeather else { return nil }
         let tempDiff = abs(mine.main.temp - hers.main.temp)
@@ -39,293 +41,319 @@ struct ContentView: View {
     }
     
     var body: some View {
-        let mySky = getSkyColor(for: weatherService.myWeather?.weather.first?.icon)
-        let herSky = getSkyColor(for: weatherService.herWeather?.weather.first?.icon)
-        
-        ZStack {
-            LinearGradient(gradient: Gradient(colors: [mySky, herSky]), startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .animation(.easeInOut(duration: 1.0), value: weatherService.myWeather?.main.temp)
+            let mySky = getSkyColor(for: weatherService.myWeather?.weather.first?.icon)
+            let herSky = getSkyColor(for: weatherService.herWeather?.weather.first?.icon)
             
-            VStack {
-                HStack {
-                    Image(systemName: getWeatherIcon(for: weatherService.myWeather?.weather.first?.description ?? ""))
-                        .font(.system(size: 220)).foregroundStyle(.white.opacity(0.15)).offset(x: -40, y: 60)
-                        .symbolEffect(.pulse, options: .repeating)
-                    Spacer()
-                }
-                Spacer()
-                HStack {
-                    Spacer()
-                    Image(systemName: getWeatherIcon(for: weatherService.herWeather?.weather.first?.description ?? ""))
-                        .font(.system(size: 220)).foregroundStyle(.white.opacity(0.15)).offset(x: 40, y: -20)
-                        .symbolEffect(.pulse, options: .repeating)
-                }
-            }.ignoresSafeArea().allowsHitTesting(false)
-            
-            ScrollView {
-                VStack(spacing: 30) {
-                    Text("Distance Weather").font(.largeTitle).bold().foregroundColor(.white)
-                    
-                    if let badge = connectionBadge {
-                        HStack {
-                            Image(systemName: badge.icon).foregroundColor(badge.color)
-                            Text(badge.text).font(.headline).foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 20).padding(.vertical, 10).background(.ultraThinMaterial).cornerRadius(20)
-                    } else { Color.clear.frame(height: 44) }
-                    
-                    HStack(alignment: .top, spacing: 20) {
-                        // MARK: - Left Card
-                        VStack(spacing: 12) {
-                            if isSearchingMe {
-                                // --- SEARCH MODE ---
-                                HStack {
-                                    Image(systemName: "magnifyingglass").font(.caption).foregroundColor(.white.opacity(0.7))
-                                    TextField("Search city...", text: $locationCompleter.searchQuery)
-                                        .focused($focusedField, equals: .me)
-                                        .onAppear { focusedField = .me } // NEW: Safely triggers keyboard after UI loads
-                                        .font(.headline)
-                                        .foregroundColor(.white)
-                                        .submitLabel(.search)
-                                        .onSubmit {
-                                            if let first = locationCompleter.completions.first {
-                                                mySearchQuery = "\(first.title), \(first.subtitle)"
-                                            } else if !locationCompleter.searchQuery.isEmpty {
-                                                mySearchQuery = locationCompleter.searchQuery
-                                            }
-                                            isSearchingMe = false
-                                            focusedField = nil
-                                            Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
-                                        }
-                                }
-                                
-                                Text("Current: \(weatherService.myWeather?.name ?? mySearchQuery)")
-                                    .font(.caption2)
-                                    .foregroundColor(.white.opacity(0.6))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.bottom, 5)
-                                
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        ForEach(locationCompleter.completions, id: \.title) { completion in
-                                            VStack(alignment: .leading) {
-                                                Text(completion.title).font(.subheadline).foregroundColor(.white)
-                                                if !completion.subtitle.isEmpty {
-                                                    Text(completion.subtitle).font(.caption2).foregroundColor(.white.opacity(0.7))
-                                                }
-                                                Divider().background(Color.white.opacity(0.3))
-                                            }
-                                            .contentShape(Rectangle())
-                                            .onTapGesture {
-                                                mySearchQuery = "\(completion.title), \(completion.subtitle)"
-                                                isSearchingMe = false
-                                                focusedField = nil
-                                                Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
-                                            }
-                                        }
-                                    }
-                                }
-                                .frame(maxHeight: 150)
-                                
-                            } else {
-                                // --- NORMAL WEATHER MODE ---
-                                HStack {
-                                    Text(weatherService.myWeather?.name ?? mySearchQuery).font(.headline)
-                                    Spacer()
-                                    Image(systemName: "magnifyingglass")
-                                        .font(.caption)
-                                        .foregroundColor(.white.opacity(0.9))
-                                        .padding(6)
-                                        .background(Color.white.opacity(0.2))
-                                        .clipShape(Circle())
-                                        .onTapGesture {
-                                            expandedCard = nil
-                                            locationCompleter.searchQuery = ""
-                                            isSearchingMe = true // Triggers the UI switch
-                                        }
-                                }
-                                
-                                VStack(spacing: 12) {
-                                    if let weather = weatherService.myWeather {
-                                        Text(getLocalTime(offset: weather.timezone)).font(.caption).foregroundColor(.white.opacity(0.8)).padding(.bottom, 5)
-                                        let description = weather.weather.first?.description ?? ""
-                                        Image(systemName: getWeatherIcon(for: description)).font(.system(size: 40)).symbolRenderingMode(.multicolor)
-                                        Text("\(Int(weather.main.temp))°C").font(.system(size: 45, weight: .bold))
-                                        Text(description.capitalized).font(.subheadline).multilineTextAlignment(.center)
-                                        Divider().background(Color.white.opacity(0.5)).padding(.horizontal, 10)
-                                        let outfit = getOutfit(for: weather.main.temp)
-                                        HStack(spacing: 6) {
-                                            Image(systemName: outfit.icon)
-                                            Text(outfit.text).font(.caption).fontWeight(.medium).lineLimit(2).minimumScaleFactor(0.6)
-                                        }.foregroundColor(.white.opacity(0.9))
-                                    } else { ProgressView() }
-                                }
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                        expandedCard = expandedCard == "Me" ? nil : "Me"
-                                    }
-                                }
-                            }
-                        }
-                        .padding(20)
-                        .frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial)
-                        .overlay(RoundedRectangle(cornerRadius: 25).stroke(expandedCard == "Me" ? Color.white : Color.clear, lineWidth: 2))
-                        .cornerRadius(25)
+            // 1. NEW: We wrap the ENTIRE app inside the GeometryReader to lock the screen dimensions
+            GeometryReader { geo in
+                ZStack {
+                    // LAYER 1: Cinematic Background Image + Color Tint
+                    ZStack {
+                        Image("AppBackground")
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            // 2. NEW: We force the image to exactly match the phone screen and clip the excess!
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .ignoresSafeArea()
                         
-                        // MARK: - Right Card
-                        VStack(spacing: 12) {
-                            if isSearchingHer {
-                                // --- SEARCH MODE ---
-                                HStack {
-                                    Image(systemName: "magnifyingglass").font(.caption).foregroundColor(.white.opacity(0.7))
-                                    TextField("Search city...", text: $locationCompleter.searchQuery)
-                                        .focused($focusedField, equals: .her)
-                                        .onAppear { focusedField = .her }
-                                        .font(.headline)
-                                        .foregroundColor(.white)
-                                        .submitLabel(.search)
-                                        .onSubmit {
-                                            if let first = locationCompleter.completions.first {
-                                                herSearchQuery = "\(first.title), \(first.subtitle)"
-                                            } else if !locationCompleter.searchQuery.isEmpty {
-                                                herSearchQuery = locationCompleter.searchQuery
-                                            }
-                                            isSearchingHer = false
-                                            focusedField = nil
-                                            Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
-                                        }
-                                }
-                                
-                                Text("Current: \(weatherService.herWeather?.name ?? herSearchQuery)")
-                                    .font(.caption2)
-                                    .foregroundColor(.white.opacity(0.6))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.bottom, 5)
-                                
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        ForEach(locationCompleter.completions, id: \.title) { completion in
-                                            VStack(alignment: .leading) {
-                                                Text(completion.title).font(.subheadline).foregroundColor(.white)
-                                                if !completion.subtitle.isEmpty {
-                                                    Text(completion.subtitle).font(.caption2).foregroundColor(.white.opacity(0.7))
-                                                }
-                                                Divider().background(Color.white.opacity(0.3))
-                                            }
-                                            .contentShape(Rectangle())
-                                            .onTapGesture {
-                                                herSearchQuery = "\(completion.title), \(completion.subtitle)"
-                                                isSearchingHer = false
-                                                focusedField = nil
-                                                Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
-                                            }
-                                        }
-                                    }
-                                }
-                                .frame(maxHeight: 150)
-                                
-                            } else {
-                                // --- NORMAL WEATHER MODE ---
-                                HStack {
-                                    Text(weatherService.herWeather?.name ?? herSearchQuery).font(.headline)
-                                    Spacer()
-                                    Image(systemName: "magnifyingglass")
-                                        .font(.caption)
-                                        .foregroundColor(.white.opacity(0.9))
-                                        .padding(6)
-                                        .background(Color.white.opacity(0.2))
-                                        .clipShape(Circle())
-                                        .onTapGesture {
-                                            expandedCard = nil
-                                            locationCompleter.searchQuery = ""
-                                            isSearchingHer = true
-                                        }
-                                }
-                                
-                                VStack(spacing: 12) {
-                                    if let weather = weatherService.herWeather {
-                                        Text(getLocalTime(offset: weather.timezone)).font(.caption).foregroundColor(.white.opacity(0.8)).padding(.bottom, 5)
-                                        let description = weather.weather.first?.description ?? ""
-                                        Image(systemName: getWeatherIcon(for: description)).font(.system(size: 40)).symbolRenderingMode(.multicolor)
-                                        Text("\(Int(weather.main.temp))°C").font(.system(size: 45, weight: .bold))
-                                        Text(description.capitalized).font(.subheadline).multilineTextAlignment(.center)
-                                        Divider().background(Color.white.opacity(0.5)).padding(.horizontal, 10)
-                                        let outfit = getOutfit(for: weather.main.temp)
-                                        HStack(spacing: 6) {
-                                            Image(systemName: outfit.icon)
-                                            Text(outfit.text).font(.caption).fontWeight(.medium).lineLimit(2).minimumScaleFactor(0.6)
-                                        }.foregroundColor(.white.opacity(0.9))
-                                    } else { ProgressView() }
-                                }
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                        expandedCard = expandedCard == "Her" ? nil : "Her"
-                                    }
-                                }
-                            }
-                        }
-                        .padding(20)
-                        .frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial)
-                        .overlay(RoundedRectangle(cornerRadius: 25).stroke(expandedCard == "Her" ? Color.white : Color.clear, lineWidth: 2))
-                        .cornerRadius(25)
-                    }.padding(.horizontal)
-                    
-                    // MARK: - Expanded Chart
-                    if let expanded = expandedCard {
-                        let chartData = expanded == "Me" ? weatherService.myForecast : weatherService.herForecast
-                        let chartColor = expanded == "Me" ? Color.cyan : Color.pink
-                        
-                        if !chartData.isEmpty {
-                            VStack(alignment: .leading, spacing: 15) {
-                                HStack {
-                                    Text("5-Day Trend")
-                                        .font(.headline)
-                                        .foregroundColor(.white)
-                                    Spacer()
-                                    Image(systemName: "chart.xyaxis.line")
-                                        .foregroundColor(.white.opacity(0.7))
-                                }
-                                
-                                Chart(chartData) { item in
-                                    LineMark(x: .value("Day", getShortDay(from: item.dt_txt)), y: .value("Temp", item.main.temp))
-                                        .interpolationMethod(.catmullRom).foregroundStyle(chartColor.gradient).lineStyle(StrokeStyle(lineWidth: 3))
-                                    PointMark(x: .value("Day", getShortDay(from: item.dt_txt)), y: .value("Temp", item.main.temp))
-                                        .foregroundStyle(.white).annotation(position: .top) { Text("\(Int(item.main.temp))°").font(.caption2).fontWeight(.bold).foregroundColor(.white) }
-                                }
-                                .frame(height: 140)
-                                .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(.white.opacity(0.9)) } }
-                                .chartYAxis(.hidden)
-                            }
-                            .padding(20).background(.ultraThinMaterial).cornerRadius(25).padding(.horizontal)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                        }
+                        LinearGradient(gradient: Gradient(colors: [mySky.opacity(0.7), herSky.opacity(0.7)]), startPoint: .top, endPoint: .bottom)
+                            .ignoresSafeArea()
+                            .animation(.easeInOut(duration: 1.0), value: weatherService.myWeather?.main.temp)
                     }
                     
-                }.padding(.top, 20)
-            }.refreshable {
-                await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery)
+                    // LAYER 2: Split-Screen Particles
+                    HStack(spacing: 0) {
+                        if let myDesc = weatherService.myWeather?.weather.first?.description {
+                            SpriteView(scene: WeatherScene(weatherType: myDesc), options: [.allowsTransparency])
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+                        }
+                        if let herDesc = weatherService.herWeather?.weather.first?.description {
+                            SpriteView(scene: WeatherScene(weatherType: herDesc), options: [.allowsTransparency])
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+                        }
+                    }
+                    .ignoresSafeArea().allowsHitTesting(false)
+                    .id("\(weatherService.myWeather?.name ?? "")-\(weatherService.herWeather?.name ?? "")")
+                    
+                    // LAYER 3: The 3D Flippable Boarding Pass
+                    VStack {
+                        Text("Distance Weather").font(.largeTitle).bold().foregroundColor(.white).padding(.top, 20)
+                        
+                        if let badge = connectionBadge {
+                            HStack {
+                                Image(systemName: badge.icon).foregroundColor(badge.color)
+                                Text(badge.text).font(.headline).foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 20).padding(.vertical, 10).background(.ultraThinMaterial).cornerRadius(20)
+                        } else { Color.clear.frame(height: 44) }
+                        
+                        Spacer()
+                        
+                        ZStack {
+                            frontOfTicket(size: geo.size).opacity(isFlipped ? 0 : 1)
+                            backOfTicket(size: geo.size).opacity(isFlipped ? 1 : 0)
+                                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+                        }
+                        .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
+                        .animation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0), value: isFlipped)
+                        
+                        Spacer()
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+            .task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                if newPhase == .background {
+                    startLiveActivity()
+                }
             }
         }
-        .task {
-            await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery)
+    
+    // MARK: - FRONT OF TICKET (The Romance)
+    @ViewBuilder
+    func frontOfTicket(size: CGSize) -> some View {
+        VStack {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(weatherService.myWeather?.name.uppercased() ?? mySearchQuery.uppercased())
+                        .font(.headline).bold().foregroundColor(.white.opacity(0.7)).tracking(2)
+                    
+                    if let timezone = weatherService.myWeather?.timezone {
+                        Text(getLocalTime(offset: timezone)).font(.subheadline).bold().foregroundColor(.white.opacity(0.9))
+                    }
+                    
+                    Text("\(Int(weatherService.myWeather?.main.temp ?? 0))°")
+                        .font(.system(size: 50, weight: .bold)).foregroundColor(.white).shadow(radius: 5)
+                    
+                    Text(weatherService.myWeather?.weather.first?.description.capitalized ?? "Loading...")
+                        .font(.subheadline).foregroundColor(.white)
+                    
+                    Text("Feels like \(Int(weatherService.myWeather?.main.feels_like ?? 0))° • Wind \(Int(weatherService.myWeather?.wind.speed ?? 0)) km/h")
+                        .font(.caption2).foregroundColor(.white.opacity(0.6))
+                    
+                    let myOutfit = getOutfit(for: weatherService.myWeather?.main.temp ?? 0)
+                    HStack(spacing: 4) {
+                        Image(systemName: myOutfit.icon)
+                        Text(myOutfit.text)
+                    }.font(.caption2).bold().foregroundColor(.yellow).padding(.top, 2)
+                }
+                Spacer()
+                Image(systemName: getWeatherIcon(for: weatherService.myWeather?.weather.first?.description ?? ""))
+                    .font(.system(size: 45)).symbolRenderingMode(.multicolor).shadow(radius: 5)
+            }
+            
+            Spacer()
+            
+            VStack(spacing: 5) {
+                if !weatherService.distanceString.isEmpty {
+                    Text("\(weatherService.distanceString) apart")
+                        .font(.caption2).fontWeight(.bold).foregroundColor(.white.opacity(0.8)).tracking(1)
+                }
+                
+                HStack {
+                    Circle().frame(width: 8, height: 8).foregroundColor(.white.opacity(0.8))
+                    Line().stroke(style: StrokeStyle(lineWidth: 2, dash: [5])).frame(height: 2).foregroundColor(.white.opacity(0.5))
+                    
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.5)) { planeRotation += 180 }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            let tempCity = mySearchQuery
+                            mySearchQuery = herSearchQuery
+                            herSearchQuery = tempCity
+                            Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+                        }
+                    }) {
+                        Image(systemName: "airplane")
+                            .foregroundColor(.white.opacity(0.9))
+                            .rotation3DEffect(.degrees(planeRotation), axis: (x: 1, y: 0, z: 0))
+                            .padding(15)
+                    }
+                    
+                    Line().stroke(style: StrokeStyle(lineWidth: 2, dash: [5])).frame(height: 2).foregroundColor(.white.opacity(0.5))
+                    Circle().frame(width: 8, height: 8).foregroundColor(.white.opacity(0.8))
+                }
+            }
+            
+            Spacer()
+            
+            HStack(alignment: .bottom) {
+                Image(systemName: getWeatherIcon(for: weatherService.herWeather?.weather.first?.description ?? ""))
+                    .font(.system(size: 45)).symbolRenderingMode(.multicolor).shadow(radius: 5)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(weatherService.herWeather?.name.uppercased() ?? herSearchQuery.uppercased())
+                        .font(.headline).bold().foregroundColor(.white.opacity(0.7)).tracking(2)
+                    
+                    if let timezone = weatherService.herWeather?.timezone {
+                        Text(getLocalTime(offset: timezone)).font(.subheadline).bold().foregroundColor(.white.opacity(0.9))
+                    }
+                    
+                    Text("\(Int(weatherService.herWeather?.main.temp ?? 0))°")
+                        .font(.system(size: 50, weight: .bold)).foregroundColor(.white).shadow(radius: 5)
+                    
+                    Text(weatherService.herWeather?.weather.first?.description.capitalized ?? "Loading...")
+                        .font(.subheadline).foregroundColor(.white)
+                    
+                    Text("Feels like \(Int(weatherService.herWeather?.main.feels_like ?? 0))° • Wind \(Int(weatherService.herWeather?.wind.speed ?? 0)) km/h")
+                        .font(.caption2).foregroundColor(.white.opacity(0.6))
+                    
+                    let herOutfit = getOutfit(for: weatherService.herWeather?.main.temp ?? 0)
+                    HStack(spacing: 4) {
+                        Text(herOutfit.text)
+                        Image(systemName: herOutfit.icon)
+                    }.font(.caption2).bold().foregroundColor(.yellow).padding(.top, 2)
+                }
+            }
+            
+            Spacer()
+            
+            Button(action: { isFlipped.toggle() }) {
+                HStack {
+                    Text("Deep Dive").bold()
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                }
+                .foregroundColor(.white).padding(.horizontal, 20).padding(.vertical, 10)
+                .background(Color.white.opacity(0.2)).clipShape(Capsule())
+            }
+        }
+        .padding(30)
+        .frame(width: size.width * 0.9, height: size.height * 0.62)
+        .background(.ultraThinMaterial).cornerRadius(35)
+        .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
+    }
+    
+    // MARK: - BACK OF TICKET (The Data)
+    @ViewBuilder
+    func backOfTicket(size: CGSize) -> some View {
+        VStack {
+            HStack {
+                Text("Forecast Data").font(.title2).bold().foregroundColor(.white)
+                Spacer()
+                Button(action: { isFlipped.toggle() }) { Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white.opacity(0.7)) }
+            }.padding(.bottom, 10)
+            
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 20) {
+                    HStack(spacing: 15) {
+                        searchField(isMe: true, completer: myCompleter, query: $mySearchQuery, searching: $isSearchingMe)
+                        searchField(isMe: false, completer: herCompleter, query: $herSearchQuery, searching: $isSearchingHer)
+                    }
+                    
+                    VStack(alignment: .leading) {
+                        Text(weatherService.myWeather?.name ?? "Me").font(.caption).bold().foregroundColor(.white.opacity(0.6))
+                        hourlyScroll(forecast: weatherService.myForecast)
+                        Divider().background(Color.white.opacity(0.3)).padding(.vertical, 5)
+                        Text(weatherService.herWeather?.name ?? "Her").font(.caption).bold().foregroundColor(.white.opacity(0.6))
+                        hourlyScroll(forecast: weatherService.herForecast)
+                    }
+                    .padding().background(Color.white.opacity(0.1)).cornerRadius(15)
+                    
+                    let myDaily = getFiveDayForecast(from: weatherService.myForecast)
+                    let herDaily = getFiveDayForecast(from: weatherService.herForecast)
+                    let count = min(myDaily.count, herDaily.count)
+                    
+                    if count > 0 {
+                        VStack(spacing: 12) {
+                            HStack {
+                                Text("DAY").font(.caption2).bold().foregroundColor(.white.opacity(0.5)).frame(width: 40, alignment: .leading)
+                                Spacer()
+                                Text("YOU").font(.caption2).bold().foregroundColor(.white.opacity(0.5)).frame(width: 80, alignment: .center)
+                                Spacer()
+                                Text("HER").font(.caption2).bold().foregroundColor(.white.opacity(0.5)).frame(width: 80, alignment: .center)
+                            }.padding(.bottom, 5)
+                            
+                            ForEach(0..<count, id: \.self) { i in
+                                HStack {
+                                    Text(getShortDay(from: myDaily[i].dt_txt)).font(.subheadline).bold().foregroundColor(.white).frame(width: 40, alignment: .leading)
+                                    Spacer()
+                                    weatherRow(item: myDaily[i])
+                                    Spacer()
+                                    weatherRow(item: herDaily[i])
+                                }
+                                if i < count - 1 { Divider().background(Color.white.opacity(0.2)) }
+                            }
+                        }
+                        .padding().background(Color.white.opacity(0.1)).cornerRadius(15)
+                    }
+                }
+            }
+        }
+        .padding(30)
+        .frame(width: size.width * 0.9, height: size.height * 0.62)
+        .background(.ultraThinMaterial).cornerRadius(35)
+        .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
+    }
+    
+    // MARK: - Sub-Components
+    @ViewBuilder
+    func searchField(isMe: Bool, completer: LocationSearchCompleter, query: Binding<String>, searching: Binding<Bool>) -> some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Image(systemName: "magnifyingglass").font(.caption).foregroundColor(.white.opacity(0.7))
+                TextField(isMe ? "Your City" : "Her City", text: Binding(get: { completer.searchQuery }, set: { completer.searchQuery = $0 }))
+                .focused($focusedField, equals: isMe ? .me : .her)
+                .font(.caption).foregroundColor(.white).submitLabel(.search)
+                .onSubmit {
+                    if let first = completer.completions.first { query.wrappedValue = "\(first.title), \(first.subtitle)" }
+                    else if !completer.searchQuery.isEmpty { query.wrappedValue = completer.searchQuery }
+                    focusedField = nil
+                    Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+                }
+            }
+            .padding(10).background(Color.white.opacity(0.2)).cornerRadius(10)
+            
+            if !completer.completions.isEmpty && focusedField == (isMe ? .me : .her) {
+                ScrollView {
+                    VStack(alignment: .leading) {
+                        ForEach(completer.completions.prefix(3), id: \.title) { res in
+                            Text(res.title).font(.caption2).foregroundColor(.white).padding(.vertical, 2)
+                                .onTapGesture {
+                                    query.wrappedValue = "\(res.title), \(res.subtitle)"
+                                    focusedField = nil
+                                    completer.searchQuery = ""
+                                    Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+                                }
+                            Divider()
+                        }
+                    }
+                }.frame(height: 60)
+            }
         }
     }
     
-    // MARK: - Helper Functions
-    func getWeatherIcon(for description: String) -> String {
-        let desc = description.lowercased()
+    @ViewBuilder
+    func hourlyScroll(forecast: [ForecastItem]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 15) {
+                ForEach(Array(forecast.prefix(8))) { item in
+                    VStack(spacing: 6) {
+                        Text(getShortTime(from: item.dt_txt)).font(.caption2).foregroundColor(.white.opacity(0.7))
+                        Image(systemName: getWeatherIcon(for: item.weather.first?.description ?? "")).font(.body).symbolRenderingMode(.multicolor)
+                        Text("\(Int(item.main.temp))°").font(.caption).bold().foregroundColor(.white)
+                    }
+                }
+            }
+        }
+    }
+    
+    func weatherRow(item: ForecastItem) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: getWeatherIcon(for: item.weather.first?.description ?? "")).symbolRenderingMode(.multicolor)
+            Text("\(Int(item.main.temp))°").font(.subheadline).bold().foregroundColor(.white)
+        }.frame(width: 80, alignment: .center)
+    }
+    
+    // MARK: - Helpers
+    func getWeatherIcon(for d: String) -> String {
+        let desc = d.lowercased()
         if desc.contains("clear") { return "sun.max.fill" }
-        else if desc.contains("broken") || desc.contains("scattered") { return "cloud.sun.fill" }
-        else if desc.contains("cloud") || desc.contains("overcast") { return "cloud.fill" }
-        else if desc.contains("rain") || desc.contains("drizzle") { return "cloud.rain.fill" }
-        else if desc.contains("thunderstorm") { return "cloud.bolt.rain.fill" }
-        else if desc.contains("snow") { return "snowflake" }
-        else { return "cloud.sun.fill" }
+        if desc.contains("cloud") { return "cloud.fill" }
+        if desc.contains("rain") { return "cloud.rain.fill" }
+        if desc.contains("snow") { return "snowflake" }
+        if desc.contains("bolt") || desc.contains("thunder") { return "cloud.bolt.fill" }
+        return "cloud.sun.fill"
     }
     func getOutfit(for temp: Double) -> (text: String, icon: String) {
         if temp <= 5 { return ("Heavy Coat", "snowflake") }
@@ -333,61 +361,71 @@ struct ContentView: View {
         else if temp <= 22 { return ("T-Shirt", "tshirt.fill") }
         else { return ("Shorts & Shades", "sun.max.fill") }
     }
-    func getSkyColor(for icon: String?) -> Color {
-        guard let iconCode = icon else { return Color.blue.opacity(0.6) }
-        if iconCode.hasSuffix("n") { return Color.indigo.opacity(0.8) }
-        else { return Color.cyan.opacity(0.6) }
-    }
+    func getSkyColor(for i: String?) -> Color { (i?.hasSuffix("n") ?? false) ? .indigo : .blue }
     func getLocalTime(offset: Int) -> String {
-        let formatter = DateFormatter()
-        formatter.timeZone = TimeZone(secondsFromGMT: offset)
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: Date())
+        let f = DateFormatter(); f.timeZone = TimeZone(secondsFromGMT: offset); f.dateFormat = "h:mm a"
+        return f.string(from: Date())
     }
-    func getShortDay(from dateString: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let date = formatter.date(from: dateString) {
-            formatter.dateFormat = "EEE"; return formatter.string(from: date)
+    func getShortTime(from d: String) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let date = f.date(from: d) else { return "" }
+        f.dateFormat = "h a"; return f.string(from: date)
+    }
+    func getShortDay(from d: String) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let date = f.date(from: d) else { return "" }
+        f.dateFormat = "EEE"; return f.string(from: date)
+    }
+    func getFiveDayForecast(from f: [ForecastItem]) -> [ForecastItem] { f.filter { $0.dt_txt.contains("15:00:00") } }
+    
+    // MARK: - Dynamic Island Auto-Launch
+    func startLiveActivity() {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        
+        // Prevents launching duplicate islands
+        if Activity<SharedWeatherAttributes>.activities.isEmpty {
+            let attributes = SharedWeatherAttributes(myCity: mySearchQuery, herCity: herSearchQuery)
+            let contentState = SharedWeatherAttributes.ContentState(
+                myTemp: Int(weatherService.myWeather?.main.temp ?? 0),
+                myIcon: getWeatherIcon(for: weatherService.myWeather?.weather.first?.description ?? ""),
+                herTemp: Int(weatherService.herWeather?.main.temp ?? 0),
+                herIcon: getWeatherIcon(for: weatherService.herWeather?.weather.first?.description ?? "")
+            )
+            
+            do {
+                let activityContent = ActivityContent(state: contentState, staleDate: nil)
+                let _ = try Activity.request(attributes: attributes, content: activityContent)
+            } catch {
+                print("Failed to launch Island: \(error)")
+            }
         }
-        return ""
+    }
+} // <--- THIS IS THE CRITICAL BRACKET THAT WAS MISSING!
+
+// MARK: - Utilities and Sub-Classes
+struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.width, y: rect.midY))
+        return path
     }
 }
 
-// MARK: - The Autocomplete Engine
 class LocationSearchCompleter: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
     @Published var searchQuery = ""
     @Published var completions: [MKLocalSearchCompletion] = []
-    
     private var completer: MKLocalSearchCompleter
     private var cancellable: AnyCancellable?
-    
     override init() {
         completer = MKLocalSearchCompleter()
         completer.resultTypes = .address
         super.init()
         completer.delegate = self
-        
-        cancellable = $searchQuery
-            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { [weak self] query in
-                if query.isEmpty {
-                    self?.completions = []
-                } else {
-                    self?.completer.queryFragment = query
-                }
-            }
+        cancellable = $searchQuery.debounce(for: .milliseconds(300), scheduler: RunLoop.main).sink { [weak self] query in
+            if query.isEmpty { self?.completions = [] } else { self?.completer.queryFragment = query }
+        }
     }
-    
-    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        self.completions = completer.results
-    }
-    
-    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        // Ignored to keep console clean
-    }
-}
-
-#Preview {
-    ContentView()
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) { self.completions = completer.results }
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {}
 }

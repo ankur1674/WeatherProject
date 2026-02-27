@@ -1,8 +1,47 @@
 import Foundation
 import SwiftUI
-import MapKit // NEW: Replaced CoreLocation with MapKit!
+import MapKit
 import Combine
 
+// MARK: - Data Models
+struct WeatherResponse: Codable {
+    let name: String
+    let main: MainWeather
+    let weather: [WeatherDesc]
+    let wind: Wind
+    let timezone: Int
+}
+
+struct MainWeather: Codable {
+    let temp: Double
+    let feels_like: Double
+}
+
+struct WeatherDesc: Codable {
+    let description: String
+    let icon: String
+}
+
+struct Wind: Codable {
+    let speed: Double
+}
+
+struct ForecastResponse: Codable {
+    let list: [ForecastItem]
+}
+
+struct ForecastItem: Codable, Identifiable {
+    let id = UUID()
+    let dt_txt: String
+    let main: MainWeather
+    let weather: [WeatherDesc]
+    
+    enum CodingKeys: String, CodingKey {
+        case dt_txt, main, weather
+    }
+}
+
+// MARK: - Network Engine
 class WeatherService: ObservableObject {
     @Published var myWeather: WeatherResponse?
     @Published var herWeather: WeatherResponse?
@@ -10,29 +49,28 @@ class WeatherService: ObservableObject {
     @Published var myForecast: [ForecastItem] = []
     @Published var herForecast: [ForecastItem] = []
     
-    private let apiKey = "bf23645eac54adfe68a946cddcbee547" // 🚨 KEEP YOUR API KEY HERE
+    @Published var distanceString: String = ""
     
-    // MARK: - UPDATED: iOS 26 MapKit Geocoder
-        private func getCoordinates(for city: String) async throws -> (lat: Double, lon: Double) {
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = city
-            
-            let search = MKLocalSearch(request: request)
-            let response = try await search.start()
-            
-            // iOS 26 Update: We now bypass 'placemark' and ask for the 'location' directly
-            guard let location = response.mapItems.first?.location else {
-                throw URLError(.badURL)
-            }
-            
-            return (location.coordinate.latitude, location.coordinate.longitude)
-        }
+    private let apiKey = "bf23645eac54adfe68a946cddcbee547" // 🚨 PASTE YOUR API KEY HERE
     
-    // MARK: - Network Call
+    private func getCoordinates(for city: String) async throws -> (lat: Double, lon: Double) {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = city
+        let search = MKLocalSearch(request: request)
+        let response = try await search.start()
+        guard let location = response.mapItems.first?.location else { throw URLError(.badURL) }
+        return (location.coordinate.latitude, location.coordinate.longitude)
+    }
+    
     func fetchAllData(myCity: String, herCity: String) async {
         do {
             let myCoords = try await getCoordinates(for: myCity)
             let herCoords = try await getCoordinates(for: herCity)
+            
+            // Calculate exact physical distance using MapKit coordinates
+            let myLoc = CLLocation(latitude: myCoords.lat, longitude: myCoords.lon)
+            let herLoc = CLLocation(latitude: herCoords.lat, longitude: herCoords.lon)
+            let distanceInMeters = myLoc.distance(from: herLoc)
             
             async let fetchedMyWeather = fetchCurrent(lat: myCoords.lat, lon: myCoords.lon)
             async let fetchedHerWeather = fetchCurrent(lat: herCoords.lat, lon: herCoords.lon)
@@ -46,6 +84,7 @@ class WeatherService: ObservableObject {
                 self.herWeather = herW
                 self.myForecast = myF
                 self.herForecast = herF
+                self.distanceString = String(format: "%.0f km", distanceInMeters / 1000)
             }
         } catch {
             print("Error fetching data: \(error)")
@@ -64,6 +103,6 @@ class WeatherService: ObservableObject {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         let (data, _) = try await URLSession.shared.data(from: url)
         let response = try JSONDecoder().decode(ForecastResponse.self, from: data)
-        return response.list.filter { $0.dt_txt.contains("15:00:00") }
+        return response.list
     }
 }
