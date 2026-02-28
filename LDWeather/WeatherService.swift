@@ -9,6 +9,7 @@ struct WeatherResponse: Codable {
     let main: MainWeather
     let weather: [WeatherDesc]
     let wind: Wind
+    let sys: SysData
     let timezone: Int
 }
 
@@ -26,6 +27,11 @@ struct Wind: Codable {
     let speed: Double
 }
 
+struct SysData: Codable {
+    let sunrise: TimeInterval
+    let sunset: TimeInterval
+}
+
 struct ForecastResponse: Codable {
     let list: [ForecastItem]
 }
@@ -35,10 +41,24 @@ struct ForecastItem: Codable, Identifiable {
     let dt_txt: String
     let main: MainWeather
     let weather: [WeatherDesc]
+    let pop: Double? // NEW: Probability of Precipitation (0.0 to 1.0)
     
     enum CodingKeys: String, CodingKey {
-        case dt_txt, main, weather
+        case dt_txt, main, weather, pop
     }
+}
+
+// NEW: Air Quality Models
+struct AQIResponse: Codable {
+    let list: [AQIData]
+}
+
+struct AQIData: Codable {
+    let main: AQIMain
+}
+
+struct AQIMain: Codable {
+    let aqi: Int // 1 = Good, 2 = Fair, 3 = Moderate, 4 = Poor, 5 = Very Poor
 }
 
 // MARK: - Network Engine
@@ -49,9 +69,13 @@ class WeatherService: ObservableObject {
     @Published var myForecast: [ForecastItem] = []
     @Published var herForecast: [ForecastItem] = []
     
+    // NEW: Store the AQI (1 through 5)
+    @Published var myAQI: Int = 1
+    @Published var herAQI: Int = 1
+    
     @Published var distanceString: String = ""
     
-    private let apiKey = "bf23645eac54adfe68a946cddcbee547" // 🚨 PASTE YOUR API KEY HERE
+    private let apiKey = "bf23645eac54adfe68a946cddcbee547" // 🚨 DON'T FORGET TO PASTE YOUR REAL KEY HERE!
     
     private func getCoordinates(for city: String) async throws -> (lat: Double, lon: Double) {
         let request = MKLocalSearch.Request()
@@ -67,7 +91,6 @@ class WeatherService: ObservableObject {
             let myCoords = try await getCoordinates(for: myCity)
             let herCoords = try await getCoordinates(for: herCity)
             
-            // Calculate exact physical distance using MapKit coordinates
             let myLoc = CLLocation(latitude: myCoords.lat, longitude: myCoords.lon)
             let herLoc = CLLocation(latitude: herCoords.lat, longitude: herCoords.lon)
             let distanceInMeters = myLoc.distance(from: herLoc)
@@ -77,13 +100,22 @@ class WeatherService: ObservableObject {
             async let fetchedMyForecast = fetchForecast(lat: myCoords.lat, lon: myCoords.lon)
             async let fetchedHerForecast = fetchForecast(lat: herCoords.lat, lon: herCoords.lon)
             
-            let (myW, herW, myF, herF) = try await (fetchedMyWeather, fetchedHerWeather, fetchedMyForecast, fetchedHerForecast)
+            // NEW: Fetching AQI simultaneously
+            async let fetchedMyAQI = fetchAQI(lat: myCoords.lat, lon: myCoords.lon)
+            async let fetchedHerAQI = fetchAQI(lat: herCoords.lat, lon: herCoords.lon)
+            
+            let (myW, herW, myF, herF, myA, herA) = try await (fetchedMyWeather, fetchedHerWeather, fetchedMyForecast, fetchedHerForecast, fetchedMyAQI, fetchedHerAQI)
             
             DispatchQueue.main.async {
                 self.myWeather = myW
                 self.herWeather = herW
                 self.myForecast = myF
                 self.herForecast = herF
+                
+                // NEW: Safely assigning the AQI (defaults to 1 if it fails)
+                self.myAQI = myA.list.first?.main.aqi ?? 1
+                self.herAQI = herA.list.first?.main.aqi ?? 1
+                
                 self.distanceString = String(format: "%.0f km", distanceInMeters / 1000)
             }
         } catch {
@@ -104,5 +136,13 @@ class WeatherService: ObservableObject {
         let (data, _) = try await URLSession.shared.data(from: url)
         let response = try JSONDecoder().decode(ForecastResponse.self, from: data)
         return response.list
+    }
+    
+    // NEW: Dedicated function to hit the specific Air Pollution endpoint
+    private func fetchAQI(lat: Double, lon: Double) async throws -> AQIResponse {
+        let urlString = "https://api.openweathermap.org/data/2.5/air_pollution?lat=\(lat)&lon=\(lon)&appid=\(apiKey)"
+        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode(AQIResponse.self, from: data)
     }
 }
