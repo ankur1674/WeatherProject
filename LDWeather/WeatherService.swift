@@ -75,6 +75,7 @@ class WeatherService: ObservableObject {
     @Published var herAQI: Int = 1
     
     @Published var distanceString: String = ""
+    @Published var isRefreshing: Bool = false
     
     private let apiKey = "bf23645eac54adfe68a946cddcbee547" // 🚨 DON'T FORGET TO PASTE YOUR REAL KEY HERE!
     
@@ -88,6 +89,7 @@ class WeatherService: ObservableObject {
     }
     
     func fetchAllData(myCity: String, herCity: String) async {
+        DispatchQueue.main.async { self.isRefreshing = true }
         do {
             let myCoords = try await getCoordinates(for: myCity)
             let herCoords = try await getCoordinates(for: herCity)
@@ -118,9 +120,11 @@ class WeatherService: ObservableObject {
                 self.herAQI = herA.list.first?.main.aqi ?? 1
                 
                 self.distanceString = String(format: "%.0f km", distanceInMeters / 1000)
+                self.isRefreshing = false
             }
         } catch {
             print("Error fetching data: \(error)")
+            DispatchQueue.main.async { self.isRefreshing = false }
         }
     }
     

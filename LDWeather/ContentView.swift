@@ -9,7 +9,10 @@ import Charts
 struct ContentView: View {
     @StateObject private var weatherService = WeatherService()
     
-    // The Master State for the cities
+    // Settings & State
+    @AppStorage("useFahrenheit") private var useFahrenheit = false
+    @AppStorage("liveActivityEnabled") private var isLiveActivityEnabled = true
+    
     @State private var mySearchQuery = "Toronto"
     @State private var herSearchQuery = "Chicago"
     @State private var selectedTab = 0
@@ -18,7 +21,7 @@ struct ContentView: View {
         let appearance = UITabBarAppearance()
         appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
         UITabBar.appearance().standardAppearance = appearance
-        if #available(iOS 15.0, *) { UITabBar.appearance().scrollEdgeAppearance = appearance }
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
     
     var body: some View {
@@ -28,7 +31,7 @@ struct ContentView: View {
                 mySearchQuery: $mySearchQuery,
                 herSearchQuery: $herSearchQuery
             )
-            .tabItem { Label("Dashboard", systemImage: "cloud.sun.fill") }
+            .tabItem { Label("Weather with You", systemImage: "cloud.sun.fill") }
             .tag(0)
             
             SearchView(
@@ -39,9 +42,42 @@ struct ContentView: View {
             )
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
             .tag(1)
+            
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                .tag(2)
         }
         .tint(.white)
         .preferredColorScheme(.dark)
+    }
+}
+
+struct SettingsView: View {
+    @AppStorage("useFahrenheit") private var useFahrenheit = false
+    @AppStorage("liveActivityEnabled") private var isLiveActivityEnabled = true
+    
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Preferences") {
+                    Toggle(isOn: $useFahrenheit) {
+                        Label("Use Fahrenheit", systemImage: "thermometer.medium")
+                    }
+                    Toggle(isOn: $isLiveActivityEnabled) {
+                        Label("Live Activity", systemImage: "apps.iphone.badge.plus")
+                    }
+                }
+                
+                Section("About") {
+                    HStack {
+                        Text("Version")
+                        Spacer()
+                        Text("1.0.0").foregroundColor(.gray)
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+        }
     }
 }
 
@@ -154,6 +190,9 @@ struct DashboardView: View {
     @Binding var mySearchQuery: String
     @Binding var herSearchQuery: String
     
+    @AppStorage("useFahrenheit") private var useFahrenheit = false
+    @AppStorage("liveActivityEnabled") private var isLiveActivityEnabled = true
+    
     @State private var isFlipped = false
     @State private var planeRotation: Double = 0
     
@@ -178,14 +217,29 @@ struct DashboardView: View {
         return nil
     }
     
-    var carePrompt: (message: String, label: String, icon: String)? {
+    var loveNote: (message: String, label: String, icon: String)? {
         guard let hers = weatherService.herWeather else { return nil }
         let temp = hers.main.temp; let desc = hers.weather.first?.description.lowercased() ?? ""; let herCity = hers.name
-        if temp < 0 { return ("Hey! I saw it's freezing in \(herCity) today. Please bundle up! ❤️", "Remind her to bundle up", "mitten.fill") }
-        if temp > 30 { return ("It's super hot in \(herCity)! Stay hydrated today 💧", "Remind her to stay hydrated", "drop.fill") }
-        if desc.contains("rain") { return ("Looks like rain in \(herCity)! Don't forget your umbrella ☔️", "Remind her to take an umbrella", "umbrella.fill") }
-        if desc.contains("snow") { return ("It's snowing in \(herCity)! Wish we could build a snowman together ❄️", "Send a cozy snow text", "snowflake") }
-        return nil
+        
+        if desc.contains("bolt") || desc.contains("thunder") {
+            return ("Stay safe and cozy during the storm in \(herCity). Thinking of you! ⚡️❤️", "Send a storm safety note", "cloud.bolt.fill")
+        }
+        if desc.contains("snow") {
+            return ("It's snowing in \(herCity)! Wish I could be there to keep you warm. ❄️☕️", "Send a cozy snow note", "snowflake")
+        }
+        if desc.contains("rain") {
+            return ("Listen to the rain in \(herCity) and know I'm thinking of you. ☔️💕", "Send a rainy day note", "cloud.rain.fill")
+        }
+        if temp > 32 {
+            return ("It's so hot in \(herCity)! Sending you a virtual ice cream and lots of love. 🍦☀️", "Send a 'stay cool' note", "sun.max.fill")
+        }
+        if temp < 0 {
+            return ("Keep warm in \(herCity) today! I'm sending you a big warm hug. 🧣❤️", "Send a warm hug", "thermometer.snowflake")
+        }
+        if desc.contains("clear") && temp > 18 && temp < 26 {
+            return ("It's such a perfect day in \(herCity)! Hope it's as beautiful as you are. 🌸✨", "Send a 'perfect day' note", "sun.max.fill")
+        }
+        return ("Thinking of you and the weather in \(herCity). Miss you! 💕", "Send a thinking of you note", "heart.fill")
     }
     
     var sharedWeatherMatch: String? {
@@ -208,8 +262,8 @@ struct DashboardView: View {
     }
     
     var body: some View {
-        let mySky = getSkyColor(for: weatherService.myWeather?.weather.first?.icon)
-        let herSky = getSkyColor(for: weatherService.herWeather?.weather.first?.icon)
+        let mySky = getSkyColors(for: weatherService.myWeather?.weather.first?.icon).first ?? .blue
+        let herSky = getSkyColors(for: weatherService.herWeather?.weather.first?.icon).first ?? .blue
         
         ZStack {
             // LAYER 1: Background
@@ -221,76 +275,146 @@ struct DashboardView: View {
                     .animation(.easeInOut(duration: 1.0), value: weatherService.myWeather?.main.temp)
             }
             
-            // LAYER 2: Particles
-            HStack(spacing: 0) {
-                if let myDesc = weatherService.myWeather?.weather.first?.description {
-                    SpriteView(scene: WeatherScene(weatherType: myDesc), options: [.allowsTransparency]).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
-                }
-                if let herDesc = weatherService.herWeather?.weather.first?.description {
-                    SpriteView(scene: WeatherScene(weatherType: herDesc), options: [.allowsTransparency]).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
-                }
-            }.ignoresSafeArea().allowsHitTesting(false).id("\(weatherService.myWeather?.name ?? "")-\(weatherService.herWeather?.name ?? "")")
+            // LAYER 2: Subtle Ambient Glow (Optional, keeping it clean)
+            Color.clear
             
             // LAYER 3: Centered Dashboard
-            VStack(spacing: 0) {
-                
-                // Header (Sits safely below Dynamic Island)
-                VStack(spacing: 5) {
-                    Text("Distance Weather").font(.title2).bold().foregroundColor(.white).padding(.top, 10)
-                    if let badge = connectionBadge {
-                        HStack(spacing: 4) { Image(systemName: badge.icon).foregroundColor(badge.color); Text(badge.text).font(.caption).bold().foregroundColor(.white) }
-                            .padding(.horizontal, 12).padding(.vertical, 6).background(Color.white.opacity(0.2)).clipShape(Capsule())
-                    } else {
-                        Color.clear.frame(height: 28)
-                    }
-                }
-                .padding(.bottom, 15)
-                
-                Spacer(minLength: 12)
+            GeometryReader { outerGeo in
+                ZStack {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            
+                            // Header (Completely clear of Island)
+                            VStack(spacing: 10) {
+                                Text("OurSky! 💕")
+                                    .font(.system(.title2, design: .rounded))
+                                    .bold()
+                                    .foregroundColor(.white)
+                                
+                                if let badge = connectionBadge {
+                                    HStack(spacing: 4) { 
+                                        Image(systemName: badge.icon).foregroundColor(badge.color)
+                                        Text(badge.text).font(.system(.caption, design: .rounded)).bold().foregroundColor(.white) 
+                                    }
+                                    .padding(.horizontal, 14).padding(.vertical, 8)
+                                    .background(.ultraThinMaterial)
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 0.5))
+                                }
+                            }
+                            .padding(.top, 50) // More safe space
+                            .padding(.bottom, 20)
+                            
+                            Spacer(minLength: 10)
 
-                // 3D Flipping Card - Responsive to available height
-                GeometryReader { geo in
-                    // Reserve some vertical space for header/footer
-                    let availableHeight = max(0, geo.size.height - 40)
-                    let cardHeight = min(availableHeight, 600)
+                            // 3D Flipping Card
+                            GeometryReader { geo in
+                                let availableHeight = max(0, geo.size.height - 40)
+                                let cardHeight = min(availableHeight, 600)
 
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 35)
-                            .fill(.ultraThinMaterial)
-                            .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 40, style: .continuous)
+                                        .fill(.ultraThinMaterial)
+                                        .shadow(color: .black.opacity(0.4), radius: 25, x: 0, y: 15)
 
-                        ZStack {
-                            frontOfTicket()
-                                .opacity(isFlipped ? 0 : 1)
-                                .rotation3DEffect(.degrees(isFlipped ? -180 : 0), axis: (x: 0, y: 1, z: 0))
+                                    ZStack {
+                                        if !isFlipped {
+                                            cardBackgroundSplit()
+                                        }
+                                        
+                                        frontOfTicket()
+                                            .opacity(isFlipped ? 0 : 1)
+                                            .rotation3DEffect(.degrees(isFlipped ? -180 : 0), axis: (x: 0, y: 1, z: 0))
 
-                            backOfTicket()
-                                .opacity(isFlipped ? 1 : 0)
-                                .rotation3DEffect(.degrees(isFlipped ? 0 : 180), axis: (x: 0, y: 1, z: 0))
+                                        backOfTicket()
+                                            .opacity(isFlipped ? 1 : 0)
+                                            .rotation3DEffect(.degrees(isFlipped ? 0 : 180), axis: (x: 0, y: 1, z: 0))
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
+                                    
+                                    // Subtle hint icon
+                                    VStack {
+                                        HStack {
+                                            Spacer()
+                                            Image(systemName: isFlipped ? "xmark.circle.fill" : "info.circle.fill")
+                                                .font(.system(size: 18))
+                                                .foregroundColor(.white.opacity(0.3))
+                                                .padding(20)
+                                        }
+                                        Spacer()
+                                    }
+                                }
+                                .aspectRatio(1/1.65, contentMode: .fit)
+                                .frame(height: cardHeight)
+                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, 20)
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                                        isFlipped.toggle()
+                                    }
+                                }
+                            }
+                            .frame(height: 620)
+                            
+                            // Visual Cue for users
+                            Text("Tap card for details")
+                                .font(.system(.caption2, design: .rounded))
+                                .foregroundColor(.white.opacity(0.4))
+                                .padding(.top, 5)
+                            
+                            Spacer(minLength: 20)
                         }
-                        .clipped()
+                        .frame(width: outerGeo.size.width)
+                        .frame(minHeight: outerGeo.size.height)
                     }
-                    .aspectRatio(1/1.55, contentMode: .fit)
-                    .frame(height: cardHeight)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 25)
-                    .animation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0), value: isFlipped)
+                    .refreshable {
+                        await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery)
+                    }
+                    
+                    // LOVE-THEMED REFRESH OVERLAY
+                    if weatherService.isRefreshing {
+                        ZStack {
+                            Color.black.opacity(0.3).ignoresSafeArea()
+                            VStack(spacing: 15) {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 60))
+                                    .foregroundColor(.pink)
+                                    .symbolEffect(.bounce, options: .repeat(.continuous))
+                                    .shadow(color: .pink.opacity(0.5), radius: 10)
+                                
+                                Text("Syncing our skies...")
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                    .italic()
+                            }
+                            .padding(30)
+                            .background(.ultraThinMaterial)
+                            .cornerRadius(25)
+                            .shadow(radius: 20)
+                        }
+                        .transition(.opacity.combined(with: .scale))
+                    }
                 }
-                .frame(maxHeight: 650)
-                
-                Spacer(minLength: 12)
-            }
-            .padding(.bottom, 12)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 12)
+                .animation(.spring(), value: weatherService.isRefreshing)
             }
         }
         .task {
             await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery)
-            startLiveActivity()
+            if isLiveActivityEnabled { startLiveActivity() }
         }
         .onChange(of: weatherService.myWeather?.name) {
-            startLiveActivity()
+            if isLiveActivityEnabled { startLiveActivity() }
+        }
+        .onChange(of: isLiveActivityEnabled) {
+            if isLiveActivityEnabled {
+                startLiveActivity()
+            } else {
+                Task {
+                    for activity in Activity<SharedWeatherAttributes>.activities {
+                        await activity.end(nil, dismissalPolicy: .immediate)
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showAQIDetails) {
             AQIDetailSheet(myCity: weatherService.myWeather?.name ?? "Me", herCity: weatherService.herWeather?.name ?? "Her", myAQI: weatherService.myAQI, herAQI: weatherService.herAQI).presentationDetents([.fraction(0.55)])
@@ -303,128 +427,138 @@ struct DashboardView: View {
     // MARK: - FRONT OF TICKET
     @ViewBuilder
     func frontOfTicket() -> some View {
-        VStack {
-            Spacer(minLength: 10)
+        VStack(spacing: 0) {
             
-            // Top Left: You
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(weatherService.myWeather?.name.uppercased() ?? mySearchQuery.uppercased())
-                        .font(.headline).bold().foregroundColor(.white.opacity(0.7)).tracking(2)
-                    if let timezone = weatherService.myWeather?.timezone {
-                        Text(getLocalTime(offset: timezone)).font(.subheadline).bold().foregroundColor(.white.opacity(0.9))
-                    }
-                    Text("\(Int(weatherService.myWeather?.main.temp ?? 0))°")
-                        .font(.system(size: 60, weight: .bold)).foregroundColor(.white).shadow(radius: 5)
-                    Text(weatherService.myWeather?.weather.first?.description.capitalized ?? "Loading...")
-                        .font(.subheadline).foregroundColor(.white)
-                    
-                    let myHigh = Int((weatherService.myWeather?.main.temp ?? 0) + 3)
-                    let myLow = Int((weatherService.myWeather?.main.temp ?? 0) - 3)
-                    Text("H: \(myHigh)° • L: \(myLow)° • Wind \(Int(weatherService.myWeather?.wind.speed ?? 0)) km/h")
-                        .font(.caption2).foregroundColor(.white.opacity(0.6))
-                    
-                    let myOutfit = getOutfit(for: weatherService.myWeather?.main.temp ?? 0)
-                    HStack(spacing: 4) {
-                        Image(systemName: myOutfit.icon)
-                        Text(myOutfit.text)
-                    }.font(.caption2).bold().foregroundColor(.yellow).padding(.top, 2)
-                }
-                Spacer()
-                Image(systemName: getWeatherIcon(for: weatherService.myWeather?.weather.first?.description ?? ""))
-                    .font(.system(size: 50)).symbolRenderingMode(.multicolor).shadow(radius: 5)
-            }
-            
-            Spacer(minLength: 15)
-            
-            // Middle: Distance & Airplane
-            VStack(spacing: 5) {
-                if !weatherService.distanceString.isEmpty {
-                    Text("\(weatherService.distanceString) apart")
-                        .font(.caption2).fontWeight(.bold).foregroundColor(.white.opacity(0.8)).tracking(1)
-                }
-                HStack {
-                    Circle().frame(width: 8, height: 8).foregroundColor(.white.opacity(0.8))
-                    Line().stroke(style: StrokeStyle(lineWidth: 2, dash: [5])).frame(height: 2).foregroundColor(.white.opacity(0.5))
-                    
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.5)) { planeRotation += 180 }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            let tempCity = mySearchQuery
-                            mySearchQuery = herSearchQuery
-                            herSearchQuery = tempCity
-                            Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+            // TOP HALF: YOU
+            VStack(spacing: 0) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(weatherService.myWeather?.name.uppercased() ?? mySearchQuery.uppercased())
+                            .font(.system(.subheadline, design: .rounded)).bold().foregroundColor(.white.opacity(0.6)).tracking(2)
+                        
+                        if let timezone = weatherService.myWeather?.timezone {
+                            Text(getLocalTime(offset: timezone)).font(.system(.caption, design: .rounded)).bold().foregroundColor(.white.opacity(0.8))
                         }
-                    }) {
-                        Image(systemName: "airplane")
-                            .foregroundColor(.white.opacity(0.9))
-                            .rotation3DEffect(.degrees(planeRotation), axis: (x: 1, y: 0, z: 0))
-                            .padding(15)
+                        
+                        Text(formatTemp(weatherService.myWeather?.main.temp ?? 0))
+                            .font(.system(size: 72, weight: .bold, design: .rounded)).foregroundColor(.white).shadow(color: .black.opacity(0.2), radius: 10)
+                        
+                        Text(weatherService.myWeather?.weather.first?.description.capitalized ?? "Loading...")
+                            .font(.system(.subheadline, design: .rounded)).foregroundColor(.white)
+                        
+                        let myTemp = weatherService.myWeather?.main.temp ?? 0
+                        let myWind = weatherService.myWeather?.wind.speed ?? 0
+                        Text("H: \(formatTemp(myTemp + 3)) • L: \(formatTemp(myTemp - 3)) • Wind \(Int(myWind)) km/h")
+                            .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                        
+                        outfitBadge(for: myTemp)
                     }
-                    
-                    Line().stroke(style: StrokeStyle(lineWidth: 2, dash: [5])).frame(height: 2).foregroundColor(.white.opacity(0.5))
-                    Circle().frame(width: 8, height: 8).foregroundColor(.white.opacity(0.8))
+                    Spacer()
+                    Image(systemName: getWeatherIcon(for: weatherService.myWeather?.weather.first?.description ?? ""))
+                        .font(.system(size: 55)).symbolRenderingMode(.multicolor).shadow(radius: 8)
                 }
-            }
-            
-            Spacer(minLength: 15)
-            
-            // Bottom Right: Her
-            HStack(alignment: .bottom) {
-                Image(systemName: getWeatherIcon(for: weatherService.herWeather?.weather.first?.description ?? ""))
-                    .font(.system(size: 50)).symbolRenderingMode(.multicolor).shadow(radius: 5)
+                .padding(.top, 35).padding(.horizontal, 30)
                 Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(weatherService.herWeather?.name.uppercased() ?? herSearchQuery.uppercased())
-                        .font(.headline).bold().foregroundColor(.white.opacity(0.7)).tracking(2)
-                    if let timezone = weatherService.herWeather?.timezone {
-                        Text(getLocalTime(offset: timezone)).font(.subheadline).bold().foregroundColor(.white.opacity(0.9))
+            }
+            .frame(maxHeight: .infinity)
+            
+            // BOTTOM HALF: HER
+            VStack(spacing: 0) {
+                // MANDATORY GAP: Ensures Chicago stays below the flight path
+                Spacer(minLength: 50) 
+                
+                HStack(alignment: .bottom) {
+                    Image(systemName: getWeatherIcon(for: weatherService.herWeather?.weather.first?.description ?? ""))
+                        .font(.system(size: 55)).symbolRenderingMode(.multicolor).shadow(radius: 8)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(weatherService.herWeather?.name.uppercased() ?? herSearchQuery.uppercased())
+                            .font(.system(.subheadline, design: .rounded)).bold().foregroundColor(.white.opacity(0.6)).tracking(2)
+                        
+                        if let timezone = weatherService.herWeather?.timezone {
+                            Text(getLocalTime(offset: timezone)).font(.system(.caption, design: .rounded)).bold().foregroundColor(.white.opacity(0.8))
+                        }
+                        
+                        Text(formatTemp(weatherService.herWeather?.main.temp ?? 0))
+                            .font(.system(size: 72, weight: .bold, design: .rounded)).foregroundColor(.white).shadow(color: .black.opacity(0.2), radius: 10)
+                        
+                        Text(weatherService.herWeather?.weather.first?.description.capitalized ?? "Loading...")
+                            .font(.system(.subheadline, design: .rounded)).foregroundColor(.white)
+                        
+                        let herTemp = weatherService.herWeather?.main.temp ?? 0
+                        let herWind = weatherService.herWeather?.wind.speed ?? 0
+                        Text("H: \(formatTemp(herTemp + 3)) • L: \(formatTemp(herTemp - 3)) • Wind \(Int(herWind)) km/h")
+                            .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                        
+                        outfitBadge(for: herTemp)
                     }
-                    Text("\(Int(weatherService.herWeather?.main.temp ?? 0))°")
-                        .font(.system(size: 60, weight: .bold)).foregroundColor(.white).shadow(radius: 5)
-                    Text(weatherService.herWeather?.weather.first?.description.capitalized ?? "Loading...")
-                        .font(.subheadline).foregroundColor(.white)
-                    
-                    let herHigh = Int((weatherService.herWeather?.main.temp ?? 0) + 3)
-                    let herLow = Int((weatherService.herWeather?.main.temp ?? 0) - 3)
-                    Text("H: \(herHigh)° • L: \(herLow)° • Wind \(Int(weatherService.herWeather?.wind.speed ?? 0)) km/h")
-                        .font(.caption2).foregroundColor(.white.opacity(0.6))
-                    
-                    let herOutfit = getOutfit(for: weatherService.herWeather?.main.temp ?? 0)
-                    HStack(spacing: 4) {
-                        Text(herOutfit.text)
-                        Image(systemName: herOutfit.icon)
-                    }.font(.caption2).bold().foregroundColor(.yellow).padding(.top, 2)
-                    
-                    if let prompt = carePrompt {
-                        Button(action: { sendText(message: prompt.message) }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: prompt.icon)
-                                Text(prompt.label)
+                }
+                .padding(.horizontal, 30)
+                
+                Spacer(minLength: 15)
+                
+                // Action Area
+                VStack(spacing: 0) {
+                    if let note = loveNote {
+                        Button(action: { sendText(message: note.message) }) {
+                            HStack(spacing: 10) {
+                                Image(systemName: note.icon).font(.system(size: 14))
+                                Text(note.label).font(.system(size: 14, design: .rounded)).bold()
                             }
-                            .font(.caption2).bold()
                             .foregroundColor(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color.white.opacity(0.3))
+                            .padding(.horizontal, 24).padding(.vertical, 14)
+                            .background(Color.pink.opacity(0.8))
                             .clipShape(Capsule())
-                        }.padding(.top, 5)
+                            .shadow(color: .pink.opacity(0.3), radius: 10)
+                        }
                     }
                 }
+                .padding(.bottom, 30)
             }
-            
-            Spacer(minLength: 10)
-            
-            Button(action: { isFlipped.toggle() }) {
-                HStack {
-                    Text("Deep Dive").bold()
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                }
-                .foregroundColor(.white).padding(.horizontal, 20).padding(.vertical, 10)
-                .background(Color.white.opacity(0.2)).clipShape(Capsule())
-            }
+            .frame(maxHeight: .infinity)
         }
-        .padding(25)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(
+            // THE FLIGHT PATH DIVIDER
+            VStack(spacing: 6) {
+                if !weatherService.distanceString.isEmpty {
+                    Text(weatherService.distanceString)
+                        .font(.system(.caption2, design: .rounded)).bold().foregroundColor(.white.opacity(0.7)).tracking(1)
+                }
+                
+                HStack(spacing: 12) {
+                    Circle().frame(width: 5, height: 5).foregroundColor(.white.opacity(0.3))
+                    ZStack {
+                        Line().stroke(style: StrokeStyle(lineWidth: 1.5, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.2))
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.6)) { planeRotation += 360 }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                let tempCity = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tempCity
+                                Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+                            }
+                        }) {
+                            Image(systemName: "airplane").font(.system(size: 18, weight: .bold)).foregroundColor(.white).rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0)).shadow(radius: 5)
+                        }
+                    }
+                    Circle().frame(width: 5, height: 5).foregroundColor(.white.opacity(0.3))
+                }
+                .padding(.horizontal, 40)
+            }
+        )
+    }
+
+    @ViewBuilder
+    func outfitBadge(for temp: Double) -> some View {
+        let outfit = getOutfit(for: temp)
+        HStack(spacing: 6) {
+            Image(systemName: outfit.icon).font(.caption2)
+            Text(outfit.text).font(.system(.caption2, design: .rounded)).bold()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(.ultraThinMaterial)
+        .clipShape(Capsule())
+        .foregroundColor(.yellow)
+        .padding(.top, 4)
     }
     
     // MARK: - BACK OF TICKET
@@ -434,7 +568,6 @@ struct DashboardView: View {
             HStack {
                 Text("Forecast Data").font(.title2).bold().foregroundColor(.white)
                 Spacer()
-                Button(action: { isFlipped.toggle() }) { Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white.opacity(0.7)) }
             }.padding(.bottom, 10)
             
             ScrollView(showsIndicators: false) {
@@ -551,7 +684,7 @@ struct DashboardView: View {
                     VStack(spacing: 6) {
                         Text(getShortTime(from: item.dt_txt)).font(.caption2).foregroundColor(.white.opacity(0.7))
                         Image(systemName: getWeatherIcon(for: item.weather.first?.description ?? "")).font(.body).symbolRenderingMode(.multicolor)
-                        Text("\(Int(item.main.temp))°").font(.caption).bold().foregroundColor(.white)
+                        Text(formatTemp(item.main.temp)).font(.caption).bold().foregroundColor(.white)
                     }
                 }
             }
@@ -561,7 +694,7 @@ struct DashboardView: View {
     func weatherRow(item: ForecastItem) -> some View {
         HStack(spacing: 5) {
             Image(systemName: getWeatherIcon(for: item.weather.first?.description ?? "")).symbolRenderingMode(.multicolor)
-            Text("\(Int(item.main.temp))°").font(.subheadline).bold().foregroundColor(.white)
+            Text(formatTemp(item.main.temp)).font(.subheadline).bold().foregroundColor(.white)
         }.frame(width: 80, alignment: .center)
     }
     
@@ -582,7 +715,37 @@ struct DashboardView: View {
         else { return ("Shorts & Shades", "sun.max.fill") }
     }
     
-    func getSkyColor(for i: String?) -> Color { (i?.hasSuffix("n") ?? false) ? .indigo : .blue }
+    func getSkyColors(for i: String?) -> [Color] {
+        guard let icon = i else { return [.blue, .indigo] }
+        if icon.contains("01") { return [Color.orange, Color.yellow] } // Sunny
+        if icon.contains("02") || icon.contains("03") || icon.contains("04") { return [Color.gray, Color(white: 0.4)] } // Cloudy
+        if icon.contains("09") || icon.contains("10") { return [Color.blue, Color(red: 0.1, green: 0.2, blue: 0.4)] } // Rain
+        if icon.contains("11") { return [Color.purple, Color.black] } // Thunder
+        if icon.contains("13") { return [Color.cyan, Color.white.opacity(0.8)] } // Snow
+        return (icon.hasSuffix("n")) ? [.indigo, .black] : [.blue, .cyan]
+    }
+    
+    @ViewBuilder
+    func cardBackgroundSplit() -> some View {
+        VStack(spacing: 0) {
+            weatherHalf(icon: weatherService.myWeather?.weather.first?.icon, desc: weatherService.myWeather?.weather.first?.description)
+            weatherHalf(icon: weatherService.herWeather?.weather.first?.icon, desc: weatherService.herWeather?.weather.first?.description)
+        }
+    }
+
+    @ViewBuilder
+    func weatherHalf(icon: String?, desc: String?) -> some View {
+        let colors = getSkyColors(for: icon)
+        ZStack {
+            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom).opacity(0.25)
+            if let desc = desc {
+                SpriteView(scene: WeatherScene(weatherType: desc), options: [.allowsTransparency])
+                    .opacity(desc.contains("snow") ? 0.8 : 0.4)
+                    .blendMode(.screen)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
     func getLocalTime(offset: Int) -> String { let f = DateFormatter(); f.timeZone = TimeZone(secondsFromGMT: offset); f.dateFormat = "h:mm a"; return f.string(from: Date()) }
     func getShortTime(from d: String) -> String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; guard let date = f.date(from: d) else { return "" }; f.dateFormat = "h a"; return f.string(from: date) }
     func getShortDay(from d: String) -> String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; guard let date = f.date(from: d) else { return "" }; f.dateFormat = "EEE"; return f.string(from: date) }
@@ -593,6 +756,15 @@ struct DashboardView: View {
     
     func getGoldenHour(sunset: TimeInterval, offset: Int) -> String {
         let date = Date(timeIntervalSince1970: sunset).addingTimeInterval(-3600); let f = DateFormatter(); f.timeZone = TimeZone(secondsFromGMT: offset); f.dateFormat = "h:mm a"; return f.string(from: date)
+    }
+    
+    func formatTemp(_ temp: Double) -> String {
+        let rounded = Int(temp)
+        if useFahrenheit {
+            let f = (rounded * 9/5) + 32
+            return "\(f)°"
+        }
+        return "\(rounded)°"
     }
     
     func startLiveActivity() {

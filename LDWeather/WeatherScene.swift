@@ -31,10 +31,10 @@ class WeatherScene: SKScene {
     }
     
     private func createDropTexture() -> SKTexture {
-        let size = CGSize(width: 12, height: 12)
+        let size = CGSize(width: 8, height: 8)
         UIGraphicsBeginImageContextWithOptions(size, false, 0)
         let context = UIGraphicsGetCurrentContext()!
-        context.setFillColor(UIColor.white.cgColor)
+        context.setFillColor(UIColor.white.withAlphaComponent(0.8).cgColor)
         context.fillEllipse(in: CGRect(origin: .zero, size: size))
         let image = UIGraphicsGetImageFromCurrentImageContext()!
         UIGraphicsEndImageContext()
@@ -48,20 +48,29 @@ class WeatherScene: SKScene {
         newEmitter.emissionAngle = -.pi / 2
         
         if weatherType.contains("rain") || weatherType.contains("drizzle") {
-            newEmitter.particleBirthRate = 150
-            newEmitter.particleLifetime = 3.0
-            newEmitter.particleSpeed = 600
-            newEmitter.yAcceleration = -800
-            newEmitter.particleSize = CGSize(width: 2, height: 30)
-            newEmitter.particleAlpha = 0.5
+            newEmitter.particleBirthRate = 180
+            newEmitter.particleLifetime = 2.5
+            newEmitter.particleSpeed = 700
+            newEmitter.yAcceleration = -900
+            newEmitter.particleSize = CGSize(width: 1.5, height: 25)
+            newEmitter.particleAlpha = 0.4
+            newEmitter.particleColor = .white
         } else if weatherType.contains("snow") {
-            newEmitter.particleBirthRate = 60
-            newEmitter.particleLifetime = 8.0
-            newEmitter.particleSpeed = 100
-            newEmitter.yAcceleration = -20
-            newEmitter.xAcceleration = 15
-            newEmitter.particleSize = CGSize(width: 10, height: 10)
-            newEmitter.particleAlpha = 0.8
+            newEmitter.particleBirthRate = 40
+            newEmitter.particleLifetime = 10.0
+            newEmitter.particleSpeed = 40
+            newEmitter.yAcceleration = -30
+            newEmitter.xAcceleration = 10
+            newEmitter.particleSize = CGSize(width: 4, height: 4)
+            newEmitter.particleAlpha = 0.7
+            newEmitter.particleAlphaRange = 0.3
+            newEmitter.particleScale = 0.5
+            newEmitter.particleScaleRange = 0.5
+            newEmitter.particleColor = .white
+            newEmitter.particleAction = SKAction.repeatForever(SKAction.sequence([
+                SKAction.moveBy(x: 20, y: 0, duration: 2),
+                SKAction.moveBy(x: -20, y: 0, duration: 2)
+            ]))
         } else { return }
         
         newEmitter.position = CGPoint(x: size.width / 2, y: size.height + 50)
