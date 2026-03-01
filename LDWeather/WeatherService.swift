@@ -41,10 +41,11 @@ struct ForecastItem: Codable, Identifiable {
     let dt_txt: String
     let main: MainWeather
     let weather: [WeatherDesc]
-    let pop: Double? // NEW: Probability of Precipitation (0.0 to 1.0)
+    let pop: Double?
+    let wind: Wind // 🚨 ADDED THIS LINE 🚨
     
     enum CodingKeys: String, CodingKey {
-        case dt_txt, main, weather, pop
+        case dt_txt, main, weather, pop, wind // 🚨 ADDED WIND HERE TOO 🚨
     }
 }
 
