@@ -10,10 +10,10 @@ struct ContentView: View {
     @StateObject private var weatherService = WeatherService()
     
     // Settings & State
-    @AppStorage("useFahrenheit") private var useFahrenheit = false
+    @AppStorage("useFahrenheit") private var useImperial = false
     @AppStorage("liveActivityEnabled") private var isLiveActivityEnabled = true
     
-    @State private var mySearchQuery = "Toronto"
+    @State private var mySearchQuery = "Mississauga"
     @State private var herSearchQuery = "Chicago"
     @State private var selectedTab = 0
     
@@ -53,15 +53,15 @@ struct ContentView: View {
 }
 
 struct SettingsView: View {
-    @AppStorage("useFahrenheit") private var useFahrenheit = false
+    @AppStorage("useFahrenheit") private var useImperial = false
     @AppStorage("liveActivityEnabled") private var isLiveActivityEnabled = true
     
     var body: some View {
         NavigationStack {
             List {
                 Section("Preferences") {
-                    Toggle(isOn: $useFahrenheit) {
-                        Label("Use Fahrenheit", systemImage: "thermometer.medium")
+                    Toggle(isOn: $useImperial) {
+                        Label(useImperial ? "Imperial (Units: °F, mph)" : "Metric (Units: °C, km/h)", systemImage: "thermometer.medium")
                     }
                     Toggle(isOn: $isLiveActivityEnabled) {
                         Label("Live Activity", systemImage: "apps.iphone.badge.plus")
@@ -190,7 +190,7 @@ struct DashboardView: View {
     @Binding var mySearchQuery: String
     @Binding var herSearchQuery: String
     
-    @AppStorage("useFahrenheit") private var useFahrenheit = false
+    @AppStorage("useFahrenheit") private var useImperial = false
     @AppStorage("liveActivityEnabled") private var isLiveActivityEnabled = true
     
     @State private var isFlipped = false
@@ -198,6 +198,7 @@ struct DashboardView: View {
     
     @State private var showAQIDetails = false
     @State private var showRainDetails = false
+    @State private var showWindDetails = false
     
     @Environment(\.scenePhase) var scenePhase
     
@@ -417,10 +418,13 @@ struct DashboardView: View {
             }
         }
         .sheet(isPresented: $showAQIDetails) {
-            AQIDetailSheet(myCity: weatherService.myWeather?.name ?? "Me", herCity: weatherService.herWeather?.name ?? "Her", myAQI: weatherService.myAQI, herAQI: weatherService.herAQI).presentationDetents([.fraction(0.55)])
+            AQIDetailSheet(myCity: weatherService.myWeather?.name ?? "Me", herCity: weatherService.herWeather?.name ?? "Her", myAQIForecast: weatherService.myAQIForecast, herAQIForecast: weatherService.herAQIForecast).presentationDetents([.fraction(0.7)])
         }
         .sheet(isPresented: $showRainDetails) {
             RainDetailSheet(myCity: weatherService.myWeather?.name ?? "Me", herCity: weatherService.herWeather?.name ?? "Her", myForecast: weatherService.myForecast, herForecast: weatherService.herForecast).presentationDetents([.fraction(0.55)])
+        }
+        .sheet(isPresented: $showWindDetails) {
+            WindDetailSheet(myCity: weatherService.myWeather?.name ?? "Me", herCity: weatherService.herWeather?.name ?? "Her", myForecast: weatherService.myForecast, herForecast: weatherService.herForecast).presentationDetents([.fraction(0.55)])
         }
     }
     
@@ -448,7 +452,7 @@ struct DashboardView: View {
                         
                         let myTemp = weatherService.myWeather?.main.temp ?? 0
                         let myWind = weatherService.myWeather?.wind.speed ?? 0
-                        Text("H: \(formatTemp(myTemp + 3)) • L: \(formatTemp(myTemp - 3)) • Wind \(Int(myWind)) km/h")
+                        Text("H: \(formatTemp(myTemp + 3)) • L: \(formatTemp(myTemp - 3)) • Wind \(formatWind(myWind))")
                             .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
                         
                         outfitBadge(for: myTemp)
@@ -487,7 +491,7 @@ struct DashboardView: View {
                         
                         let herTemp = weatherService.herWeather?.main.temp ?? 0
                         let herWind = weatherService.herWeather?.wind.speed ?? 0
-                        Text("H: \(formatTemp(herTemp + 3)) • L: \(formatTemp(herTemp - 3)) • Wind \(Int(herWind)) km/h")
+                        Text("H: \(formatTemp(herTemp + 3)) • L: \(formatTemp(herTemp - 3)) • Wind \(formatWind(herWind))")
                             .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
                         
                         outfitBadge(for: herTemp)
@@ -600,41 +604,88 @@ struct DashboardView: View {
                     
                     HStack(spacing: 15) {
                         Button(action: { showAQIDetails.toggle() }) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack { Image(systemName: "aqi.medium"); Text("AIR QUALITY").font(.caption2).bold() }.foregroundColor(.white.opacity(0.7))
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text("YOU").font(.system(size: 9)).foregroundColor(.white.opacity(0.5))
-                                        Text(getAQIText(weatherService.myAQI)).font(.caption).bold().foregroundColor(getAQIColor(weatherService.myAQI))
-                                    }
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack { 
+                                    Image(systemName: "aqi.medium")
+                                    Text("AQI").font(.system(size: 10, weight: .bold)) 
+                                }.foregroundColor(.white.opacity(0.7))
+                                
+                                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                                    Text("\(weatherService.myAQI)").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(getAQIColor(weatherService.myAQI))
+                                    Text("/ 5").font(.system(size: 10)).foregroundColor(.white.opacity(0.4))
                                     Spacer()
-                                    VStack(alignment: .trailing) {
-                                        Text("HER").font(.system(size: 9)).foregroundColor(.white.opacity(0.5))
-                                        Text(getAQIText(weatherService.herAQI)).font(.caption).bold().foregroundColor(getAQIColor(weatherService.herAQI))
+                                    Text("\(weatherService.herAQI)").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(getAQIColor(weatherService.herAQI))
+                                    Text("/ 5").font(.system(size: 10)).foregroundColor(.white.opacity(0.4))
+                                }
+                                
+                                // Number Zone Scale
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.white.opacity(0.1)).frame(height: 4)
+                                    HStack(spacing: 0) {
+                                        ForEach(1...5, id: \.self) { i in
+                                            Circle().fill(getAQIColor(i)).frame(width: 4, height: 4)
+                                            if i < 5 { Spacer() }
+                                        }
                                     }
                                 }
-                            }.padding(12).background(Color.white.opacity(0.1)).cornerRadius(15)
+                                .padding(.top, 2)
+                                
+                                Text(getAQIText(weatherService.myAQI)).font(.system(size: 10, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 100)
+                            .background(Color.white.opacity(0.1))
+                            .cornerRadius(15)
                         }.buttonStyle(PlainButtonStyle())
                         
-                        Button(action: { showRainDetails.toggle() }) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack { Image(systemName: "cloud.rain.fill"); Text("RAIN CHANCE").font(.caption2).bold() }.foregroundColor(.white.opacity(0.7))
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text("YOU").font(.system(size: 9)).foregroundColor(.white.opacity(0.5))
-                                        let myPop = Int((weatherService.myForecast.first?.pop ?? 0) * 100)
-                                        Text("\(myPop)%").font(.caption).bold().foregroundColor(.white)
+                        Button(action: { showWindDetails.toggle() }) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack { 
+                                    Image(systemName: "wind")
+                                    Text("WIND").font(.system(size: 10, weight: .bold)) 
+                                }.foregroundColor(.white.opacity(0.7))
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text("YOU").font(.system(size: 8)).foregroundColor(.white.opacity(0.4))
+                                        Spacer()
+                                        Text("\(Int(useImperial ? (weatherService.myWeather?.wind.speed ?? 0) * 0.621371 : (weatherService.myWeather?.wind.speed ?? 0)))").font(.system(size: 18, weight: .bold, design: .rounded)) + Text(useImperial ? " mph" : " km/h").font(.system(size: 8)).foregroundColor(.white.opacity(0.6))
                                     }
-                                    Spacer()
-                                    VStack(alignment: .trailing) {
-                                        Text("HER").font(.system(size: 9)).foregroundColor(.white.opacity(0.5))
-                                        let herPop = Int((weatherService.herForecast.first?.pop ?? 0) * 100)
-                                        Text("\(herPop)%").font(.caption).bold().foregroundColor(.white)
+                                    HStack {
+                                        Text("HER").font(.system(size: 8)).foregroundColor(.white.opacity(0.4))
+                                        Spacer()
+                                        Text("\(Int(useImperial ? (weatherService.herWeather?.wind.speed ?? 0) * 0.621371 : (weatherService.herWeather?.wind.speed ?? 0)))").font(.system(size: 18, weight: .bold, design: .rounded)) + Text(useImperial ? " mph" : " km/h").font(.system(size: 8)).foregroundColor(.white.opacity(0.6))
                                     }
                                 }
-                            }.padding(12).background(Color.white.opacity(0.1)).cornerRadius(15)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 100)
+                            .background(Color.white.opacity(0.1))
+                            .cornerRadius(15)
                         }.buttonStyle(PlainButtonStyle())
                     }
+                    
+                    Button(action: { showRainDetails.toggle() }) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack { Image(systemName: "cloud.rain.fill"); Text("RAIN CHANCE").font(.caption2).bold(); Spacer(); Text("Forecast").font(.system(size: 9)).foregroundColor(.white.opacity(0.5)) }.foregroundColor(.white.opacity(0.7))
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("YOU").font(.system(size: 9)).foregroundColor(.white.opacity(0.5))
+                                    let myPop = Int((weatherService.myForecast.first?.pop ?? 0) * 100)
+                                    Text("\(myPop)%").font(.caption).bold().foregroundColor(.white)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing) {
+                                    Text("HER").font(.system(size: 9)).foregroundColor(.white.opacity(0.5))
+                                    let herPop = Int((weatherService.herForecast.first?.pop ?? 0) * 100)
+                                    Text("\(herPop)%").font(.caption).bold().foregroundColor(.white)
+                                }
+                            }
+                        }.padding(12).background(Color.white.opacity(0.1)).cornerRadius(15)
+                    }.buttonStyle(PlainButtonStyle())
                     
                     VStack(alignment: .leading) {
                         Text(weatherService.myWeather?.name ?? "Me").font(.caption).bold().foregroundColor(.white.opacity(0.6))
@@ -760,11 +811,19 @@ struct DashboardView: View {
     
     func formatTemp(_ temp: Double) -> String {
         let rounded = Int(temp)
-        if useFahrenheit {
+        if useImperial {
             let f = (rounded * 9/5) + 32
             return "\(f)°"
         }
         return "\(rounded)°"
+    }
+
+    func formatWind(_ speed: Double) -> String {
+        if useImperial {
+            let mph = Int(speed * 0.621371)
+            return "\(mph) mph"
+        }
+        return "\(Int(speed)) km/h"
     }
     
     func startLiveActivity() {
@@ -792,7 +851,7 @@ struct RainDetailSheet: View {
         VStack(spacing: 20) {
             HStack {
                 Image(systemName: "cloud.rain.fill").foregroundColor(.cyan); Text("Precipitation & Wind").font(.headline).foregroundColor(.white); Spacer()
-                HStack(spacing: 10) { HStack(spacing: 4) { Circle().fill(.cyan).frame(width: 8); Text("Rain %").font(.caption2).foregroundColor(.white) }; HStack(spacing: 4) { Circle().fill(.yellow).frame(width: 8); Text("Wind km/h").font(.caption2).foregroundColor(.white) } }
+                HStack(spacing: 10) { HStack(spacing: 4) { Circle().fill(.cyan).frame(width: 8); Text("Rain %").font(.caption2).foregroundColor(.white) }; HStack(spacing: 4) { Circle().fill(.yellow).frame(width: 8); Text("Wind").font(.caption2).foregroundColor(.white) } }
             }
             ScrollView(showsIndicators: false) { VStack(spacing: 35) { cityChart(city: myCity, forecast: myForecast); cityChart(city: herCity, forecast: herForecast) } }
         }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity).background(LinearGradient(colors: [Color(red: 0.1, green: 0.1, blue: 0.25), Color(red: 0.05, green: 0.05, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
@@ -811,24 +870,210 @@ struct RainDetailSheet: View {
 }
 
 struct AQIDetailSheet: View {
-    var myCity: String; var herCity: String; var myAQI: Int; var herAQI: Int
+    var myCity: String; var herCity: String; var myAQIForecast: [AQIData]; var herAQIForecast: [AQIData]
+    @AppStorage("useFahrenheit") private var useImperial = false
+    
     var body: some View {
-        VStack(spacing: 30) {
-            HStack { Image(systemName: "wind").foregroundColor(.white); Text("Air Quality Deep Dive").font(.headline).foregroundColor(.white); Spacer() }
-            VStack(spacing: 25) { aqiCard(city: myCity, aqi: myAQI); aqiCard(city: herCity, aqi: herAQI) }; Spacer()
-        }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity).background(LinearGradient(colors: [Color(red: 0.1, green: 0.1, blue: 0.25), Color(red: 0.05, green: 0.05, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+        VStack(spacing: 20) {
+            HStack {
+                Image(systemName: "wind").foregroundColor(.green)
+                Text("Air Quality Deep Dive").font(.headline).foregroundColor(.white)
+                Spacer()
+                Text("Hourly Forecast").font(.caption2).foregroundColor(.white.opacity(0.5))
+            }
+            
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 25) {
+                    aqiSection(city: myCity, forecast: myAQIForecast)
+                    Divider().background(Color.white.opacity(0.2))
+                    aqiSection(city: herCity, forecast: herAQIForecast)
+                }
+                .padding(.vertical, 10)
+            }
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: [Color(red: 0.1, green: 0.15, blue: 0.2), Color(red: 0.05, green: 0.05, blue: 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
     }
-    @ViewBuilder func aqiCard(city: String, aqi: Int) -> some View {
+    
+    @ViewBuilder
+    func aqiSection(city: String, forecast: [AQIData]) -> some View {
+        let current = forecast.first
+        let aqi = current?.main.aqi ?? 1
+        
         VStack(alignment: .leading, spacing: 15) {
-            HStack { Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.7)); Spacer(); Text("Index: \(aqi)/5").font(.caption2).foregroundColor(.white.opacity(0.5)) }
-            HStack { Text(getAQIText(aqi)).font(.system(size: 28, weight: .bold)).foregroundColor(getAQIColor(aqi)); Spacer(); Image(systemName: "leaf.fill").font(.title).foregroundColor(getAQIColor(aqi).opacity(0.5)) }
-            Text(getHealthMessage(aqi)).font(.caption).foregroundColor(.white.opacity(0.8))
-            GeometryReader { geo in ZStack(alignment: .leading) { Capsule().fill(Color.white.opacity(0.1)).frame(height: 6); Capsule().fill(getAQIColor(aqi)).frame(width: geo.size.width * (CGFloat(aqi) / 5.0), height: 6) } }.frame(height: 6)
-        }.padding(20).background(Color.white.opacity(0.05)).cornerRadius(20)
+            HStack(alignment: .firstTextBaseline) {
+                Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.7))
+                Spacer()
+                Text("Safety Level:").font(.system(.caption2, design: .rounded)).foregroundColor(.white.opacity(0.5))
+                Text("\(aqi)").font(.system(.title3, design: .rounded)).bold().foregroundColor(getAQIColor(aqi))
+                Text("/ 5").font(.system(.caption2, design: .rounded)).foregroundColor(.white.opacity(0.5))
+            }
+            
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(getAQIText(aqi))
+                        .font(.system(size: 32, weight: .black, design: .rounded))
+                        .foregroundColor(getAQIColor(aqi))
+                    Text(getHealthMessage(aqi))
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundColor(.white.opacity(0.8))
+                        .lineLimit(2)
+                }
+                Spacer()
+                ZStack {
+                    Circle()
+                        .stroke(getAQIColor(aqi).opacity(0.2), lineWidth: 8)
+                        .frame(width: 70, height: 70)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(aqi) / 5.0)
+                        .stroke(getAQIColor(aqi), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .frame(width: 70, height: 70)
+                        .rotationEffect(.degrees(-90))
+                    Text("\(aqi)")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                }
+            }
+            
+            // Hourly Chart
+            VStack(alignment: .leading, spacing: 8) {
+                Text("12-HOUR TREND").font(.system(size: 9)).bold().foregroundColor(.white.opacity(0.4))
+                Chart(forecast.prefix(12)) { item in
+                    BarMark(
+                        x: .value("Time", getShortTime(from: item.dt)),
+                        y: .value("AQI", item.main.aqi)
+                    )
+                    .foregroundStyle(getAQIColor(item.main.aqi).gradient)
+                    .cornerRadius(4)
+                    .annotation(position: .top) {
+                        Text("\(item.main.aqi)")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                }
+                .frame(height: 80)
+                .chartYAxis(.hidden)
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 6)) {
+                        AxisValueLabel().foregroundStyle(.white.opacity(0.5)).font(.system(size: 10))
+                    }
+                }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.05))
+            .cornerRadius(12)
+            
+            // Components Grid
+            if let components = current?.components {
+                let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+                LazyVGrid(columns: columns, spacing: 10) {
+                    componentView(label: "PM2.5", value: components["pm2_5"] ?? 0)
+                    componentView(label: "PM10", value: components["pm10"] ?? 0)
+                    componentView(label: "NO₂", value: components["no2"] ?? 0)
+                    componentView(label: "O₃", value: components["o3"] ?? 0)
+                    componentView(label: "CO", value: components["co"] ?? 0)
+                    componentView(label: "SO₂", value: components["so2"] ?? 0)
+                }
+            }
+        }
     }
-    func getAQIText(_ aqi: Int) -> String { switch aqi { case 1: return "Good"; case 2: return "Fair"; case 3: return "Moderate"; case 4: return "Poor"; case 5: return "Very Poor"; default: return "Unknown" } }
-    func getAQIColor(_ aqi: Int) -> Color { switch aqi { case 1: return .green; case 2: return .yellow; case 3: return .orange; case 4: return .red; case 5: return .purple; default: return .gray } }
-    func getHealthMessage(_ aqi: Int) -> String { switch aqi { case 1, 2: return "Perfect for outdoor activities."; case 3: return "Acceptable, but sensitive groups should take care."; case 4, 5: return "Limit prolonged outdoor exertion."; default: return "Fetching data..." } }
+    
+    @ViewBuilder
+    func componentView(label: String, value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(size: 8)).bold().foregroundColor(.white.opacity(0.4))
+            Text(String(format: "%.1f", value)).font(.system(size: 12, weight: .medium)).foregroundColor(.white)
+            Text("μg/m³").font(.system(size: 6)).foregroundColor(.white.opacity(0.3))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color.white.opacity(0.03))
+        .cornerRadius(8)
+    }
+    
+    func getShortTime(from d: TimeInterval) -> String {
+        let date = Date(timeIntervalSince1970: d)
+        let f = DateFormatter()
+        f.dateFormat = "ha"
+        return f.string(from: date)
+    }
+    
+    func getAQIText(_ aqi: Int) -> String { switch aqi { case 1: return "Excellent"; case 2: return "Fair"; case 3: return "Moderate"; case 4: return "Poor"; case 5: return "Very Poor"; default: return "Unknown" } }
+    func getAQIColor(_ aqi: Int) -> Color { switch aqi { case 1: return .green; case 2: return Color(red: 0.6, green: 0.9, blue: 0.2); case 3: return .yellow; case 4: return .orange; case 5: return .red; default: return .gray } }
+    func getHealthMessage(_ aqi: Int) -> String { switch aqi { case 1: return "Air is fresh and clean!"; case 2: return "Generally good for most."; case 3: return "Sensitive groups take care."; case 4: return "Health effects may occur."; case 5: return "Health warning: emergency!"; default: return "Fetching..." } }
+}
+
+struct WindDetailSheet: View {
+    var myCity: String; var herCity: String; var myForecast: [ForecastItem]; var herForecast: [ForecastItem]
+    @AppStorage("useFahrenheit") private var useImperial = false
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            HStack {
+                Image(systemName: "wind").foregroundColor(.yellow)
+                Text("Wind Forecast").font(.headline).foregroundColor(.white)
+                Spacer()
+            }
+            
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 25) {
+                    windChart(city: myCity, forecast: myForecast)
+                    windChart(city: herCity, forecast: herForecast)
+                }
+            }
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: [Color(red: 0.1, green: 0.1, blue: 0.25), Color(red: 0.05, green: 0.05, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+    }
+    
+    @ViewBuilder
+    func windChart(city: String, forecast: [ForecastItem]) -> some View {
+        let maxWind = forecast.prefix(12).map { $0.wind.speed }.max() ?? 0
+        let displayMax = useImperial ? Int(maxWind * 0.621371) : Int(maxWind)
+        
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.7))
+                Spacer()
+                Text("Max: \(displayMax) \(useImperial ? "mph" : "km/h")").font(.caption2).bold().foregroundColor(.yellow)
+            }
+            
+            Chart(forecast.prefix(12)) { item in
+                let speed = useImperial ? item.wind.speed * 0.621371 : item.wind.speed
+                BarMark(
+                    x: .value("Time", getShortTime(from: item.dt_txt)),
+                    y: .value("Wind Speed", speed)
+                )
+                .foregroundStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .top, endPoint: .bottom))
+                .cornerRadius(4)
+            }
+            .frame(height: 120)
+            .chartYAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) {
+                    AxisGridLine().foregroundStyle(.white.opacity(0.1))
+                    AxisValueLabel().foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            .chartXAxis {
+                AxisMarks {
+                    AxisValueLabel().foregroundStyle(.white.opacity(0.7))
+                }
+            }
+        }
+        .padding(15)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(15)
+    }
+    
+    func getShortTime(from d: String) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let date = f.date(from: d) else { return "" }
+        f.dateFormat = "ha"
+        return f.string(from: date)
+    }
 }
 
 struct SunArcView: View {
@@ -864,4 +1109,3 @@ class LocationSearchCompleter: NSObject, ObservableObject, MKLocalSearchComplete
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) { self.completions = completer.results }
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {}
 }
-

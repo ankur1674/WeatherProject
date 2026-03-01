@@ -54,8 +54,15 @@ struct AQIResponse: Codable {
     let list: [AQIData]
 }
 
-struct AQIData: Codable {
+struct AQIData: Codable, Identifiable {
+    let id = UUID()
+    let dt: TimeInterval
     let main: AQIMain
+    let components: [String: Double]
+    
+    enum CodingKeys: String, CodingKey {
+        case dt, main, components
+    }
 }
 
 struct AQIMain: Codable {
@@ -70,9 +77,13 @@ class WeatherService: ObservableObject {
     @Published var myForecast: [ForecastItem] = []
     @Published var herForecast: [ForecastItem] = []
     
-    // NEW: Store the AQI (1 through 5)
+    // Store the current AQI (1 through 5)
     @Published var myAQI: Int = 1
     @Published var herAQI: Int = 1
+    
+    // Store AQI Forecasts
+    @Published var myAQIForecast: [AQIData] = []
+    @Published var herAQIForecast: [AQIData] = []
     
     @Published var distanceString: String = ""
     @Published var isRefreshing: Bool = false
@@ -103,7 +114,7 @@ class WeatherService: ObservableObject {
             async let fetchedMyForecast = fetchForecast(lat: myCoords.lat, lon: myCoords.lon)
             async let fetchedHerForecast = fetchForecast(lat: herCoords.lat, lon: herCoords.lon)
             
-            // NEW: Fetching AQI simultaneously
+            // Fetching AQI Forecast (includes current AQI as the first item)
             async let fetchedMyAQI = fetchAQI(lat: myCoords.lat, lon: myCoords.lon)
             async let fetchedHerAQI = fetchAQI(lat: herCoords.lat, lon: herCoords.lon)
             
@@ -115,9 +126,12 @@ class WeatherService: ObservableObject {
                 self.myForecast = myF
                 self.herForecast = herF
                 
-                // NEW: Safely assigning the AQI (defaults to 1 if it fails)
+                // Safely assigning the AQI (defaults to 1 if it fails)
                 self.myAQI = myA.list.first?.main.aqi ?? 1
                 self.herAQI = herA.list.first?.main.aqi ?? 1
+                
+                self.myAQIForecast = myA.list
+                self.herAQIForecast = herA.list
                 
                 self.distanceString = String(format: "%.0f km", distanceInMeters / 1000)
                 self.isRefreshing = false
@@ -143,9 +157,9 @@ class WeatherService: ObservableObject {
         return response.list
     }
     
-    // NEW: Dedicated function to hit the specific Air Pollution endpoint
+    // Hits the Air Pollution Forecast endpoint to get current + hourly data
     private func fetchAQI(lat: Double, lon: Double) async throws -> AQIResponse {
-        let urlString = "https://api.openweathermap.org/data/2.5/air_pollution?lat=\(lat)&lon=\(lon)&appid=\(apiKey)"
+        let urlString = "https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=\(lat)&lon=\(lon)&appid=\(apiKey)"
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         let (data, _) = try await URLSession.shared.data(from: url)
         return try JSONDecoder().decode(AQIResponse.self, from: data)
