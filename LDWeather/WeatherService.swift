@@ -16,6 +16,8 @@ struct WeatherResponse: Codable {
 struct MainWeather: Codable {
     let temp: Double
     let feels_like: Double
+    let temp_min: Double?
+    let temp_max: Double?
 }
 
 struct WeatherDesc: Codable {
