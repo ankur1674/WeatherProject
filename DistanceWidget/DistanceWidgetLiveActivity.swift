@@ -5,64 +5,56 @@ import SwiftUI
 struct DistanceWidgetLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SharedWeatherAttributes.self) { context in
-            // 1. LOCK SCREEN / NOTIFICATION BANNER UI
+            // 🔒 LOCK SCREEN UI
             HStack {
                 VStack(alignment: .leading) {
-                    Text(context.attributes.myCity.uppercased()).font(.caption2).foregroundColor(.gray)
+                    Text(context.attributes.myCity.uppercased()).font(.caption2.bold()).foregroundColor(.white.opacity(0.5)).tracking(1)
                     HStack {
-                        Image(systemName: context.state.myIcon).foregroundColor(.cyan)
-                        Text("\(context.state.myTemp)°").font(.title2).bold()
+                        Image(systemName: context.state.myIcon).foregroundColor(.white)
+                        Text("\(context.state.myTemp)°").font(.system(size: 32, weight: .semibold, design: .rounded)).foregroundColor(.white)
                     }
                 }
                 Spacer()
-                Image(systemName: "airplane").foregroundColor(.gray)
+                Image(systemName: "airplane").font(.system(size: 20)).foregroundColor(.white.opacity(0.2))
                 Spacer()
                 VStack(alignment: .trailing) {
-                    Text(context.attributes.herCity.uppercased()).font(.caption2).foregroundColor(.gray)
+                    Text(context.attributes.herCity.uppercased()).font(.caption2.bold()).foregroundColor(.white.opacity(0.5)).tracking(1)
                     HStack {
-                        Text("\(context.state.herTemp)°").font(.title2).bold()
-                        Image(systemName: context.state.herIcon).foregroundColor(.cyan)
+                        Text("\(context.state.herTemp)°").font(.system(size: 32, weight: .semibold, design: .rounded)).foregroundColor(.white)
+                        Image(systemName: context.state.herIcon).foregroundColor(.white)
                     }
                 }
             }
             .padding(20)
+            .background(Color(red: 0.1, green: 0.1, blue: 0.15))
             
         } dynamicIsland: { context in
-            // 2. DYNAMIC ISLAND UI
+            // 🏝️ DYNAMIC ISLAND UI
             DynamicIsland {
-                // EXPANDED ISLAND (When you long-press the pill)
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .center) {
-                        Text("YOU").font(.caption2).foregroundColor(.gray)
-                        Image(systemName: context.state.myIcon).font(.title2).foregroundColor(.cyan)
-                        Text("\(context.state.myTemp)°").font(.title).bold()
+                        Text(context.attributes.myCity.prefix(3).uppercased()).font(.caption2).foregroundColor(.gray)
+                        HStack(spacing: 4) {
+                            Image(systemName: context.state.myIcon).font(.caption).foregroundColor(.cyan)
+                            Text("\(context.state.myTemp)°").font(.headline).foregroundColor(.white)
+                        }
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .center) {
-                        Text("HER").font(.caption2).foregroundColor(.gray)
-                        Image(systemName: context.state.herIcon).font(.title2).foregroundColor(.cyan)
-                        Text("\(context.state.herTemp)°").font(.title).bold()
+                        Text(context.attributes.herCity.prefix(3).uppercased()).font(.caption2).foregroundColor(.gray)
+                        HStack(spacing: 4) {
+                            Text("\(context.state.herTemp)°").font(.headline).foregroundColor(.white)
+                            Image(systemName: context.state.herIcon).font(.caption).foregroundColor(.pink)
+                        }
                     }
                 }
-                DynamicIslandExpandedRegion(.center) {
-                    Image(systemName: "airplane").font(.caption).foregroundColor(.gray).padding(.top, 15)
-                }
             } compactLeading: {
-                // COMPACT LEFT: Your Icon & Temp
-                HStack(spacing: 4) {
-                    Image(systemName: context.state.myIcon).foregroundColor(.cyan)
-                    Text("\(context.state.myTemp)°")
-                }
+                Text("\(context.state.myTemp)°").foregroundColor(.cyan).font(.system(.body, design: .rounded).bold())
             } compactTrailing: {
-                // COMPACT RIGHT: Her Temp & Icon
-                HStack(spacing: 4) {
-                    Text("\(context.state.herTemp)°")
-                    Image(systemName: context.state.herIcon).foregroundColor(.cyan)
-                }
+                Text("\(context.state.herTemp)°").foregroundColor(.pink).font(.system(.body, design: .rounded).bold())
             } minimal: {
-                // MINIMAL: When multiple apps are in the Island
-                Image(systemName: context.state.herIcon).foregroundColor(.cyan)
+                Image(systemName: "cloud.sun.fill").foregroundColor(.cyan)
             }
         }
     }

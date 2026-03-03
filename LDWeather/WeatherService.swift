@@ -2,73 +2,69 @@ import Foundation
 import SwiftUI
 import MapKit
 import Combine
+import ActivityKit
+import Foundation
 
-// MARK: - Data Models
+// MARK: - WEATHER MODELS
 struct WeatherResponse: Codable {
     let name: String
-    let main: MainWeather
-    let weather: [WeatherDesc]
-    let wind: Wind
-    let sys: SysData
+    let main: MainStats
+    let weather: [WeatherDescription]
+    let wind: WindStats
+    let sys: SysStats
     let timezone: Int
 }
 
-struct MainWeather: Codable {
+struct MainStats: Codable {
     let temp: Double
     let feels_like: Double
-    let temp_min: Double?
-    let temp_max: Double?
+    let temp_min: Double
+    let temp_max: Double
+    let humidity: Int
 }
 
-struct WeatherDesc: Codable {
+struct WeatherDescription: Codable {
     let description: String
     let icon: String
 }
 
-struct Wind: Codable {
+struct WindStats: Codable {
     let speed: Double
 }
 
-struct SysData: Codable {
+struct SysStats: Codable {
     let sunrise: TimeInterval
     let sunset: TimeInterval
 }
 
+// MARK: - FORECAST MODELS
 struct ForecastResponse: Codable {
     let list: [ForecastItem]
 }
 
 struct ForecastItem: Codable, Identifiable {
-    let id = UUID()
-    let dt_txt: String
-    let main: MainWeather
-    let weather: [WeatherDesc]
+    var id: String { dt_txt }
+    let dt: TimeInterval       // The exact API timestamp
+    let main: MainStats
+    let weather: [WeatherDescription]
     let pop: Double?
-    let wind: Wind // 🚨 ADDED THIS LINE 🚨
-    
-    enum CodingKeys: String, CodingKey {
-        case dt_txt, main, weather, pop, wind // 🚨 ADDED WIND HERE TOO 🚨
-    }
+    let wind: WindStats
+    let dt_txt: String
 }
 
-// NEW: Air Quality Models
+// MARK: - AQI MODELS
 struct AQIResponse: Codable {
     let list: [AQIData]
 }
 
-struct AQIData: Codable, Identifiable {
-    let id = UUID()
-    let dt: TimeInterval
+struct AQIData: Codable {
     let main: AQIMain
     let components: [String: Double]
-    
-    enum CodingKeys: String, CodingKey {
-        case dt, main, components
-    }
+    let dt: TimeInterval
 }
 
 struct AQIMain: Codable {
-    let aqi: Int // 1 = Good, 2 = Fair, 3 = Moderate, 4 = Poor, 5 = Very Poor
+    let aqi: Int
 }
 
 // MARK: - Network Engine
@@ -128,6 +124,8 @@ class WeatherService: ObservableObject {
                 self.myForecast = myF
                 self.herForecast = herF
                 
+                self.updateLiveActivity()
+                
                 // Safely assigning the AQI (defaults to 1 if it fails)
                 self.myAQI = myA.list.first?.main.aqi ?? 1
                 self.herAQI = herA.list.first?.main.aqi ?? 1
@@ -166,4 +164,40 @@ class WeatherService: ObservableObject {
         let (data, _) = try await URLSession.shared.data(from: url)
         return try JSONDecoder().decode(AQIResponse.self, from: data)
     }
+    
+    // MARK: - LIVE ACTIVITY ENGINE
+        func updateLiveActivity() {
+            // Ensure we have data for both cities before starting
+            guard let myW = myWeather, let herW = herWeather else { return }
+            
+            // 1. Set the static names
+            let attributes = SharedWeatherAttributes(myCity: myW.name, herCity: herW.name)
+            
+            // 2. Set the live, changing data
+            let contentState = SharedWeatherAttributes.ContentState(
+                myTemp: Int(myW.main.temp),
+                herTemp: Int(herW.main.temp),
+                myIcon: getWeatherIcon(for: myW.weather.first?.icon ?? "01d"),
+                herIcon: getWeatherIcon(for: herW.weather.first?.icon ?? "01d")
+            )
+            
+            // 3. Push to the Lock Screen / Dynamic Island (Requires iOS 16.2+)
+            if #available(iOS 16.2, *) {
+                Task {
+                    let content = ActivityContent(state: contentState, staleDate: nil)
+                    
+                    // If one is already running, update it
+                    if let currentActivity = Activity<SharedWeatherAttributes>.activities.first {
+                        await currentActivity.update(content)
+                    } else {
+                        // Otherwise, start a new one
+                        do {
+                            let _ = try Activity.request(attributes: attributes, content: content)
+                        } catch {
+                            print("Failed to start Live Activity: \(error.localizedDescription)")
+                        }
+                    }
+                }
+            }
+        }
 }

@@ -77,7 +77,7 @@ struct DashboardView: View {
                 backgroundLayer
                 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 12) {
                         headerSection
                         unifiedHeroCard
                         carePromptSection
@@ -170,35 +170,39 @@ struct DashboardView: View {
     }
     
     var unifiedHeroCard: some View {
-        VStack(spacing: 0) {
-            HeroLocationRow(isMe: true, query: mySearchQuery, service: weatherService, showVibe: $showMyVibe)
-            
-            VStack(spacing: 8) {
-                if !weatherService.distanceString.isEmpty {
-                    Text(weatherService.distanceString).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5)).tracking(1)
-                }
-                HStack(spacing: 12) {
-                    Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
-                    Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.6)) { planeRotation += 360 }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            let tempCity = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tempCity
-                            Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
-                        }
-                    }) {
-                        Image(systemName: "airplane").font(.system(size: 14)).foregroundColor(.white.opacity(0.4)).rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
+            VStack(spacing: 0) {
+                HeroLocationRow(isMe: true, query: mySearchQuery, service: weatherService, showVibe: $showMyVibe)
+                
+                // TIGHTENED FLIGHT DIVIDER
+                VStack(spacing: 4) { // Reduced spacing from 8 to 4
+                    if !weatherService.distanceString.isEmpty {
+                        Text(weatherService.distanceString).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5)).tracking(1)
                     }
-                    Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
-                    Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
+                    HStack(spacing: 8) { // Reduced spacing from 12 to 8
+                        Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
+                        Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.6)) { planeRotation += 360 }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                let tempCity = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tempCity
+                                Task { await weatherService.fetchAllData(myCity: mySearchQuery, herCity: herSearchQuery) }
+                            }
+                        }) {
+                            Image(systemName: "airplane").font(.system(size: 14)).foregroundColor(.white.opacity(0.4)).rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
+                        }
+                        Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
+                        Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8) // Reduced vertical gap from 15 to 8
+                .background(Color.white.opacity(0.03))
+                
+                HeroLocationRow(isMe: false, query: herSearchQuery, service: weatherService, showVibe: $showHerVibe)
             }
-            .padding(.horizontal, 20).padding(.vertical, 15).background(Color.white.opacity(0.03))
-            
-            HeroLocationRow(isMe: false, query: herSearchQuery, service: weatherService, showVibe: $showHerVibe)
+            .padding(.vertical, 12) // Tighter outer card padding
+            .background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
         }
-        .padding(.vertical, 20).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
-    }
     
     @ViewBuilder
     var carePromptSection: some View {
@@ -244,22 +248,63 @@ struct DashboardView: View {
     }
     
     var hourlySection: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack {
-                Image(systemName: "clock.fill").foregroundColor(.white.opacity(0.5))
-                Text("HOURLY FORECAST").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5))
-            }.padding(.horizontal, 20).padding(.top, 20)
-            
-            VStack(spacing: 15) {
-                HStack { Text(weatherService.myWeather?.name ?? "Me").font(.caption2).bold().foregroundColor(.white.opacity(0.6)); Spacer() }.padding(.horizontal, 20)
-                hourlyScroll(forecast: weatherService.myForecast)
-                Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 20)
-                HStack { Text(weatherService.herWeather?.name ?? "Her").font(.caption2).bold().foregroundColor(.white.opacity(0.6)); Spacer() }.padding(.horizontal, 20)
-                hourlyScroll(forecast: weatherService.herForecast)
-            }.padding(.bottom, 20)
+            VStack(alignment: .leading, spacing: 15) {
+                HStack {
+                    Image(systemName: "clock.fill").foregroundColor(.white.opacity(0.5))
+                    Text("HOURLY FORECAST").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5))
+                }.padding(.horizontal, 20).padding(.top, 20)
+                
+                VStack(spacing: 15) {
+                    HStack { Text(weatherService.myWeather?.name ?? "Me").font(.caption2).bold().foregroundColor(.white.opacity(0.6)); Spacer() }.padding(.horizontal, 20)
+                    // Pass your specific timezone offset
+                    hourlyScroll(forecast: weatherService.myForecast, timezoneOffset: weatherService.myWeather?.timezone ?? 0)
+                    
+                    Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 20)
+                    
+                    HStack { Text(weatherService.herWeather?.name ?? "Her").font(.caption2).bold().foregroundColor(.white.opacity(0.6)); Spacer() }.padding(.horizontal, 20)
+                    // Pass her specific timezone offset
+                    hourlyScroll(forecast: weatherService.herForecast, timezoneOffset: weatherService.herWeather?.timezone ?? 0)
+                }.padding(.bottom, 20)
+            }
+            .background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
         }
-        .background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
-    }
+        
+        @ViewBuilder
+        func hourlyScroll(forecast: [ForecastItem], timezoneOffset: Int) -> some View {
+            // Filter out past timestamps so it starts at the CURRENT hour
+            let currentUnix = Date().timeIntervalSince1970
+            let validForecasts = forecast.filter { $0.dt >= currentUnix - 7200 }
+            
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 20) {
+                    ForEach(Array(validForecasts.prefix(12))) { item in
+                        VStack(spacing: 8) {
+                            Text(getCityTime(unix: item.dt, offset: timezoneOffset))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.white.opacity(0.7))
+                            
+                            Image(systemName: getWeatherIcon(for: item.weather.first?.icon ?? "01d"))
+                                .font(.system(size: 16))
+                                .symbolRenderingMode(.multicolor)
+                            
+                            // Dynamically swaps between actual and feels like
+                            let displayTemp = showFeelsLike ? item.main.feels_like : item.main.temp
+                            Text(formatTemp(displayTemp))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(showFeelsLike ? .orange : .white)
+                        }
+                    }
+                }.padding(.horizontal, 20)
+            }
+        }
+        
+        // Make sure this helper is directly beneath your hourlyScroll function
+        func getCityTime(unix: TimeInterval, offset: Int) -> String {
+            let f = DateFormatter()
+            f.timeZone = TimeZone(secondsFromGMT: offset)
+            f.dateFormat = "ha" // e.g., "4PM"
+            return f.string(from: Date(timeIntervalSince1970: unix))
+        }
     
     @ViewBuilder
     var fiveDayComparisonSection: some View {
@@ -354,25 +399,6 @@ struct DashboardView: View {
         return "Skies are looking different this week."
     }
     
-    @ViewBuilder
-    func hourlyScroll(forecast: [ForecastItem]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 20) {
-                ForEach(Array(forecast.prefix(12))) { item in
-                    VStack(spacing: 8) {
-                        Text(getShortTime(from: item.dt_txt)).font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(0.7))
-                        Image(systemName: getWeatherIcon(for: item.weather.first?.description ?? "")).font(.system(size: 16)).symbolRenderingMode(.multicolor)
-                        
-                        // Dynamically swaps between actual and feels like
-                        let displayTemp = showFeelsLike ? item.main.feels_like : item.main.temp
-                        Text(formatTemp(displayTemp))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(showFeelsLike ? .orange : .white)
-                    }
-                }
-            }.padding(.horizontal, 20)
-        }
-    }
     
     func formatTemp(_ temp: Double) -> String { return useImperial ? "\((Int(temp) * 9/5) + 32)°" : "\(Int(temp))°" }
 }
@@ -452,26 +478,28 @@ struct HeroLocationRow: View {
         let high = weather?.main.temp_max ?? temp
         let low = weather?.main.temp_min ?? temp
         let wind = weather?.wind.speed ?? 0
-        let icon = weather?.weather.first?.description ?? ""
+        let iconCode = weather?.weather.first?.icon ?? "01d"
+        let desc = weather?.weather.first?.description ?? ""
         
-        // FIX: Separate Horizontal alignment from 2D alignment
-        let hAlign: HorizontalAlignment = isMe ? .leading : .trailing
-        let zAlign: Alignment = isMe ? .leading : .trailing
+        // EXPLICIT TYPES: Stopping Xcode from guessing
+        let hAlign = isMe ? HorizontalAlignment.leading : HorizontalAlignment.trailing
+        let zAlign = isMe ? Alignment.leading : Alignment.trailing
+        let sAnchor = isMe ? UnitPoint.leading : UnitPoint.trailing
         
         let cityName = weather?.name.uppercased() ?? query.uppercased()
         let localTime = getCurrentTime(timezoneOffset: weather?.timezone ?? 0)
         
         HStack {
-            if !isMe { weatherIcon(icon: icon); Spacer() }
+            if !isMe { weatherIcon(iconCode: iconCode); Spacer() }
             
-            ZStack(alignment: zAlign) { // Uses 2D Alignment
-                VStack(alignment: hAlign, spacing: 6) { // Uses Horizontal Alignment
+            ZStack(alignment: zAlign) {
+                VStack(alignment: hAlign, spacing: 6) {
                     Text("\(cityName) • \(localTime)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5)).tracking(1)
                     
                     HStack(alignment: .center, spacing: 14) {
                         if !isMe {
                             VStack(alignment: hAlign, spacing: 4) {
-                                Text(weather?.weather.first?.description.capitalized ?? "--").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                                Text(desc.capitalized).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                                 Text("Feels like \(formatTemp(feelsLike))").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.8))
                                 Text("H:\(formatTemp(high)) L:\(formatTemp(low))").font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(0.5))
                             }
@@ -481,7 +509,7 @@ struct HeroLocationRow: View {
                         
                         if isMe {
                             VStack(alignment: hAlign, spacing: 4) {
-                                Text(weather?.weather.first?.description.capitalized ?? "--").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                                Text(desc.capitalized).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                                 Text("Feels like \(formatTemp(feelsLike))").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.8))
                                 Text("H:\(formatTemp(high)) L:\(formatTemp(low))").font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(0.5))
                             }
@@ -489,24 +517,31 @@ struct HeroLocationRow: View {
                     }
                     Text("Wind \(formatWind(wind))").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.4))
                 }
-                .opacity(showVibe ? 0 : 1).compositingGroup().blur(radius: showVibe ? 10 : 0).scaleEffect(showVibe ? 0.95 : 1, anchor: isMe ? .leading : .trailing)
+                .opacity(showVibe ? 0 : 1).compositingGroup().blur(radius: showVibe ? 10 : 0)
+                .scaleEffect(showVibe ? 0.95 : 1, anchor: sAnchor) // Explicit anchor
                 
-                VibeCheckView(isMe: isMe, temp: temp, desc: icon, city: weather?.name ?? "", weather: weather)
-                    .frame(maxWidth: 220, alignment: zAlign) // Uses 2D Alignment
-                    .opacity(showVibe ? 1 : 0).compositingGroup().blur(radius: showVibe ? 0 : 10).scaleEffect(showVibe ? 1 : 1.05, anchor: isMe ? .leading : .trailing)
+                VibeCheckView(isMe: isMe, temp: temp, desc: desc, city: weather?.name ?? "", weather: weather)
+                    .frame(maxWidth: 220, alignment: zAlign)
+                    .opacity(showVibe ? 1 : 0).compositingGroup().blur(radius: showVibe ? 0 : 10)
+                    .scaleEffect(showVibe ? 1 : 1.05, anchor: sAnchor) // Explicit anchor
             }
             
-            if isMe { Spacer(); weatherIcon(icon: icon) }
+            if isMe { Spacer(); weatherIcon(iconCode: iconCode) }
         }.padding(.horizontal, 24).padding(.vertical, 10)
     }
     
     @ViewBuilder
-    func weatherIcon(icon: String) -> some View {
+    func weatherIcon(iconCode: String) -> some View {
         Button(action: {
             let impact = UIImpactFeedbackGenerator(style: .medium); impact.impactOccurred()
             withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { showVibe.toggle() }
         }) {
-            Image(systemName: getWeatherIcon(for: icon)).font(.system(size: 45)).symbolRenderingMode(.multicolor).compositingGroup().shadow(color: showVibe ? .white.opacity(0.3) : .black.opacity(0.2), radius: showVibe ? 15 : 5).scaleEffect(showVibe ? 1.1 : 1.0)
+            Image(systemName: getWeatherIcon(for: iconCode))
+                .font(.system(size: 45))
+                .symbolRenderingMode(.multicolor)
+                .compositingGroup()
+                .shadow(color: showVibe ? .white.opacity(0.3) : .black.opacity(0.2), radius: showVibe ? 15 : 5)
+                .scaleEffect(showVibe ? 1.1 : 1.0)
         }.buttonStyle(PlainButtonStyle())
     }
     func getCurrentTime(timezoneOffset: Int) -> String { let f = DateFormatter(); f.timeZone = TimeZone(secondsFromGMT: timezoneOffset); f.dateFormat = "h:mm a"; return f.string(from: Date()) }
@@ -516,23 +551,40 @@ struct HeroLocationRow: View {
 
 // MARK: - VIBE CHECK VIEW
 struct VibeCheckView: View {
-    var isMe: Bool; var temp: Double; var desc: String; var city: String; var weather: WeatherResponse?
+    var isMe: Bool
+    var temp: Double
+    var desc: String
+    var city: String
+    var weather: WeatherResponse?
+    
     var body: some View {
         let vibe = getVibeAdvice(temp: temp, desc: desc, city: city)
-        let align: HorizontalAlignment = isMe ? .leading : .trailing
         
-        VStack(alignment: align, spacing: 10) {
-            VStack(alignment: align, spacing: 4) {
+        // EXPLICIT TYPES: Stopping Xcode from guessing
+        let hAlign = isMe ? HorizontalAlignment.leading : HorizontalAlignment.trailing
+        let tAlign = isMe ? TextAlignment.leading : TextAlignment.trailing
+        
+        VStack(alignment: hAlign, spacing: 10) {
+            VStack(alignment: hAlign, spacing: 4) {
                 Text("VIBE CHECK").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.pink).tracking(1)
-                Text(vibe.text).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundColor(.white).lineSpacing(2).multilineTextAlignment(isMe ? .leading : .trailing).fixedSize(horizontal: false, vertical: true)
+                Text(vibe.text)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(.white)
+                    .lineSpacing(2)
+                    .multilineTextAlignment(tAlign) // Explicit text alignment
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let actionLabel = vibe.action, !isMe {
                 Button(action: { let impact = UIImpactFeedbackGenerator(style: .medium); impact.impactOccurred(); sendText(message: generateLoveNote(for: weather)) }) {
-                    HStack(spacing: 6) { Text(actionLabel); Image(systemName: "arrow.right") }.font(.system(size: 11, weight: .bold, design: .rounded)).padding(.horizontal, 10).padding(.vertical, 6).background(Color.pink.opacity(0.3)).foregroundColor(.white).clipShape(Capsule())
+                    HStack(spacing: 6) { Text(actionLabel); Image(systemName: "arrow.right") }
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.pink.opacity(0.3)).foregroundColor(.white).clipShape(Capsule())
                 }
             }
         }
     }
+    
     func getVibeAdvice(temp: Double, desc: String, city: String) -> (text: String, action: String?) {
         let d = desc.lowercased()
         if isMe {
@@ -582,21 +634,88 @@ struct AQIDetailSheet: View {
     @ViewBuilder func aqiComp(n: String, v: Double) -> some View { VStack(alignment: .leading, spacing: 2) { Text(n).font(.system(size: 8)).bold().foregroundColor(.white.opacity(0.4)); Text(String(format: "%.1f", v)).font(.system(size: 12, weight: .bold)).foregroundColor(.white); Text("μg/m³").font(.system(size: 6)).foregroundColor(.white.opacity(0.3)) }.padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).cornerRadius(8) }
 }
 
+// MARK: - PREMIUM RAIN SHEET
 struct RainDetailSheet: View {
-    var myCity: String; var herCity: String; var myForecast: [ForecastItem]; var herForecast: [ForecastItem]
+    var myCity: String
+    var herCity: String
+    var myForecast: [ForecastItem]
+    var herForecast: [ForecastItem]
+    
     struct ChartDataPoint: Identifiable { let id = UUID(); let time: String; let rain: Double }
+    
     var body: some View {
         VStack(spacing: 20) {
-            HStack { Image(systemName: "drop.fill").foregroundColor(.cyan); Text("Precipitation Forecast").font(.headline).foregroundColor(.white); Spacer() }
-            ScrollView(showsIndicators: false) { VStack(spacing: 35) { cityChart(city: myCity, forecast: myForecast); cityChart(city: herCity, forecast: herForecast) } }
-        }.padding(30).background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
-    }
-    @ViewBuilder func cityChart(city: String, forecast: [ForecastItem]) -> some View {
-        let chartData: [ChartDataPoint] = forecast.prefix(8).map { ChartDataPoint(time: getShortTime(from: $0.dt_txt), rain: ($0.pop ?? 0) * 100) }
-        VStack(alignment: .leading) {
-            Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.6))
-            Chart(chartData) { dataPoint in BarMark(x: .value("Time", dataPoint.time), y: .value("Rain %", dataPoint.rain)).foregroundStyle(LinearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom)).cornerRadius(4) }.frame(height: 120).chartYAxis { AxisMarks(values: [0, 50, 100]) { AxisValueLabel().foregroundStyle(.white.opacity(0.7)) } }.chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(.white.opacity(0.7)) } }
+            HStack {
+                Image(systemName: "drop.fill").foregroundColor(.cyan)
+                Text("Precipitation Forecast").font(.headline).foregroundColor(.white)
+                Spacer()
+            }
+            
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 25) {
+                    cityChart(city: myCity, forecast: myForecast)
+                    cityChart(city: herCity, forecast: herForecast)
+                }
+            }
         }
+        .padding(30)
+        .background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
+    }
+    
+    @ViewBuilder
+    func cityChart(city: String, forecast: [ForecastItem]) -> some View {
+        let chartData: [ChartDataPoint] = forecast.prefix(8).map {
+            ChartDataPoint(time: getShortTime(from: $0.dt_txt), rain: ($0.pop ?? 0) * 100)
+        }
+        let maxRain = chartData.map { $0.rain }.max() ?? 0
+        
+        VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.6))
+                Spacer()
+                if maxRain > 0 {
+                    Text("Rain Expected").font(.caption2).bold().foregroundColor(.cyan)
+                } else {
+                    Text("Clear Skies").font(.caption2).foregroundColor(.white.opacity(0.3))
+                }
+            }
+            
+            Chart(chartData) { dataPoint in
+                // 1. The subtle background "track" for the bar
+                BarMark(x: .value("Time", dataPoint.time), y: .value("Max", 100))
+                    .foregroundStyle(Color.white.opacity(0.05))
+                    .cornerRadius(6)
+                
+                // 2. The actual rain data layered on top
+                BarMark(x: .value("Time", dataPoint.time), y: .value("Rain %", dataPoint.rain))
+                    .foregroundStyle(LinearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom))
+                    .cornerRadius(6)
+            }
+            .frame(height: 140)
+            .chartYAxis {
+                AxisMarks(values: [0, 50, 100]) { value in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.white.opacity(0.1))
+                    AxisValueLabel() {
+                        if let intVal = value.as(Int.self) {
+                            Text("\(intVal)%").font(.system(size: 10)).foregroundColor(.white.opacity(0.5))
+                        }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks { _ in AxisValueLabel().font(.system(size: 10)).foregroundStyle(.white.opacity(0.7)) }
+            }
+        }
+        .padding(20)
+        .background(Color.white.opacity(0.05)) // Frosted card effect
+        .cornerRadius(20)
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+    
+    func getShortTime(from d: String) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let date = f.date(from: d) else { return "" }
+        f.dateFormat = "ha"; return f.string(from: date)
     }
 }
 
@@ -677,7 +796,22 @@ struct SearchView: View {
 }
 
 // MARK: - UTILS
-func getWeatherIcon(for d: String) -> String { let desc = d.lowercased(); if desc.contains("clear") { return "sun.max.fill" }; if desc.contains("cloud") { return "cloud.fill" }; if desc.contains("rain") { return "cloud.rain.fill" }; if desc.contains("snow") { return "snowflake" }; if desc.contains("bolt") || desc.contains("thunder") { return "cloud.bolt.fill" }; return "cloud.sun.fill" }
+func getWeatherIcon(for code: String) -> String {
+    switch code {
+    case "01d": return "sun.max.fill"
+    case "01n": return "moon.stars.fill"
+    case "02d": return "cloud.sun.fill"
+    case "02n": return "cloud.moon.fill"
+    case "03d", "03n", "04d", "04n": return "cloud.fill"
+    case "09d", "09n": return "cloud.drizzle.fill"
+    case "10d": return "cloud.sun.rain.fill"
+    case "10n": return "cloud.moon.rain.fill"
+    case "11d", "11n": return "cloud.bolt.rain.fill"
+    case "13d", "13n": return "snowflake"
+    case "50d", "50n": return "cloud.fog.fill"
+    default: return "cloud.sun.fill"
+    }
+}
 func getAQIColor(_ aqi: Int) -> Color { switch aqi { case 1: return .green; case 2: return Color(red: 0.6, green: 0.9, blue: 0.2); case 3: return .yellow; case 4: return .orange; case 5: return .red; default: return .gray } }
 func getAQIText(_ aqi: Int) -> String { switch aqi { case 1: return "Good"; case 2: return "Fair"; case 3: return "Mod"; case 4: return "Poor"; case 5: return "Bad"; default: return "--" } }
 func getShortTime(from d: String) -> String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; guard let date = f.date(from: d) else { return "" }; f.dateFormat = "ha"; return f.string(from: date) }
