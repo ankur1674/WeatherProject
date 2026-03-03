@@ -25,7 +25,7 @@
 /* Begin PBXCopyFilesBuildPhase section */
 		92610A2D2F515027006653D0 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
+			buildActionMask = 12;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (

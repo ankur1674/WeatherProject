@@ -681,17 +681,33 @@ struct RainDetailSheet: View {
             }
             
             Chart(chartData) { dataPoint in
-                // 1. The subtle background "track" for the bar
-                BarMark(x: .value("Time", dataPoint.time), y: .value("Max", 100))
-                    .foregroundStyle(Color.white.opacity(0.05))
-                    .cornerRadius(6)
+                // 1. The glowing gradient wave
+                AreaMark(
+                    x: .value("Time", dataPoint.time),
+                    y: .value("Rain %", dataPoint.rain)
+                )
+                .foregroundStyle(LinearGradient(colors: [.cyan.opacity(0.5), .blue.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                .interpolationMethod(.catmullRom) // Makes the wave smoothly curved
                 
-                // 2. The actual rain data layered on top
-                BarMark(x: .value("Time", dataPoint.time), y: .value("Rain %", dataPoint.rain))
-                    .foregroundStyle(LinearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom))
-                    .cornerRadius(6)
+                // 2. The crisp line riding on top of the wave
+                LineMark(
+                    x: .value("Time", dataPoint.time),
+                    y: .value("Rain %", dataPoint.rain)
+                )
+                .foregroundStyle(Color.cyan)
+                .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .interpolationMethod(.catmullRom) // Matches the curve
+                
+                // 3. The pinpoint dots
+                PointMark(
+                    x: .value("Time", dataPoint.time),
+                    y: .value("Rain %", dataPoint.rain)
+                )
+                .foregroundStyle(.white)
+                .symbolSize(30)
             }
             .frame(height: 140)
+            .chartYScale(domain: 0...100) // Forces the chart to always show 0 to 100%
             .chartYAxis {
                 AxisMarks(values: [0, 50, 100]) { value in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.white.opacity(0.1))
@@ -707,7 +723,7 @@ struct RainDetailSheet: View {
             }
         }
         .padding(20)
-        .background(Color.white.opacity(0.05)) // Frosted card effect
+        .background(Color.white.opacity(0.05))
         .cornerRadius(20)
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
@@ -718,7 +734,6 @@ struct RainDetailSheet: View {
         f.dateFormat = "ha"; return f.string(from: date)
     }
 }
-
 // MARK: - OTHER COMPONENTS
 struct GridStatCard: View {
     var title: String; var icon: String; var iconColor: Color; var myValue: String; var herValue: String; var myColor: Color = .white; var herColor: Color = .white
