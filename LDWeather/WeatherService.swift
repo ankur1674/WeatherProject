@@ -4,6 +4,7 @@ import MapKit
 import Combine
 import ActivityKit
 import UserNotifications
+import CoreLocation
 
 // MARK: - ONE CALL 3.0 MODELS
 struct OneCallResponse: Codable {
@@ -71,6 +72,14 @@ class WeatherService: ObservableObject {
     // ⬅️ NEW: The Published AQI Arrays
     @Published var myAQIForecast: [AQIData] = []
     @Published var herAQIForecast: [AQIData] = []
+    
+    // ⬅️ NEW: Permanent memory for History and Favorites
+    @Published var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? [] {
+        didSet { UserDefaults.standard.set(recentSearches, forKey: "recentSearches") }
+    }
+    @Published var favoriteLocations: [String] = UserDefaults.standard.stringArray(forKey: "favoriteLocations") ?? [] {
+        didSet { UserDefaults.standard.set(favoriteLocations, forKey: "favoriteLocations") }
+    }
     
     // ⚠️ IMPORTANT: Paste your actual OpenWeather API key here
     private let apiKey = "bf23645eac54adfe68a946cddcbee547"
@@ -215,5 +224,55 @@ class WeatherService: ObservableObject {
             // 3. Update the widgets and background notifications to match
             updateLiveActivity()
             scheduleMorningReports()
+        }
+    
+    // MARK: - GEOCODING (Text to Coordinates)
+        func updateCity(cityName: String, isMe: Bool) async {
+            // ⬅️ FIXED: Modernized to use MapKit's Local Search instead of the deprecated CLGeocoder
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = cityName
+            let search = MKLocalSearch(request: request)
+            
+            do {
+                let response = try await search.start()
+                // Grab the exact GPS coordinates of the first result
+                guard let mapItem = response.mapItems.first else { return }
+                let coordinate = mapItem.location.coordinate
+                
+                if isMe {
+                    self.myLat = coordinate.latitude
+                    self.myLon = coordinate.longitude
+                } else {
+                    self.herLat = coordinate.latitude
+                    self.herLon = coordinate.longitude
+                }
+                
+                // Immediately fetch fresh weather data with the new GPS locks
+                await fetchAllData()
+                
+            } catch {
+                print("Failed to find coordinates for \(cityName): \(error.localizedDescription)")
+            }
+        }
+    
+    // MARK: - SEARCH MEMORY MANAGEMENT
+        func addRecentSearch(_ query: String) {
+            // Only add if it doesn't already exist, and keep it to the last 10 searches
+            if !recentSearches.contains(query) {
+                recentSearches.insert(query, at: 0)
+                if recentSearches.count > 10 { recentSearches.removeLast() }
+            }
+        }
+        
+        func toggleFavorite(_ query: String) {
+            if let index = favoriteLocations.firstIndex(of: query) {
+                favoriteLocations.remove(at: index) // Un-favorite
+            } else {
+                favoriteLocations.append(query) // Favorite
+            }
+        }
+        
+        func clearRecentSearches() {
+            recentSearches.removeAll()
         }
 }

@@ -101,7 +101,6 @@ struct DashboardView: View {
             }
             .navigationBarHidden(true)
             .sheet(isPresented: $showAQIDetails) {
-                // ⬅️ FIXED: Injects the real AQI forecast data into the sheet!
                 AQIDetailSheet(myCity: mySearchQuery, herCity: herSearchQuery, myAQIForecast: weatherService.myAQIForecast, herAQIForecast: weatherService.herAQIForecast).presentationDetents([.fraction(0.75)])
             }
             .sheet(isPresented: $showRainDetails) {
@@ -180,45 +179,38 @@ struct DashboardView: View {
     }
     
     var unifiedHeroCard: some View {
-            VStack(spacing: 0) {
-                HeroLocationRow(isMe: true, query: mySearchQuery, service: weatherService, showVibe: $showMyVibe)
-                
-                VStack(spacing: 4) {
-                    Text("681 km").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5)).tracking(1)
-                    HStack(spacing: 8) {
-                        Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
-                        Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
-                        
-                        // ⬅️ THE FIXED AIRPLANE BUTTON
-                        Button(action: {
-                            let impact = UIImpactFeedbackGenerator(style: .medium); impact.impactOccurred()
-                            withAnimation(.easeInOut(duration: 0.6)) { planeRotation += 360 }
-                            
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                // 1. Swap the Text
-                                let tempCity = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tempCity
-                                
-                                // 2. Instantly swap the data underneath!
-                                weatherService.swapLocations()
-                            }
-                        }) {
-                            Image(systemName: "airplane").font(.system(size: 14)).foregroundColor(.white.opacity(0.4)).rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
+        VStack(spacing: 0) {
+            HeroLocationRow(isMe: true, query: mySearchQuery, service: weatherService, showVibe: $showMyVibe)
+            
+            VStack(spacing: 4) {
+                Text("681 km").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5)).tracking(1)
+                HStack(spacing: 8) {
+                    Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
+                    Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
+                    Button(action: {
+                        let impact = UIImpactFeedbackGenerator(style: .medium); impact.impactOccurred()
+                        withAnimation(.easeInOut(duration: 0.6)) { planeRotation += 360 }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            let tempCity = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tempCity
+                            weatherService.swapLocations()
                         }
-                        
-                        Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
-                        Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
+                    }) {
+                        Image(systemName: "airplane").font(.system(size: 14)).foregroundColor(.white.opacity(0.4)).rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
                     }
+                    Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).foregroundColor(.white.opacity(0.1))
+                    Circle().frame(width: 4, height: 4).foregroundColor(.white.opacity(0.15))
                 }
-                .padding(.horizontal, 20).padding(.vertical, 8)
-                .background(Color.white.opacity(0.03))
-                
-                HeroLocationRow(isMe: false, query: herSearchQuery, service: weatherService, showVibe: $showHerVibe)
             }
-            .padding(.vertical, 12)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+            .padding(.horizontal, 20).padding(.vertical, 8)
+            .background(Color.white.opacity(0.03))
+            
+            HeroLocationRow(isMe: false, query: herSearchQuery, service: weatherService, showVibe: $showHerVibe)
         }
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
     
     @ViewBuilder
     var carePromptSection: some View {
@@ -250,7 +242,6 @@ struct DashboardView: View {
     var dataGridSection: some View {
         HStack(spacing: 15) {
             Button(action: { showAQIDetails.toggle() }) {
-                // ⬅️ FIXED: Dynamically injects actual AQI values instead of the static placeholders
                 let myAqiVal = weatherService.myAQIForecast.first?.main.aqi ?? 1
                 let herAqiVal = weatherService.herAQIForecast.first?.main.aqi ?? 1
                 
@@ -312,7 +303,6 @@ struct DashboardView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(showFeelsLike ? .orange : .white)
                             
-                        // ⬅️ NEW: Displays hourly wind right beneath the temperature
                         HStack(spacing: 2) {
                             Image(systemName: "wind")
                             Text(formatWind(item.wind_speed))
@@ -483,6 +473,8 @@ struct DashboardView: View {
     
     func formatTemp(_ temp: Double) -> String { return useImperial ? "\((Int(temp) * 9/5) + 32)°" : "\(Int(temp))°" }
     func formatWind(_ speed: Double) -> String { return useImperial ? "\(Int(speed * 0.621371)) mph" : "\(Int(speed)) km/h" }
+
+    // MARK: - FIVE DAY ROW VIEW
 }
 
 // MARK: - FIVE DAY ROW VIEW
@@ -791,10 +783,237 @@ struct SettingsView: View {
     }
 }
 
+// MARK: - THE SEARCH VIEW
 struct SearchView: View {
-    @ObservedObject var weatherService: WeatherService; @Binding var mySearchQuery: String; @Binding var herSearchQuery: String; @Binding var selectedTab: Int
-    @StateObject private var completer = LocationSearchCompleter(); @State private var showActionSheet = false; @State private var pendingCity = ""
-    var body: some View { VStack { Text("Search Cities").font(.title2).bold().foregroundColor(.white).padding(.top, 20); HStack { Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.7)); TextField("Search city...", text: $completer.searchQuery).foregroundColor(.white); if !completer.searchQuery.isEmpty { Button(action: { completer.searchQuery = "" }) { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } } }.padding().background(Color.white.opacity(0.1)).cornerRadius(10).padding(); List(completer.completions, id: \.title) { res in Button("\(res.title), \(res.subtitle)") { pendingCity = res.title; showActionSheet = true }.listRowBackground(Color.white.opacity(0.05)).foregroundColor(.white) }.listStyle(InsetGroupedListStyle()).scrollContentBackground(.hidden) }.background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea()).confirmationDialog("Set City", isPresented: $showActionSheet) { Button("Set as Your City") { mySearchQuery = pendingCity; Task { await weatherService.fetchAllData() }; selectedTab = 0 }; Button("Set as Her City") { herSearchQuery = pendingCity; Task { await weatherService.fetchAllData() }; selectedTab = 0 }; Button("Cancel", role: .cancel) {} } }
+    @ObservedObject var weatherService: WeatherService
+    @Binding var mySearchQuery: String
+    @Binding var herSearchQuery: String
+    @Binding var selectedTab: Int
+    
+    @StateObject private var completer = LocationSearchCompleter()
+    @State private var showActionSheet = false
+    @State private var pendingCity = ""
+    @State private var fullSearchString = ""
+    
+    @FocusState private var isSearchFocused: Bool
+    
+    var body: some View {
+        VStack {
+            Text("Search Cities").font(.title2).bold().foregroundColor(.white).padding(.top, 20)
+            
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.7))
+                TextField("Search city...", text: $completer.searchQuery)
+                    .foregroundColor(.white)
+                    .focused($isSearchFocused)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.words)
+                
+                if !completer.searchQuery.isEmpty {
+                    Button(action: {
+                        completer.searchQuery = ""
+                        isSearchFocused = true
+                    }) {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5))
+                    }
+                }
+            }
+            .padding().background(Color.white.opacity(0.1)).cornerRadius(10).padding()
+            
+            List {
+                if completer.searchQuery.isEmpty {
+                    if !weatherService.favoriteLocations.isEmpty {
+                        Section(header: Text("FAVORITES").font(.caption).bold().foregroundColor(.white.opacity(0.5))) {
+                            ForEach(weatherService.favoriteLocations, id: \.self) { city in
+                                savedCityRow(city)
+                            }
+                        }
+                    }
+                    
+                    if !weatherService.recentSearches.isEmpty {
+                        Section(header: HStack {
+                            Text("RECENT SEARCHES").font(.caption).bold()
+                            Spacer()
+                            Button("Clear") { weatherService.clearRecentSearches() }.font(.caption).bold().foregroundColor(.pink)
+                        }.foregroundColor(.white.opacity(0.5))) {
+                            ForEach(weatherService.recentSearches, id: \.self) { city in
+                                savedCityRow(city)
+                            }
+                            .onDelete { indices in
+                                weatherService.recentSearches.remove(atOffsets: indices)
+                            }
+                        }
+                    }
+                } else {
+                    Section {
+                        ForEach(completer.completions, id: \.title) { res in
+                            Button("\(res.title), \(res.subtitle)") {
+                                let fullCity = "\(res.title), \(res.subtitle)"
+                                weatherService.addRecentSearch(fullCity)
+                                pendingCity = res.title
+                                fullSearchString = fullCity
+                                showActionSheet = true
+                            }
+                            .listRowBackground(Color.white.opacity(0.05)).foregroundColor(.white)
+                        }
+                    }
+                }
+            }
+            .listStyle(InsetGroupedListStyle()).scrollContentBackground(.hidden)
+        }
+        .background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
+                .sheet(isPresented: $showActionSheet) {
+                    CustomCityActionSheet(
+                        cityName: pendingCity,
+                        fullSearchString: fullSearchString,
+                        mySearchQuery: $mySearchQuery,
+                        herSearchQuery: $herSearchQuery,
+                        selectedTab: $selectedTab,
+                        isPresented: $showActionSheet,
+                        weatherService: weatherService,
+                        onCitySet: {
+                            // 1. Clear the text
+                            completer.searchQuery = ""
+                            // 2. Unfocus the specific text field
+                            isSearchFocused = false
+                            // 3. The absolute ultimate hammer to force iOS to drop the keyboard
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
+                    )
+                    .presentationDetents([.height(320)])
+                    .presentationDragIndicator(.hidden)
+                }
+    }
+    
+    @ViewBuilder
+    func savedCityRow(_ city: String) -> some View {
+        HStack {
+            Button(action: {
+                pendingCity = city.components(separatedBy: ",").first ?? city
+                fullSearchString = city
+                showActionSheet = true
+            }) {
+                Text(city).foregroundColor(.white)
+            }
+            Spacer()
+            Button(action: {
+                let impact = UIImpactFeedbackGenerator(style: .medium); impact.impactOccurred()
+                weatherService.toggleFavorite(city)
+            }) {
+                Image(systemName: weatherService.favoriteLocations.contains(city) ? "star.fill" : "star")
+                    .foregroundColor(weatherService.favoriteLocations.contains(city) ? .yellow : .white.opacity(0.3))
+            }.buttonStyle(PlainButtonStyle())
+        }
+        .listRowBackground(Color.white.opacity(0.05))
+    }
+}
+
+// MARK: - CUSTOM ACTION SHEET
+struct CustomCityActionSheet: View {
+    var cityName: String
+    var fullSearchString: String
+    @Binding var mySearchQuery: String
+    @Binding var herSearchQuery: String
+    @Binding var selectedTab: Int
+    @Binding var isPresented: Bool
+    @ObservedObject var weatherService: WeatherService
+    
+    var onCitySet: () -> Void // ⬅️ NEW: The cleanup command trigger
+    
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 12) {
+                Capsule().fill(Color.white.opacity(0.3)).frame(width: 40, height: 5).padding(.top, 10)
+                Text(cityName)
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+            }
+            
+            VStack(spacing: 12) {
+                actionButton(title: "Set as Your City", icon: "person.fill", color: .cyan) {
+                    mySearchQuery = cityName
+                    Task { await weatherService.updateCity(cityName: fullSearchString, isMe: true) }
+                    onCitySet() // ⬅️ Trigger cleanup!
+                    selectedTab = 0
+                    isPresented = false
+                }
+                
+                actionButton(title: "Set as Her City", icon: "heart.fill", color: .pink) {
+                    herSearchQuery = cityName
+                    Task { await weatherService.updateCity(cityName: fullSearchString, isMe: false) }
+                    onCitySet() // ⬅️ Trigger cleanup!
+                    selectedTab = 0
+                    isPresented = false
+                }
+                
+                if !weatherService.favoriteLocations.contains(fullSearchString) {
+                    actionButton(title: "Save to Favorites", icon: "star.fill", color: .yellow) {
+                        weatherService.toggleFavorite(fullSearchString)
+                        isPresented = false // (We don't clear the search here in case you still want to set it)
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            
+            Spacer()
+        }
+        .background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
+    }
+    
+    @ViewBuilder
+    func actionButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                Image(systemName: icon)
+                    .font(.system(size: 18))
+                    .foregroundColor(color)
+                    .frame(width: 24)
+                
+                Text(title)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white.opacity(0.3))
+            }
+            .padding(18)
+            .background(Color.white.opacity(0.05))
+            .cornerRadius(20)
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
+        }
+    }
+}
+// MARK: - LOCATION COMPLETER
+class LocationSearchCompleter: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var searchQuery = "" {
+        didSet {
+            if searchQuery.isEmpty {
+                completions.removeAll()
+                completer.queryFragment = ""
+            } else {
+                completer.queryFragment = searchQuery
+            }
+        }
+    }
+    @Published var completions: [MKLocalSearchCompletion] = []
+    
+    private var completer = MKLocalSearchCompleter()
+    
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = .address
+    }
+    
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        completions = completer.results
+    }
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {}
+    
+    
 }
 
 // MARK: - UTILS
@@ -814,4 +1033,3 @@ struct SnowEffect: View { @State private var fall = false; var body: some View {
 struct RainEffect: View { @State private var fall = false; var body: some View { GeometryReader { geo in ZStack { ForEach(0..<60, id: \.self) { _ in Capsule().fill(Color.white.opacity(0.3)).frame(width: 1.5, height: CGFloat.random(in: 15...40)).position(x: CGFloat.random(in: 0...geo.size.width), y: fall ? geo.size.height + 100 : -100).rotationEffect(.degrees(10)).animation(.linear(duration: Double.random(in: 0.5...1.2)).repeatForever(autoreverses: false).delay(Double.random(in: 0...1.0)), value: fall) } } }.onAppear { fall = true } } }
 func getSkyColors(for icon: String?) -> [Color] { guard let i = icon else { return [Color.blue.opacity(0.5), Color.black.opacity(0.8)] }; let isNight = i.hasSuffix("n"); if i.contains("01") { return isNight ? [Color(red: 0.05, green: 0.08, blue: 0.15), .black] : [Color.blue.opacity(0.6), Color.cyan.opacity(0.5)] }; if i.contains("02") || i.contains("03") || i.contains("04") { return isNight ? [Color(red: 0.1, green: 0.1, blue: 0.15), .black] : [Color.gray.opacity(0.6), Color.blue.opacity(0.4)] }; if i.contains("09") || i.contains("10") || i.contains("11") { return isNight ? [Color.black, Color(red: 0.1, green: 0.1, blue: 0.2)] : [Color(red: 0.2, green: 0.3, blue: 0.4), .gray] }; if i.contains("13") { return isNight ? [Color.black, Color.gray.opacity(0.3)] : [Color.cyan.opacity(0.3), .white] }; return isNight ? [.black, .gray] : [.blue, .cyan] }
 struct Line: Shape { func path(in rect: CGRect) -> Path { var path = Path(); path.move(to: CGPoint(x: 0, y: rect.midY)); path.addLine(to: CGPoint(x: rect.width, y: rect.midY)); return path } }
-class LocationSearchCompleter: NSObject, ObservableObject, MKLocalSearchCompleterDelegate { @Published var searchQuery = ""; @Published var completions: [MKLocalSearchCompletion] = []; private var completer = MKLocalSearchCompleter(); override init() { super.init(); completer.delegate = self }; func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) { completions = completer.results }; func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {} }
