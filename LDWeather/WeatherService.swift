@@ -46,6 +46,7 @@ struct DailyWeather: Codable, Identifiable {
     let wind_speed: Double
     let uvi: Double
     let humidity: Int
+    let moon_phase: Double?
     let weather: [WeatherDescription]
 }
 
@@ -72,6 +73,10 @@ class WeatherService: ObservableObject {
     
     @Published var myAQIForecast: [AQIData] = []
     @Published var herAQIForecast: [AQIData] = []
+
+    // Human-readable city names — kept in sync with geocoding, used in notifications
+    @Published var myCity:  String = UserDefaults.standard.string(forKey: "lastMyCity")      ?? "Mississauga"
+    @Published var herCity: String = UserDefaults.standard.string(forKey: "lastHerCity")     ?? "Chicago"
     
     @Published var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? [] {
         didSet { UserDefaults.standard.set(recentSearches, forKey: "recentSearches") }
@@ -106,26 +111,24 @@ class WeatherService: ObservableObject {
                 self.updateLiveActivity()
                 self.scheduleMorningReports()
                 
-                // ⬅️ NEW: App Group Data successfully tucked safely inside the async block!
                 if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
-                    sharedDefaults.set("Mississauga", forKey: "myCity")
-                    sharedDefaults.set("Chicago", forKey: "herCity")
+                    sharedDefaults.set(self.myCity,  forKey: "myCity")
+                    sharedDefaults.set(self.herCity, forKey: "herCity")
                     
-                    sharedDefaults.set(Int(myNewWeather.current.temp), forKey: "myTemp")
-                    sharedDefaults.set(Int(herNewWeather.current.temp), forKey: "herTemp")
-                    
+                    sharedDefaults.set(Int(myNewWeather.current.temp),       forKey: "myTemp")
+                    sharedDefaults.set(Int(herNewWeather.current.temp),      forKey: "herTemp")
                     sharedDefaults.set(Int(myNewWeather.current.feels_like), forKey: "myFeelsLike")
-                    sharedDefaults.set(Int(herNewWeather.current.feels_like), forKey: "herFeelsLike")
+                    sharedDefaults.set(Int(herNewWeather.current.feels_like),forKey: "herFeelsLike")
                     
-                    let myPop = Int((myNewWeather.hourly.first?.pop ?? 0) * 100)
+                    let myPop  = Int((myNewWeather.hourly.first?.pop  ?? 0) * 100)
                     let herPop = Int((herNewWeather.hourly.first?.pop ?? 0) * 100)
-                    sharedDefaults.set(myPop, forKey: "myPop")
+                    sharedDefaults.set(myPop,  forKey: "myPop")
                     sharedDefaults.set(herPop, forKey: "herPop")
                     
-                    sharedDefaults.set(Int(myNewWeather.current.wind_speed), forKey: "myWind")
+                    sharedDefaults.set(Int(myNewWeather.current.wind_speed),  forKey: "myWind")
                     sharedDefaults.set(Int(herNewWeather.current.wind_speed), forKey: "herWind")
                     
-                    sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon ?? "01d"), forKey: "myIcon")
+                    sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
                     sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
                     
                     WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
@@ -178,7 +181,7 @@ class WeatherService: ObservableObject {
                 return
             }
             
-            let attributes = SharedWeatherAttributes(myCity: "MISSISSAUGA", herCity: "CHICAGO")
+            let attributes = SharedWeatherAttributes(myCity: myCity.uppercased(), herCity: herCity.uppercased())
             let contentState = SharedWeatherAttributes.ContentState(
                 myTemp: Int(myW.current.temp), herTemp: Int(herW.current.temp),
                 myIcon: getWeatherIcon(for: myW.current.weather.first?.icon ?? "01d"),
@@ -217,7 +220,7 @@ class WeatherService: ObservableObject {
                 let myDesc = myDay.weather.first?.description.capitalized ?? "Clear"
                 let herDesc = herDay.weather.first?.description.capitalized ?? "Clear"
                 
-                content.body = "Mississauga: H:\(Int(myDay.temp.max))° L:\(Int(myDay.temp.min))° (\(myDesc)). Chicago: H:\(Int(herDay.temp.max))° L:\(Int(herDay.temp.min))° (\(herDesc))."
+                content.body = "\(self.myCity): H:\(Int(myDay.temp.max))° L:\(Int(myDay.temp.min))° (\(myDesc)). \(self.herCity): H:\(Int(herDay.temp.max))° L:\(Int(herDay.temp.min))° (\(herDesc))."
                 content.sound = .default
                 
                 let forecastDate = Date(timeIntervalSince1970: myDay.dt)
@@ -234,17 +237,23 @@ class WeatherService: ObservableObject {
         }
     }
     
-    // MARK: - LOCATION SWAP
-        func swapLocations() {
-            let tempLat = myLat; myLat = herLat; herLat = tempLat
-            let tempLon = myLon; myLon = herLon; herLon = tempLon
-            
-            let tempWeather = myWeather; myWeather = herWeather; herWeather = tempWeather
-            let tempAQI = myAQIForecast; myAQIForecast = herAQIForecast; herAQIForecast = tempAQI
-            
-            updateLiveActivity()
-            scheduleMorningReports()
-        }
+    func swapLocations() {
+        // Swap coordinates
+        swap(&myLat, &herLat)
+        swap(&myLon, &herLon)
+
+        // Swap city names + persist
+        swap(&myCity, &herCity)
+        UserDefaults.standard.set(myCity,  forKey: "lastMyCity")
+        UserDefaults.standard.set(herCity, forKey: "lastHerCity")
+
+        // Swap all weather data so UI reflects the new assignment immediately
+        swap(&myWeather,     &herWeather)
+        swap(&myAQIForecast, &herAQIForecast)
+
+        updateLiveActivity()
+        scheduleMorningReports()
+    }
     
     // MARK: - GEOCODING (Text to Coordinates)
         func updateCity(cityName: String, isMe: Bool) async {
@@ -258,13 +267,25 @@ class WeatherService: ObservableObject {
                 let coordinate = mapItem.location.coordinate
                 
                 if isMe {
-                    self.myLat = coordinate.latitude
-                    self.myLon = coordinate.longitude
+                    self.myLat  = coordinate.latitude
+                    self.myLon  = coordinate.longitude
                 } else {
                     self.herLat = coordinate.latitude
                     self.herLon = coordinate.longitude
                 }
-                
+
+                // Persist the clean display name (use locality if available, else the query)
+                let displayName = mapItem.placemark.locality ?? cityName
+                DispatchQueue.main.async {
+                    if isMe {
+                        self.myCity = displayName
+                        UserDefaults.standard.set(displayName, forKey: "lastMyCity")
+                    } else {
+                        self.herCity = displayName
+                        UserDefaults.standard.set(displayName, forKey: "lastHerCity")
+                    }
+                }
+
                 await fetchAllData()
                 
             } catch {
