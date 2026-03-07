@@ -280,41 +280,47 @@ struct DashboardView: View {
     }
 
     // MARK: Hero Card
-    var unifiedHeroCard: some View {
-        VStack(spacing: 0) {
-            HeroLocationRow(isMe: true,  query: mySearchQuery,
-                            weather: weatherService.myWeather,
-                            showVibe: $showMyVibe,
-                            myName: myName, partnerName: partnerName,
-                            useImperial: useImperial, showFeelsLike: showFeelsLike)
+        var unifiedHeroCard: some View {
+            VStack(spacing: 0) {
+                HeroLocationRow(isMe: true,  query: mySearchQuery,
+                                weather: weatherService.myWeather,
+                                showVibe: $showMyVibe,
+                                myName: myName, partnerName: partnerName,
+                                useImperial: useImperial, showFeelsLike: showFeelsLike)
 
-            // Distance divider
-            HStack(spacing: 8) {
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-                DistancePill(label: distanceLabel, onTap: {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.easeInOut(duration: 0.4)) { planeRotation += 360 }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        let tmp = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tmp
-                        weatherService.swapLocations()
-                    }
-                })
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                // Distance divider
+                HStack(spacing: 8) {
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    DistancePill(label: distanceLabel, onTap: {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        withAnimation(.easeInOut(duration: 0.4)) { planeRotation += 360 }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            // 1. Swap the cities
+                            let tmpCity = mySearchQuery; mySearchQuery = herSearchQuery; herSearchQuery = tmpCity
+                            
+                            // 2. NEW: Swap the names so they follow the cities!
+                            let tmpName = myName; myName = partnerName; partnerName = tmpName
+                            
+                            // 3. Swap the backend data
+                            weatherService.swapLocations()
+                        }
+                    })
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                .rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
+
+                HeroLocationRow(isMe: false, query: herSearchQuery,
+                                weather: weatherService.herWeather,
+                                showVibe: $showHerVibe,
+                                myName: myName, partnerName: partnerName,
+                                useImperial: useImperial, showFeelsLike: showFeelsLike)
             }
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
-
-            HeroLocationRow(isMe: false, query: herSearchQuery,
-                            weather: weatherService.herWeather,
-                            showVibe: $showHerVibe,
-                            myName: myName, partnerName: partnerName,
-                            useImperial: useImperial, showFeelsLike: showFeelsLike)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1))
         }
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
-            .stroke(Color.white.opacity(0.12), lineWidth: 1))
-    }
 
     // MARK: Care Prompt
     @ViewBuilder var carePromptSection: some View {
