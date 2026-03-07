@@ -81,54 +81,100 @@ struct LockScreenLiveActivityView: View {
     let context: ActivityViewContext<SharedWeatherAttributes>
     
     var body: some View {
-        HStack {
-            // Left Side (You)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(context.attributes.myCity.uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                
-                HStack(spacing: 6) {
-                    Image(systemName: context.state.myIcon)
-                        .font(.system(size: 20))
-                        .foregroundColor(.cyan)
-                    Text("\(context.state.myTemp)°")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+        VStack(spacing: 12) {
+            HStack(alignment: .center) {
+                // LEFT SIDE (You)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(context.attributes.myCity.uppercased())
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                    
+                    HStack(spacing: 6) {
+                        Image(systemName: context.state.myIcon)
+                            .font(.system(size: 22))
+                            .foregroundColor(.cyan)
+                        Text("\(context.state.myTemp)°")
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                    }
                 }
-            }
-            
-            Spacer()
-            
-            // Center (Connection)
-            VStack(spacing: 4) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 14))
-                    .foregroundColor(.pink)
-                Text("681 km")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
-            }
-            
-            Spacer()
-            
-            // Right Side (Her)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(context.attributes.herCity.uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
                 
-                HStack(spacing: 6) {
-                    Text("\(context.state.herTemp)°")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Image(systemName: context.state.herIcon)
-                        .font(.system(size: 20))
+                Spacer()
+                
+                // CENTER (Tension Bar & Distance)
+                VStack(spacing: 8) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 14))
                         .foregroundColor(.pink)
+                        
+                    // ⬅️ NEW: The visual temperature gauge
+                    widgetTensionBar(myTemp: context.state.myTemp, herTemp: context.state.herTemp)
+                    
+                    Text("681 km")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.4))
+                }
+                
+                Spacer()
+                
+                // RIGHT SIDE (Her)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(context.attributes.herCity.uppercased())
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                    
+                    HStack(spacing: 6) {
+                        Text("\(context.state.herTemp)°")
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                        Image(systemName: context.state.herIcon)
+                            .font(.system(size: 22))
+                            .foregroundColor(.pink)
+                    }
                 }
             }
         }
-        .padding(20)
-        .background(Color.black.opacity(0.4))
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        // Deep frosted navy to match your Launch Screen and app theme
+        .background(Color(red: 0.08, green: 0.09, blue: 0.15).opacity(0.8))
     }
+    
+    // MARK: - WIDGET TENSION BAR LOGIC
+    @ViewBuilder
+    func widgetTensionBar(myTemp: Int, herTemp: Int) -> some View {
+        let diff = Double(herTemp - myTemp)
+        let absDiff = abs(diff)
+        let maxDiff: Double = 15.0 // The temp difference where the bar maxes out
+        let normalized = min(1.0, absDiff / maxDiff)
+        let barWidth = max(8, 45 * normalized)
+        
+        HStack(spacing: 0) {
+            // If temps are identical, just show a dot
+            if absDiff <= 1.0 {
+                Circle().fill(Color.white.opacity(0.5)).frame(width: 6, height: 6)
+            }
+            // If she is warmer, the bar pulls right (Pink)
+            else if diff > 0 {
+                Circle().fill(Color.cyan.opacity(0.5)).frame(width: 6, height: 6)
+                Spacer()
+                Capsule().fill(Color.pink).frame(width: barWidth, height: 4)
+            }
+            // If you are warmer, the bar pulls left (Cyan)
+            else {
+                Capsule().fill(Color.cyan).frame(width: barWidth, height: 4)
+                Spacer()
+                Circle().fill(Color.pink.opacity(0.5)).frame(width: 6, height: 6)
+            }
+        }
+        .frame(width: 60)
+    }
+    
+}
+
+// MARK: - XCODE PREVIEW
+#Preview("Lock Screen", as: .dynamicIsland(.expanded), using: SharedWeatherAttributes(myCity: "Mississauga", herCity: "Chicago")) {
+    DistanceWidgetLiveActivity()
+} contentStates: {
+    SharedWeatherAttributes.ContentState(myTemp: 18, herTemp: 24, myIcon: "sun.max.fill", herIcon: "cloud.sun.fill")
 }

@@ -73,6 +73,8 @@ struct DashboardView: View {
     
     @State private var showAQIDetails = false
     @State private var showRainDetails = false
+    @State private var showWindDetails = false
+    
     @State private var planeRotation: Double = 0
     @State private var showMyVibe = false
     @State private var showHerVibe = false
@@ -101,10 +103,27 @@ struct DashboardView: View {
             }
             .navigationBarHidden(true)
             .sheet(isPresented: $showAQIDetails) {
-                AQIDetailSheet(myCity: mySearchQuery, herCity: herSearchQuery, myAQIForecast: weatherService.myAQIForecast, herAQIForecast: weatherService.herAQIForecast).presentationDetents([.fraction(0.75)])
+                AQIDetailSheet(
+                    myCity: mySearchQuery,
+                    herCity: herSearchQuery,
+                    myAQIForecast: weatherService.myAQIForecast,
+                    herAQIForecast: weatherService.herAQIForecast,
+                    myOffset: weatherService.myWeather?.timezone_offset ?? 0,
+                    herOffset: weatherService.herWeather?.timezone_offset ?? 0
+                ).presentationDetents([.fraction(0.75)])
             }
             .sheet(isPresented: $showRainDetails) {
                 RainDetailSheet(
+                    myCity: mySearchQuery,
+                    herCity: herSearchQuery,
+                    myForecast: weatherService.myWeather?.hourly ?? [],
+                    herForecast: weatherService.herWeather?.hourly ?? [],
+                    myOffset: weatherService.myWeather?.timezone_offset ?? 0,
+                    herOffset: weatherService.herWeather?.timezone_offset ?? 0
+                ).presentationDetents([.fraction(0.6)])
+            }
+            .sheet(isPresented: $showWindDetails) {
+                WindDetailSheet(
                     myCity: mySearchQuery,
                     herCity: herSearchQuery,
                     myForecast: weatherService.myWeather?.hourly ?? [],
@@ -240,28 +259,33 @@ struct DashboardView: View {
     }
     
     var dataGridSection: some View {
-        HStack(spacing: 15) {
-            Button(action: { showAQIDetails.toggle() }) {
-                let myAqiVal = weatherService.myAQIForecast.first?.main.aqi ?? 1
-                let herAqiVal = weatherService.herAQIForecast.first?.main.aqi ?? 1
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 15) {
+                Button(action: { showRainDetails.toggle() }) {
+                    RainSquareView(
+                        pop: Int((weatherService.myWeather?.daily.first?.pop ?? 0) * 100),
+                        hourlyForecast: weatherService.myWeather?.hourly ?? [],
+                        timezoneOffset: weatherService.myWeather?.timezone_offset ?? 0
+                    )
+                }.buttonStyle(PlainButtonStyle())
                 
-                GridStatCard(
-                    title: "AIR QUALITY",
-                    icon: "wind",
-                    iconColor: getAQIColor(myAqiVal),
-                    myValue: getAQIText(myAqiVal),
-                    herValue: getAQIText(herAqiVal),
-                    myColor: getAQIColor(myAqiVal),
-                    herColor: getAQIColor(herAqiVal)
-                )
-            }.buttonStyle(PlainButtonStyle())
-            
-            Button(action: { showRainDetails.toggle() }) {
-                let myPop = Int((weatherService.myWeather?.daily.first?.pop ?? 0) * 100)
-                let herPop = Int((weatherService.herWeather?.daily.first?.pop ?? 0) * 100)
-                GridStatCard(title: "PRECIPITATION", icon: "drop.fill", iconColor: .cyan, myValue: "\(myPop)%", herValue: "\(herPop)%")
-            }.buttonStyle(PlainButtonStyle())
+                Button(action: { showWindDetails.toggle() }) {
+                    WindSquareView(
+                        currentWind: weatherService.myWeather?.current.wind_speed ?? 0,
+                        hourlyForecast: weatherService.myWeather?.hourly ?? [],
+                        timezoneOffset: weatherService.myWeather?.timezone_offset ?? 0
+                    )
+                }.buttonStyle(PlainButtonStyle())
+                
+                Button(action: { showAQIDetails.toggle() }) {
+                    AQISquareView(
+                        aqiValue: weatherService.myAQIForecast.first?.main.aqi ?? 1
+                    )
+                }.buttonStyle(PlainButtonStyle())
+            }
+            .padding(.horizontal, 20)
         }
+        .padding(.horizontal, -20)
     }
     
     var hourlySection: some View {
@@ -473,8 +497,6 @@ struct DashboardView: View {
     
     func formatTemp(_ temp: Double) -> String { return useImperial ? "\((Int(temp) * 9/5) + 32)°" : "\(Int(temp))°" }
     func formatWind(_ speed: Double) -> String { return useImperial ? "\(Int(speed * 0.621371)) mph" : "\(Int(speed)) km/h" }
-
-    // MARK: - FIVE DAY ROW VIEW
 }
 
 // MARK: - FIVE DAY ROW VIEW
@@ -542,17 +564,35 @@ struct FiveDayRowView: View {
             .frame(width: 60, alignment: .leading)
     }
     
-    @ViewBuilder
     func tensionBar(val1: Double, val2: Double, color: Color, type: ComparisonMetric) -> some View {
-        let diff = val2 - val1; let absDiff = abs(diff)
-        let maxDiff: Double = type == .temp ? 15 : (type == .rain ? 100 : (type == .wind ? 30 : (type == .uvi ? 11 : 100)))
+        let diff = val2 - val1
+        let absDiff = abs(diff)
+        
+        let maxDiff: Double
+        switch type {
+        case .temp: maxDiff = 15
+        case .rain: maxDiff = 100
+        case .wind: maxDiff = 30
+        case .uvi: maxDiff = 11
+        case .humidity: maxDiff = 100
+        }
+        
         let normalized = min(1.0, absDiff / maxDiff)
         let barWidth = max(6, 35 * normalized)
+        let isZeroDiff: Bool = (type == .temp) ? (absDiff <= 1.0) : (absDiff == 0.0)
         
-        HStack(spacing: 0) {
-            if absDiff <= (type == .temp ? 1.0 : 0.0) { Circle().fill(color.opacity(0.4)).frame(width: 5, height: 5) }
-            else if diff > 0 { Circle().fill(color.opacity(0.2)).frame(width: 5, height: 5); Spacer(); Capsule().fill(color.opacity(0.8)).frame(width: barWidth, height: 4) }
-            else { Capsule().fill(color.opacity(0.8)).frame(width: barWidth, height: 4); Spacer(); Circle().fill(color.opacity(0.2)).frame(width: 5, height: 5) }
+        return HStack(spacing: 0) {
+            if isZeroDiff {
+                Circle().fill(color.opacity(0.4)).frame(width: 5, height: 5)
+            } else if diff > 0 {
+                Circle().fill(color.opacity(0.2)).frame(width: 5, height: 5)
+                Spacer()
+                Capsule().fill(color.opacity(0.8)).frame(width: barWidth, height: 4)
+            } else {
+                Capsule().fill(color.opacity(0.8)).frame(width: barWidth, height: 4)
+                Spacer()
+                Circle().fill(color.opacity(0.2)).frame(width: 5, height: 5)
+            }
         }.frame(width: 50)
     }
     
@@ -701,61 +741,298 @@ struct VibeCheckView: View {
     }
 }
 
-// MARK: - DETAIL SHEETS
+// MARK: - PREMIUM UI COMPONENTS
+struct RainSquareView: View {
+    var pop: Int
+    var hourlyForecast: [HourlyWeather]
+    var timezoneOffset: Int
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "drop.fill")
+                Text("PRECIPITATION")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+            }
+            .foregroundColor(.white.opacity(0.6))
+            
+            Text("\(pop)%")
+                .font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(.white)
+            
+            Spacer()
+            
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(hourlyForecast.prefix(5)) { hour in
+                    VStack(spacing: 4) {
+                        let hPop = (hour.pop ?? 0.0) * 100.0
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(LinearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom))
+                            .frame(width: 16, height: CGFloat(max(6.0, hPop * 0.4)))
+                        Text(formatHour(date: Date(timeIntervalSince1970: hour.dt)))
+                            .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .padding(16).frame(width: 170, height: 170)
+        .background(LinearGradient(colors: [Color(red: 0.1, green: 0.15, blue: 0.28), Color(red: 0.05, green: 0.08, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .cornerRadius(22).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.15), lineWidth: 1))
+    }
+    
+    private func formatHour(date: Date) -> String {
+        let formatter = DateFormatter(); formatter.timeZone = TimeZone(secondsFromGMT: timezoneOffset); formatter.dateFormat = "ha"
+        return formatter.string(from: date)
+    }
+}
+
+struct AQISquareView: View {
+    var aqiValue: Int
+    var aqiDescription: String {
+        switch aqiValue { case 1: return "Good"; case 2: return "Fair"; case 3: return "Moderate"; case 4: return "Poor"; case 5: return "Very Poor"; default: return "Unknown" }
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "aqi.low")
+                Text("AIR QUALITY").font(.system(size: 13, weight: .bold, design: .rounded))
+            }.foregroundColor(.white.opacity(0.6))
+            
+            Text("\(aqiValue) - \(aqiDescription)").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundColor(.white)
+            Spacer()
+            
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        LinearGradient(colors: [.green, .yellow, .orange, .red, .purple], startPoint: .leading, endPoint: .trailing).frame(height: 6).cornerRadius(3)
+                        Circle().fill(Color.white).frame(width: 14, height: 14).shadow(color: .black.opacity(0.5), radius: 2, x: 0, y: 1).offset(x: calculateOffset(width: geo.size.width))
+                    }
+                }.frame(height: 14)
+                
+                HStack { Text("Low"); Spacer(); Text("High") }.font(.system(size: 10, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.5))
+            }
+        }
+        .padding(16).frame(width: 170, height: 170)
+        .background(LinearGradient(colors: [Color(red: 0.1, green: 0.15, blue: 0.28), Color(red: 0.05, green: 0.08, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .cornerRadius(22).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.15), lineWidth: 1))
+    }
+    
+    private func calculateOffset(width: CGFloat) -> CGFloat {
+        let maxOffset = width - 14
+        let percentage = CGFloat(max(0, aqiValue - 1)) / 4.0
+        return maxOffset * percentage
+    }
+}
+
+struct WindSquareView: View {
+    var currentWind: Double
+    var hourlyForecast: [HourlyWeather]
+    var timezoneOffset: Int
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "wind")
+                Text("WIND").font(.system(size: 13, weight: .bold, design: .rounded))
+            }.foregroundColor(.white.opacity(0.6))
+            
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text("\(Int(currentWind))").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(.white)
+                Text("km/h").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.7))
+            }
+            
+            Spacer()
+            
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(hourlyForecast.prefix(5)) { hour in
+                    VStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(LinearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom))
+                            .frame(width: 16, height: CGFloat(max(6.0, min(hour.wind_speed * 1.5, 40.0))))
+                        Text(formatHour(date: Date(timeIntervalSince1970: hour.dt)))
+                            .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .center)
+        }
+        .padding(16).frame(width: 170, height: 170)
+        .background(LinearGradient(colors: [Color(red: 0.1, green: 0.15, blue: 0.28), Color(red: 0.05, green: 0.08, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .cornerRadius(22).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.15), lineWidth: 1))
+    }
+    
+    private func formatHour(date: Date) -> String {
+        let formatter = DateFormatter(); formatter.timeZone = TimeZone(secondsFromGMT: timezoneOffset); formatter.dateFormat = "ha"
+        return formatter.string(from: date)
+    }
+}
+
+// MARK: - DETAIL SHEETS & CHARTS
 struct AQIDetailSheet: View {
-    var myCity: String; var herCity: String; var myAQIForecast: [AQIData]; var herAQIForecast: [AQIData]
+    var myCity: String; var herCity: String; var myAQIForecast: [AQIData]; var herAQIForecast: [AQIData]; var myOffset: Int; var herOffset: Int
     
     var body: some View {
         VStack(spacing: 20) {
             HStack { Image(systemName: "wind").foregroundColor(.green); Text("Air Quality Detail").font(.headline).foregroundColor(.white); Spacer() }
-            ScrollView(showsIndicators: false) { VStack(spacing: 30) { aqiBlock(city: myCity, data: myAQIForecast); Divider().background(Color.white.opacity(0.2)); aqiBlock(city: herCity, data: herAQIForecast) } }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 30) {
+                    aqiBlock(city: myCity, data: myAQIForecast, offset: myOffset)
+                    Divider().background(Color.white.opacity(0.2))
+                    aqiBlock(city: herCity, data: herAQIForecast, offset: herOffset)
+                }
+            }
         }.padding(30).background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
     }
     
-    @ViewBuilder func aqiBlock(city: String, data: [AQIData]) -> some View {
+    func aqiBlock(city: String, data: [AQIData], offset: Int) -> some View {
         let aqi = data.first?.main.aqi ?? 2
-        VStack(alignment: .leading, spacing: 15) {
+        return VStack(alignment: .leading, spacing: 15) {
             Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.6))
-            HStack(alignment: .firstTextBaseline) { Text("\(aqi)/5").font(.system(.title, design: .rounded).bold()).foregroundColor(getAQIColor(aqi)); Spacer(); Text(getAQIText(aqi)).font(.headline).foregroundColor(.white) }
-            Chart(Array(data.prefix(12)), id: \.dt) { item in let time = DateFormatter.localizedString(from: Date(timeIntervalSince1970: item.dt), dateStyle: .none, timeStyle: .short); BarMark(x: .value("Time", time), y: .value("AQI", item.main.aqi)).foregroundStyle(getAQIColor(item.main.aqi).gradient).cornerRadius(4) }.frame(height: 80).chartYAxis(.hidden)
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(aqi)/5").font(.system(.title, design: .rounded).bold()).foregroundColor(getAQIColor(aqi)); Spacer(); Text(getAQIText(aqi)).font(.headline).foregroundColor(.white)
+            }
+            
+            AQIChart(data: Array(data.prefix(12)), offset: offset)
+            
             if let c = data.first?.components {
                 let cols = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
                 LazyVGrid(columns: cols, spacing: 10) { aqiComp(n: "PM2.5", v: c["pm2_5"] ?? 0); aqiComp(n: "PM10", v: c["pm10"] ?? 0); aqiComp(n: "O₃", v: c["o3"] ?? 0); aqiComp(n: "NO₂", v: c["no2"] ?? 0); aqiComp(n: "SO₂", v: c["so2"] ?? 0); aqiComp(n: "CO", v: c["co"] ?? 0) }
             }
+        }.padding(20).background(Color.white.opacity(0.05)).cornerRadius(20).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+    
+    func aqiComp(n: String, v: Double) -> some View { VStack(alignment: .leading, spacing: 2) { Text(n).font(.system(size: 8)).bold().foregroundColor(.white.opacity(0.4)); Text(String(format: "%.1f", v)).font(.system(size: 12, weight: .bold)).foregroundColor(.white); Text("μg/m³").font(.system(size: 6)).foregroundColor(.white.opacity(0.3)) }.padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).cornerRadius(8) }
+}
+
+struct AQIChart: View {
+    var data: [AQIData]
+    var offset: Int
+    
+    var chartData: [AQIData] { Array(data.prefix(12)) }
+    var xValues: [Date] {
+        chartData.enumerated().compactMap { i, item in
+            i % 3 == 0 ? shiftedDate(unix: item.dt, offset: offset) : nil
         }
     }
     
-    @ViewBuilder func aqiComp(n: String, v: Double) -> some View { VStack(alignment: .leading, spacing: 2) { Text(n).font(.system(size: 8)).bold().foregroundColor(.white.opacity(0.4)); Text(String(format: "%.1f", v)).font(.system(size: 12, weight: .bold)).foregroundColor(.white); Text("μg/m³").font(.system(size: 6)).foregroundColor(.white.opacity(0.3)) }.padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).cornerRadius(8) }
+    var body: some View {
+        Chart(chartData, id: \.dt) { item in
+            let date = shiftedDate(unix: item.dt, offset: offset)
+            let aqiVal = item.main.aqi
+            let chartColor = getAQIColor(aqiVal)
+            let areaGradient = LinearGradient(colors: [chartColor.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom)
+            
+            AreaMark(x: .value("Time", date), y: .value("AQI", aqiVal)).foregroundStyle(areaGradient).interpolationMethod(.catmullRom)
+            LineMark(x: .value("Time", date), y: .value("AQI", aqiVal)).foregroundStyle(chartColor).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)).interpolationMethod(.catmullRom)
+            PointMark(x: .value("Time", date), y: .value("AQI", aqiVal)).foregroundStyle(.white).symbolSize(30)
+        }
+        .frame(height: 100).chartYScale(domain: 0...5)
+        .chartYAxis { AxisMarks(values: [1, 3, 5]) { value in AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.white.opacity(0.1)); AxisValueLabel() { if let intVal = value.as(Int.self) { Text("\(intVal)").font(.system(size: 10)).foregroundColor(.white.opacity(0.5)) } } } }
+        .chartXAxis { AxisMarks(values: xValues) { value in if let date = value.as(Date.self) { AxisValueLabel(anchor: .top) { Text(getChartTime(date)).font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: true, vertical: false) } } } }
+    }
 }
 
 struct RainDetailSheet: View {
     var myCity: String; var herCity: String; var myForecast: [HourlyWeather]; var herForecast: [HourlyWeather]; var myOffset: Int; var herOffset: Int
-    struct ChartDataPoint: Identifiable { let id = UUID(); let time: String; let rain: Double }
     
     var body: some View {
         VStack(spacing: 20) {
             HStack { Image(systemName: "drop.fill").foregroundColor(.cyan); Text("Precipitation Forecast").font(.headline).foregroundColor(.white); Spacer() }
-            ScrollView(showsIndicators: false) { VStack(spacing: 25) { cityChart(city: myCity, forecast: myForecast, offset: myOffset); cityChart(city: herCity, forecast: herForecast, offset: herOffset) } }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 25) {
+                    cityChart(city: myCity, forecast: myForecast, offset: myOffset)
+                    cityChart(city: herCity, forecast: herForecast, offset: herOffset)
+                }
+            }
         }.padding(30).background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
     }
     
-    @ViewBuilder func cityChart(city: String, forecast: [HourlyWeather], offset: Int) -> some View {
-        let chartData: [ChartDataPoint] = forecast.prefix(12).map { ChartDataPoint(time: getShortTime(from: $0.dt, offset: offset), rain: ($0.pop ?? 0) * 100) }; let maxRain = chartData.map { $0.rain }.max() ?? 0
-        VStack(alignment: .leading, spacing: 15) {
+    func cityChart(city: String, forecast: [HourlyWeather], offset: Int) -> some View {
+        let maxRain = forecast.prefix(12).compactMap { $0.pop }.max() ?? 0
+        return VStack(alignment: .leading, spacing: 15) {
             HStack { Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.6)); Spacer(); if maxRain > 0 { Text("Rain Expected").font(.caption2).bold().foregroundColor(.cyan) } else { Text("Clear Skies").font(.caption2).foregroundColor(.white.opacity(0.3)) } }
-            Chart(chartData) { dataPoint in AreaMark(x: .value("Time", dataPoint.time), y: .value("Rain %", dataPoint.rain)).foregroundStyle(LinearGradient(colors: [.cyan.opacity(0.5), .blue.opacity(0.0)], startPoint: .top, endPoint: .bottom)).interpolationMethod(.catmullRom); LineMark(x: .value("Time", dataPoint.time), y: .value("Rain %", dataPoint.rain)).foregroundStyle(Color.cyan).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)).interpolationMethod(.catmullRom); PointMark(x: .value("Time", dataPoint.time), y: .value("Rain %", dataPoint.rain)).foregroundStyle(.white).symbolSize(30) }.frame(height: 140).chartYScale(domain: 0...100).chartYAxis { AxisMarks(values: [0, 50, 100]) { value in AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.white.opacity(0.1)); AxisValueLabel() { if let intVal = value.as(Int.self) { Text("\(intVal)%").font(.system(size: 10)).foregroundColor(.white.opacity(0.5)) } } } }.chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 10)).foregroundStyle(.white.opacity(0.7)) } }
+            
+            RainChart(forecast: Array(forecast.prefix(12)), offset: offset)
+            
         }.padding(20).background(Color.white.opacity(0.05)).cornerRadius(20).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
+}
+
+struct RainChart: View {
+    var forecast: [HourlyWeather]
+    var offset: Int
     
-    func getShortTime(from unix: TimeInterval, offset: Int) -> String { let f = DateFormatter(); f.timeZone = TimeZone(secondsFromGMT: offset); f.dateFormat = "ha"; return f.string(from: Date(timeIntervalSince1970: unix)) }
+    var chartData: [HourlyWeather] { Array(forecast.prefix(12)) }
+    var xValues: [Date] {
+        chartData.enumerated().compactMap { i, item in
+            i % 3 == 0 ? shiftedDate(unix: item.dt, offset: offset) : nil
+        }
+    }
+    
+    var body: some View {
+        Chart(chartData, id: \.dt) { item in
+            let date = shiftedDate(unix: item.dt, offset: offset)
+            let pop = (item.pop ?? 0) * 100
+            AreaMark(x: .value("Time", date), y: .value("Rain %", pop)).foregroundStyle(LinearGradient(colors: [.cyan.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)).interpolationMethod(.catmullRom)
+            LineMark(x: .value("Time", date), y: .value("Rain %", pop)).foregroundStyle(Color.cyan).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)).interpolationMethod(.catmullRom)
+            PointMark(x: .value("Time", date), y: .value("Rain %", pop)).foregroundStyle(.white).symbolSize(30)
+        }
+        .frame(height: 140).chartYScale(domain: 0...100)
+        .chartYAxis { AxisMarks(values: [0, 50, 100]) { value in AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.white.opacity(0.1)); AxisValueLabel() { if let intVal = value.as(Int.self) { Text("\(intVal)%").font(.system(size: 10)).foregroundColor(.white.opacity(0.5)) } } } }
+        .chartXAxis { AxisMarks(values: xValues) { value in if let date = value.as(Date.self) { AxisValueLabel(anchor: .top) { Text(getChartTime(date)).font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: true, vertical: false) } } } }
+    }
+}
+
+struct WindDetailSheet: View {
+    var myCity: String; var herCity: String; var myForecast: [HourlyWeather]; var herForecast: [HourlyWeather]; var myOffset: Int; var herOffset: Int
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            HStack { Image(systemName: "wind").foregroundColor(.yellow); Text("Wind Forecast").font(.headline).foregroundColor(.white); Spacer() }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 25) {
+                    cityChart(city: myCity, forecast: myForecast, offset: myOffset)
+                    cityChart(city: herCity, forecast: herForecast, offset: herOffset)
+                }
+            }
+        }.padding(30).background(Color(red: 0.08, green: 0.09, blue: 0.15).ignoresSafeArea())
+    }
+    
+    func cityChart(city: String, forecast: [HourlyWeather], offset: Int) -> some View {
+        return VStack(alignment: .leading, spacing: 15) {
+            Text(city.uppercased()).font(.caption).bold().foregroundColor(.white.opacity(0.6))
+            WindChart(forecast: Array(forecast.prefix(12)), offset: offset)
+        }.padding(20).background(Color.white.opacity(0.05)).cornerRadius(20).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+}
+
+struct WindChart: View {
+    var forecast: [HourlyWeather]
+    var offset: Int
+    @AppStorage("useFahrenheit") private var useImperial = false
+    
+    var chartData: [HourlyWeather] { Array(forecast.prefix(12)) }
+    var xValues: [Date] {
+        chartData.enumerated().compactMap { i, item in
+            i % 3 == 0 ? shiftedDate(unix: item.dt, offset: offset) : nil
+        }
+    }
+    
+    var body: some View {
+        Chart(chartData, id: \.dt) { item in
+            let date = shiftedDate(unix: item.dt, offset: offset)
+            let wind = useImperial ? item.wind_speed * 0.621371 : item.wind_speed
+            AreaMark(x: .value("Time", date), y: .value("Wind Speed", wind)).foregroundStyle(LinearGradient(colors: [.yellow.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom)).interpolationMethod(.catmullRom)
+            LineMark(x: .value("Time", date), y: .value("Wind Speed", wind)).foregroundStyle(Color.yellow).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)).interpolationMethod(.catmullRom)
+            PointMark(x: .value("Time", date), y: .value("Wind Speed", wind)).foregroundStyle(.white).symbolSize(30)
+        }
+        .frame(height: 140)
+        .chartYAxis { AxisMarks { value in AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.white.opacity(0.1)); AxisValueLabel() { if let intVal = value.as(Int.self) { Text("\(intVal)").font(.system(size: 10)).foregroundColor(.white.opacity(0.5)) } } } }
+        .chartXAxis { AxisMarks(values: xValues) { value in if let date = value.as(Date.self) { AxisValueLabel(anchor: .top) { Text(getChartTime(date)).font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: true, vertical: false) } } } }
+    }
 }
 
 // MARK: - OTHER COMPONENTS
-struct GridStatCard: View {
-    var title: String; var icon: String; var iconColor: Color; var myValue: String; var herValue: String; var myColor: Color = .white; var herColor: Color = .white
-    var body: some View { VStack(alignment: .leading, spacing: 12) { HStack { Image(systemName: icon).foregroundColor(iconColor); Text(title).font(.system(size: 10, weight: .bold, design: .rounded)) }.foregroundColor(.white.opacity(0.5)); VStack(spacing: 8) { HStack { Text("YOU").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.3)); Spacer(); Text(myValue).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundColor(myColor) }; Divider().background(Color.white.opacity(0.1)); HStack { Text("HER").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.3)); Spacer(); Text(herValue).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundColor(herColor) } }; Spacer(minLength: 0) }.padding(16).frame(height: 110).background(.ultraThinMaterial).cornerRadius(20).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1))) }
-}
-
 struct SunArcView: View {
     var title: String; var sunrise: TimeInterval; var sunset: TimeInterval; var timezoneOffset: Int
     var progress: Double { let now = Date().timeIntervalSince1970; let total = sunset - sunrise; return total <= 0 ? 0 : max(0, min(1, (now - sunrise) / total)) }
@@ -872,11 +1149,8 @@ struct SearchView: View {
                         isPresented: $showActionSheet,
                         weatherService: weatherService,
                         onCitySet: {
-                            // 1. Clear the text
                             completer.searchQuery = ""
-                            // 2. Unfocus the specific text field
                             isSearchFocused = false
-                            // 3. The absolute ultimate hammer to force iOS to drop the keyboard
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                         }
                     )
@@ -917,8 +1191,7 @@ struct CustomCityActionSheet: View {
     @Binding var selectedTab: Int
     @Binding var isPresented: Bool
     @ObservedObject var weatherService: WeatherService
-    
-    var onCitySet: () -> Void // ⬅️ NEW: The cleanup command trigger
+    var onCitySet: () -> Void
     
     var body: some View {
         VStack(spacing: 24) {
@@ -933,7 +1206,7 @@ struct CustomCityActionSheet: View {
                 actionButton(title: "Set as Your City", icon: "person.fill", color: .cyan) {
                     mySearchQuery = cityName
                     Task { await weatherService.updateCity(cityName: fullSearchString, isMe: true) }
-                    onCitySet() // ⬅️ Trigger cleanup!
+                    onCitySet()
                     selectedTab = 0
                     isPresented = false
                 }
@@ -941,7 +1214,7 @@ struct CustomCityActionSheet: View {
                 actionButton(title: "Set as Her City", icon: "heart.fill", color: .pink) {
                     herSearchQuery = cityName
                     Task { await weatherService.updateCity(cityName: fullSearchString, isMe: false) }
-                    onCitySet() // ⬅️ Trigger cleanup!
+                    onCitySet()
                     selectedTab = 0
                     isPresented = false
                 }
@@ -949,7 +1222,7 @@ struct CustomCityActionSheet: View {
                 if !weatherService.favoriteLocations.contains(fullSearchString) {
                     actionButton(title: "Save to Favorites", icon: "star.fill", color: .yellow) {
                         weatherService.toggleFavorite(fullSearchString)
-                        isPresented = false // (We don't clear the search here in case you still want to set it)
+                        isPresented = false
                     }
                 }
             }
@@ -1012,8 +1285,6 @@ class LocationSearchCompleter: NSObject, ObservableObject, MKLocalSearchComplete
         completions = completer.results
     }
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {}
-    
-    
 }
 
 // MARK: - UTILS
@@ -1022,6 +1293,8 @@ func getAQIColor(_ aqi: Int) -> Color { switch aqi { case 1: return .green; case
 func getAQIText(_ aqi: Int) -> String { switch aqi { case 1: return "Good"; case 2: return "Fair"; case 3: return "Mod"; case 4: return "Poor"; case 5: return "Bad"; default: return "--" } }
 func getShortDay(from unix: TimeInterval, offset: Int) -> String { let f = DateFormatter(); f.timeZone = TimeZone(secondsFromGMT: offset); f.dateFormat = "EEE"; return f.string(from: Date(timeIntervalSince1970: unix)) }
 func sendText(message: String) { if let url = URL(string: "sms:&body=\(message.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") { UIApplication.shared.open(url) } }
+func shiftedDate(unix: TimeInterval, offset: Int) -> Date { let localOffset = TimeZone.current.secondsFromGMT(); return Date(timeIntervalSince1970: unix + Double(offset) - Double(localOffset)) }
+func getChartTime(_ date: Date) -> String { let f = DateFormatter(); f.dateFormat = "ha"; return f.string(from: date).lowercased() }
 
 // MARK: - WEATHER ATMOSPHERE ENGINE
 struct WeatherAtmosphere: View {

@@ -5,6 +5,7 @@ import Combine
 import ActivityKit
 import UserNotifications
 import CoreLocation
+import WidgetKit // ⬅️ NEW: Required to trigger the home screen widget refresh!
 
 // MARK: - ONE CALL 3.0 MODELS
 struct OneCallResponse: Codable {
@@ -33,7 +34,7 @@ struct HourlyWeather: Codable, Identifiable {
     let temp: Double
     let feels_like: Double
     let pop: Double?
-    let wind_speed: Double // ⬅️ NEW: Caught the wind data!
+    let wind_speed: Double
     let weather: [WeatherDescription]
 }
 
@@ -69,11 +70,9 @@ class WeatherService: ObservableObject {
     @Published var myWeather: OneCallResponse?
     @Published var herWeather: OneCallResponse?
     
-    // ⬅️ NEW: The Published AQI Arrays
     @Published var myAQIForecast: [AQIData] = []
     @Published var herAQIForecast: [AQIData] = []
     
-    // ⬅️ NEW: Permanent memory for History and Favorites
     @Published var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? [] {
         didSet { UserDefaults.standard.set(recentSearches, forKey: "recentSearches") }
     }
@@ -94,7 +93,6 @@ class WeatherService: ObservableObject {
             async let myData = fetchOneCall(lat: myLat, lon: myLon)
             async let herData = fetchOneCall(lat: herLat, lon: herLon)
             
-            // ⬅️ NEW: Fetching the separate Air Pollution endpoints simultaneously!
             async let myAQIData = fetchAQI(lat: myLat, lon: myLon)
             async let herAQIData = fetchAQI(lat: herLat, lon: herLon)
             
@@ -107,7 +105,33 @@ class WeatherService: ObservableObject {
                 self.herAQIForecast = herNewAQI.list
                 self.updateLiveActivity()
                 self.scheduleMorningReports()
+                
+                // ⬅️ NEW: App Group Data successfully tucked safely inside the async block!
+                if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
+                    sharedDefaults.set("Mississauga", forKey: "myCity")
+                    sharedDefaults.set("Chicago", forKey: "herCity")
+                    
+                    sharedDefaults.set(Int(myNewWeather.current.temp), forKey: "myTemp")
+                    sharedDefaults.set(Int(herNewWeather.current.temp), forKey: "herTemp")
+                    
+                    sharedDefaults.set(Int(myNewWeather.current.feels_like), forKey: "myFeelsLike")
+                    sharedDefaults.set(Int(herNewWeather.current.feels_like), forKey: "herFeelsLike")
+                    
+                    let myPop = Int((myNewWeather.hourly.first?.pop ?? 0) * 100)
+                    let herPop = Int((herNewWeather.hourly.first?.pop ?? 0) * 100)
+                    sharedDefaults.set(myPop, forKey: "myPop")
+                    sharedDefaults.set(herPop, forKey: "herPop")
+                    
+                    sharedDefaults.set(Int(myNewWeather.current.wind_speed), forKey: "myWind")
+                    sharedDefaults.set(Int(herNewWeather.current.wind_speed), forKey: "herWind")
+                    
+                    sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon ?? "01d"), forKey: "myIcon")
+                    sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
+                    
+                    WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
+                }
             }
+            
         } catch { print("API 3.0 Fetch Failed: \(error.localizedDescription)") }
     }
     
@@ -125,7 +149,6 @@ class WeatherService: ObservableObject {
         return try JSONDecoder().decode(OneCallResponse.self, from: data)
     }
     
-    // ⬅️ NEW: Dedicated Air Pollution API fetcher
     private func fetchAQI(lat: Double, lon: Double) async throws -> AQIResponse {
         let urlString = "https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=\(lat)&lon=\(lon)&appid=\(apiKey)"
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
@@ -213,29 +236,24 @@ class WeatherService: ObservableObject {
     
     // MARK: - LOCATION SWAP
         func swapLocations() {
-            // 1. Swap the coordinates for future network pulls
             let tempLat = myLat; myLat = herLat; herLat = tempLat
             let tempLon = myLon; myLon = herLon; herLon = tempLon
             
-            // 2. Instantly swap the live arrays so the UI flips without network lag
             let tempWeather = myWeather; myWeather = herWeather; herWeather = tempWeather
             let tempAQI = myAQIForecast; myAQIForecast = herAQIForecast; herAQIForecast = tempAQI
             
-            // 3. Update the widgets and background notifications to match
             updateLiveActivity()
             scheduleMorningReports()
         }
     
     // MARK: - GEOCODING (Text to Coordinates)
         func updateCity(cityName: String, isMe: Bool) async {
-            // ⬅️ FIXED: Modernized to use MapKit's Local Search instead of the deprecated CLGeocoder
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = cityName
             let search = MKLocalSearch(request: request)
             
             do {
                 let response = try await search.start()
-                // Grab the exact GPS coordinates of the first result
                 guard let mapItem = response.mapItems.first else { return }
                 let coordinate = mapItem.location.coordinate
                 
@@ -247,7 +265,6 @@ class WeatherService: ObservableObject {
                     self.herLon = coordinate.longitude
                 }
                 
-                // Immediately fetch fresh weather data with the new GPS locks
                 await fetchAllData()
                 
             } catch {
@@ -257,7 +274,6 @@ class WeatherService: ObservableObject {
     
     // MARK: - SEARCH MEMORY MANAGEMENT
         func addRecentSearch(_ query: String) {
-            // Only add if it doesn't already exist, and keep it to the last 10 searches
             if !recentSearches.contains(query) {
                 recentSearches.insert(query, at: 0)
                 if recentSearches.count > 10 { recentSearches.removeLast() }
@@ -266,9 +282,9 @@ class WeatherService: ObservableObject {
         
         func toggleFavorite(_ query: String) {
             if let index = favoriteLocations.firstIndex(of: query) {
-                favoriteLocations.remove(at: index) // Un-favorite
+                favoriteLocations.remove(at: index)
             } else {
-                favoriteLocations.append(query) // Favorite
+                favoriteLocations.append(query)
             }
         }
         
