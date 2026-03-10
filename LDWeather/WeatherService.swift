@@ -16,6 +16,16 @@ struct OneCallResponse: Codable {
     let current: CurrentWeather
     let hourly: [HourlyWeather]
     let daily: [DailyWeather]
+    let alerts: [AlertWeather]?
+}
+
+struct AlertWeather: Codable, Identifiable {
+    var id: TimeInterval { start }
+    let sender_name: String
+    let event: String
+    let start: TimeInterval
+    let end: TimeInterval
+    let description: String
 }
 
 struct CurrentWeather: Codable {
@@ -41,12 +51,16 @@ struct HourlyWeather: Codable, Identifiable {
 struct DailyWeather: Codable, Identifiable {
     var id: TimeInterval { dt }
     let dt: TimeInterval
+    let sunrise: TimeInterval?
+    let sunset: TimeInterval?
     let temp: DailyTemp
     let pop: Double?
     let wind_speed: Double
     let uvi: Double
     let humidity: Int
     let moon_phase: Double?
+    let moonrise: TimeInterval?
+    let moonset: TimeInterval?
     let weather: [WeatherDescription]
 }
 
@@ -139,7 +153,7 @@ class WeatherService: ObservableObject {
     }
     
     private func fetchOneCall(lat: Double, lon: Double) async throws -> OneCallResponse {
-        let urlString = "https://api.openweathermap.org/data/3.0/onecall?lat=\(lat)&lon=\(lon)&units=metric&exclude=minutely,alerts&appid=\(apiKey)"
+        let urlString = "https://api.openweathermap.org/data/3.0/onecall?lat=\(lat)&lon=\(lon)&units=metric&exclude=minutely&appid=\(apiKey)"
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         
         var request = URLRequest(url: url)
@@ -182,10 +196,12 @@ class WeatherService: ObservableObject {
             }
             
             let attributes = SharedWeatherAttributes(myCity: myCity.uppercased(), herCity: herCity.uppercased())
+            let dist = haversineKm(lat1: myLat, lon1: myLon, lat2: herLat, lon2: herLon)
             let contentState = SharedWeatherAttributes.ContentState(
                 myTemp: Int(myW.current.temp), herTemp: Int(herW.current.temp),
                 myIcon: getWeatherIcon(for: myW.current.weather.first?.icon ?? "01d"),
-                herIcon: getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d")
+                herIcon: getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d"),
+                distanceKm: dist
             )
             
             Task {
@@ -312,4 +328,14 @@ class WeatherService: ObservableObject {
         func clearRecentSearches() {
             recentSearches.removeAll()
         }
+}
+
+// MARK: - MATH UTILITIES
+func haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double) -> Int {
+    let r = 6371.0
+    let dLat = (lat2 - lat1) * .pi / 180.0
+    let dLon = (lon2 - lon1) * .pi / 180.0
+    let a = sin(dLat/2) * sin(dLat/2) + cos(lat1 * .pi / 180.0) * cos(lat2 * .pi / 180.0) * sin(dLon/2) * sin(dLon/2)
+    let c = 2 * atan2(sqrt(a), sqrt(1-a))
+    return Int(r * c)
 }

@@ -7,6 +7,7 @@ struct SharedWeatherAttributes: ActivityAttributes {
         var herTemp: Int
         var myIcon: String
         var herIcon: String
+        var distanceKm: Int
     }
     var myCity: String
     var herCity: String

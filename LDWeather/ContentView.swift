@@ -156,33 +156,36 @@ struct DashboardView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                backgroundLayer
-                // SpriteKit live weather scene — stable sibling, survives vibe/feelsLike toggles
-                WeatherSceneView(
-                    myIcon:  weatherService.myWeather?.current.weather.first?.icon  ?? "01d",
-                    herIcon: weatherService.herWeather?.current.weather.first?.icon ?? "01d"
-                )
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
-                        headerSection
-                        if weatherService.myWeather == nil {
-                            SkeletonHeroCard()
-                        } else {
-                            unifiedHeroCard
-                        }
-                        sunArcsSection
-                        dataGridSection
-                        hourlySection
-                        fiveDayComparisonSection
-                        moonPhaseSection
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    headerSection
+                    alertsSection
+                    if weatherService.myWeather == nil {
+                        SkeletonHeroCard()
+                    } else {
+                        unifiedHeroCard
                     }
-                    .padding(16)
+                    sunArcsSection
+                    dataGridSection
+                    hourlySection
+                    fiveDayComparisonSection
+                    moonPhaseSection
                 }
-                .refreshable { await weatherService.fetchAllData() }
-            }
+                .padding(16)
+                .padding(.bottom, 32)
+            } // ScrollView
+            .refreshable { await weatherService.fetchAllData() }
+            .background(
+                ZStack {
+                    backgroundLayer
+                    WeatherSceneView(
+                        myIcon:  weatherService.myWeather?.current.weather.first?.icon  ?? "01d",
+                        herIcon: weatherService.herWeather?.current.weather.first?.icon ?? "01d"
+                    )
+                    .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            )
             .navigationBarHidden(true)
             .sheet(isPresented: $showAQIDetails) {
                 AQIDetailSheet(myCity: mySearchQuery, herCity: herSearchQuery,
@@ -279,6 +282,27 @@ struct DashboardView: View {
         }.padding(.top, 10)
     }
 
+    // MARK: Alerts
+    @ViewBuilder var alertsSection: some View {
+        let myAlerts  = weatherService.myWeather?.alerts  ?? []
+        let herAlerts = weatherService.herWeather?.alerts ?? []
+        let allAlerts: [(alert: AlertWeather, city: String, accentColor: Color)] =
+            myAlerts.map  { ($0, weatherService.myCity,  .skyBlue)  } +
+            herAlerts.map { ($0, weatherService.herCity, .roseLight) }
+
+        if !allAlerts.isEmpty {
+            VStack(spacing: 8) {
+                ForEach(allAlerts, id: \.alert.id) { item in
+                    WeatherAlertBanner(alert: item.alert, cityName: item.city, accentColor: item.accentColor,
+                                       timezoneOffset: item.accentColor == .skyBlue
+                                           ? (weatherService.myWeather?.timezone_offset ?? 0)
+                                           : (weatherService.herWeather?.timezone_offset ?? 0))
+                }
+            }
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
     // MARK: Hero Card
         var unifiedHeroCard: some View {
             VStack(spacing: 0) {
@@ -350,17 +374,25 @@ struct DashboardView: View {
     // MARK: Sun Arcs
     var sunArcsSection: some View {
         HStack(spacing: 0) {
-            SunArcView(title: "\(myName.uppercased())'S SUN",
+            SunArcView(title: "\(myName.uppercased())'S SKY",
                        accentColor: .skyBlue,
-                       sunrise: weatherService.myWeather?.current.sunrise ?? 0,
-                       sunset:  weatherService.myWeather?.current.sunset  ?? 0,
-                       timezoneOffset: weatherService.myWeather?.timezone_offset ?? 0)
+                       sunrise:  weatherService.myWeather?.current.sunrise ?? 0,
+                       sunset:   weatherService.myWeather?.current.sunset  ?? 0,
+                       timezoneOffset: weatherService.myWeather?.timezone_offset ?? 0,
+                       moonrise:    weatherService.myWeather?.daily.first?.moonrise   ?? 0,
+                       moonset:     weatherService.myWeather?.daily.first?.moonset    ?? 0,
+                       moonPhase:   weatherService.myWeather?.daily.first?.moon_phase ?? 0,
+                       nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
             Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 12)
-            SunArcView(title: "\(partnerName.uppercased())'S SUN",
+            SunArcView(title: "\(partnerName.uppercased())'S SKY",
                        accentColor: .roseLight,
-                       sunrise: weatherService.herWeather?.current.sunrise ?? 0,
-                       sunset:  weatherService.herWeather?.current.sunset  ?? 0,
-                       timezoneOffset: weatherService.herWeather?.timezone_offset ?? 0)
+                       sunrise:  weatherService.herWeather?.current.sunrise ?? 0,
+                       sunset:   weatherService.herWeather?.current.sunset  ?? 0,
+                       timezoneOffset: weatherService.herWeather?.timezone_offset ?? 0,
+                       moonrise:    weatherService.herWeather?.daily.first?.moonrise   ?? 0,
+                       moonset:     weatherService.herWeather?.daily.first?.moonset    ?? 0,
+                       moonPhase:   weatherService.herWeather?.daily.first?.moon_phase ?? 0,
+                       nextSunrise: weatherService.herWeather?.daily.dropFirst().first?.sunrise ?? 0)
         }
         .padding(.vertical, 16)
         .background(.ultraThinMaterial)
@@ -614,7 +646,7 @@ struct DashboardView: View {
     var distanceLabel: String {
         guard let a = weatherService.myWeather, let b = weatherService.herWeather else { return "··· km" }
         let km = haversineKm(lat1: a.lat, lon1: a.lon, lat2: b.lat, lon2: b.lon)
-        return useImperial ? "\(Int(km * 0.621371)) mi apart" : "\(Int(km)) km apart"
+        return useImperial ? "\(Int(Double(km) * 0.621371)) mi apart" : "\(Int(km)) km apart"
     }
 
     func formatWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371)) mph" : "\(Int(s)) km/h" }
@@ -1108,55 +1140,342 @@ struct DayCardView: View {
 }
 
 // MARK: - SUN ARC
+// SkyArcView: shows sun arc during the day, moon arc at night — animated crossfade at transition
 struct SunArcView: View {
-    let title:          String
-    let accentColor:    Color
-    let sunrise:        TimeInterval
-    let sunset:         TimeInterval
-    let timezoneOffset: Int
+    var title: String
+    var accentColor: Color
+    var sunrise: TimeInterval
+    var sunset: TimeInterval
+    var timezoneOffset: Int
+    // Moon data (from daily[0])
+    var moonrise: TimeInterval
+    var moonset: TimeInterval
+    var moonPhase: Double   // 0–1 from API
+    var nextSunrise: TimeInterval  // daily[1].sunrise for countdown
 
-    private var now:      Double { Date().timeIntervalSince1970 }
-    private var total:    Double { sunset - sunrise }
-    private var progress: Double { total <= 0 ? 0 : max(0, min(1, (now - sunrise) / total)) }
-    private var isDay:    Bool   { now >= sunrise && now <= sunset }
-    private var dayLen:   String {
-        let s = Int(total); return "\(s/3600)h \((s%3600)/60)m"
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            SkyArcContent(
+                title: title,
+                accentColor: accentColor,
+                sunrise: sunrise,
+                sunset: sunset,
+                moonrise: moonrise,
+                moonset: moonset,
+                moonPhase: moonPhase,
+                nextSunrise: nextSunrise,
+                timezoneOffset: timezoneOffset,
+                now: context.date.timeIntervalSince1970
+            )
+        }
     }
-    private var context: String {
-        if now < sunrise { let d = Int(sunrise-now); return "Rises in \(d/3600)h \((d%3600)/60)m" }
-        if now < sunset  { let d = Int(sunset-now);  return "Sets in \(d/3600)h \((d%3600)/60)m" }
-        return "Set \(Int(now-sunset)/3600)h ago"
+}
+
+struct SkyArcContent: View {
+    var title: String
+    var accentColor: Color
+    var sunrise: TimeInterval
+    var sunset: TimeInterval
+    var moonrise: TimeInterval
+    var moonset: TimeInterval
+    var moonPhase: Double
+    var nextSunrise: TimeInterval
+    var timezoneOffset: Int
+    var now: TimeInterval
+
+    // Derived
+    private var isNight: Bool {
+        now >= sunset || now < sunrise
+    }
+
+    // Sun progress 0–1 across the day
+    private var sunProgress: Double {
+        let total = sunset - sunrise
+        guard total > 0 else { return 0 }
+        return max(0, min(1, (now - sunrise) / total))
+    }
+
+    // Moon progress 0–1 across the VISIBLE night window (sunset → nextSunrise).
+    // Left edge of arc = sunset, right edge = nextSunrise, so the icon always
+    // flows smoothly left → right as the night progresses — regardless of when
+    // moonrise/moonset actually occur.
+    private var moonProgress: Double {
+        let nightStart = sunset
+        let nightEnd   = nextSunrise > sunset ? nextSunrise : sunset + 43200
+        let nightTotal = nightEnd - nightStart
+        guard nightTotal > 0 else { return 0 }
+        return max(0, min(1, (now - nightStart) / nightTotal))
+    }
+
+    // Illumination from moon_phase (0=new, 0.5=full, 1=new)
+    private var illumination: Int {
+        let x = moonPhase <= 0.5 ? moonPhase * 2 : (1 - moonPhase) * 2
+        return Int(x * 100)
+    }
+
+    // Moon phase SF Symbol
+    private var moonIcon: String {
+        switch moonPhase {
+        case 0..<0.03, 0.97...1:  return "moonphase.new.moon"
+        case 0.03..<0.22:         return "moonphase.waxing.crescent"
+        case 0.22..<0.28:         return "moonphase.first.quarter"
+        case 0.28..<0.47:         return "moonphase.waxing.gibbous"
+        case 0.47..<0.53:         return "moonphase.full.moon"
+        case 0.53..<0.72:         return "moonphase.waning.gibbous"
+        case 0.72..<0.78:         return "moonphase.last.quarter"
+        default:                   return "moonphase.waning.crescent"
+        }
+    }
+
+    // Time until next sunrise
+    private var sunriseCountdown: String {
+        let target = now < sunrise ? sunrise : nextSunrise
+        let secs = target - now
+        guard secs > 0 else { return "Sunrise now" }
+        let h = Int(secs / 3600)
+        let m = Int((secs.truncatingRemainder(dividingBy: 3600)) / 60)
+        if h > 0 { return "☀️ in \(h)h \(m)m" }
+        return "☀️ in \(m)m"
     }
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text(title).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(accentColor)
+        VStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundColor(.white.opacity(0.4))
+
+            // Arc
             GeometryReader { geo in
-                let w = geo.size.width; let r = min(w/2, geo.size.height)
-                let cx = w/2; let cy = geo.size.height
                 ZStack {
-                    Path { p in p.addArc(center: .init(x:cx,y:cy), radius:r, startAngle:.degrees(180), endAngle:.degrees(360), clockwise:false) }
-                        .stroke(Color.white.opacity(0.1), style: StrokeStyle(lineWidth:1.5, dash:[3,3]))
-                    Path { p in p.addArc(center: .init(x:cx,y:cy), radius:r, startAngle:.degrees(180), endAngle:.degrees(180+progress*180), clockwise:false) }
-                        .stroke(LinearGradient(colors:[accentColor.opacity(0.5), accentColor], startPoint:.leading, endPoint:.trailing),
-                                style: StrokeStyle(lineWidth:2, lineCap:.round))
-                    let a = Double.pi + progress * Double.pi
-                    Image(systemName: isDay ? "sun.max.fill" : "moon.stars.fill")
-                        .font(.system(size:10)).foregroundColor(isDay ? .sunGold : .white.opacity(0.7))
-                        .position(x: cx + CGFloat(cos(a))*r, y: cy + CGFloat(sin(a))*r)
+                    // Sun arc — fades out at night
+                    ArcShape(progress: sunProgress, accentColor: accentColor, bodyIcon: "sun.max.fill", bodyIconColor: .yellow)
+                        .opacity(isNight ? 0 : 1)
+                        .animation(.easeInOut(duration: 0.8), value: isNight)
+
+                    // Moon arc — fades in at night
+                    ArcShape(progress: moonProgress, accentColor: Color(red: 0.70, green: 0.82, blue: 1.00), bodyIcon: moonIcon, bodyIconColor: Color(red: 0.85, green: 0.92, blue: 1.00))
+                        .opacity(isNight ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.8), value: isNight)
                 }
-            }.frame(height: 34)
-            HStack {
-                Text(fmt(sunrise)); Spacer(); Text(fmt(sunset))
-            }.font(.system(size:9, weight:.medium, design:.rounded)).foregroundColor(.white.opacity(0.5))
-            HStack {
-                HStack(spacing:2) { Image(systemName:"hourglass").font(.system(size:8)); Text(dayLen) }
-                Spacer(); Text(context)
-            }.font(.system(size:8, weight:.semibold, design:.rounded)).foregroundColor(accentColor.opacity(0.8))
-        }.padding(.horizontal, 16)
+            }
+            .frame(height: 35)
+
+            // Labels row
+            if isNight {
+                // Night: moonrise | illumination% | sunrise countdown
+                HStack {
+                    Text(fmtTime(moonrise))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                    Spacer()
+                    Text("\(illumination)% lit")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundColor(Color(red: 0.75, green: 0.88, blue: 1.00).opacity(0.85))
+                    Spacer()
+                    Text(sunriseCountdown)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                .padding(.horizontal, 10)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.6), value: isNight)
+            } else {
+                // Day: sunrise | moonset
+                HStack {
+                    Text(fmtTime(sunrise))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                    Spacer()
+                    Text(fmtTime(sunset))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                .padding(.horizontal, 10)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.6), value: isNight)
+            }
+        }
     }
 
-    private func fmt(_ t: TimeInterval) -> String { Fmt.get(format: "h:mm a", tz: timezoneOffset).string(from: Date(timeIntervalSince1970: t)) }
+    private func fmtTime(_ t: TimeInterval) -> String {
+        Fmt.get(format: "h:mm a", tz: timezoneOffset).string(from: Date(timeIntervalSince1970: t))
+    }
+}
+
+// Shared arc drawing — reused for both sun and moon
+private struct ArcShape: View {
+    var progress: Double
+    var accentColor: Color
+    var bodyIcon: String
+    var bodyIconColor: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let r = min(w / 2, h)
+            let cx = w / 2, cy = h
+            let angle = Double.pi + (progress * Double.pi)
+
+            ZStack {
+                // Track
+                Path { p in
+                    p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
+                             startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+                }
+                .stroke(style: StrokeStyle(lineWidth: 1, dash: [2]))
+                .foregroundColor(.white.opacity(0.2))
+
+                // Filled progress
+                Path { p in
+                    p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
+                             startAngle: .degrees(180),
+                             endAngle: .degrees(180 + (progress * 180)), clockwise: false)
+                }
+                .stroke(accentColor, lineWidth: 2)
+
+                // Moving icon
+                Image(systemName: bodyIcon)
+                    .foregroundColor(bodyIconColor)
+                    .font(.system(size: 12))
+                    .position(
+                        x: cx + CGFloat(cos(angle)) * r,
+                        y: cy + CGFloat(sin(angle)) * r
+                    )
+            }
+        }
+    }
+}
+
+// MARK: - WEATHER ALERT BANNER
+struct WeatherAlertBanner: View {
+    let alert: AlertWeather
+    let cityName: String
+    let accentColor: Color
+    let timezoneOffset: Int
+
+    @State private var expanded = false
+
+    // Derive severity color from event keywords
+    private var severityColor: Color {
+        let e = alert.event.lowercased()
+        if e.contains("tornado") || e.contains("hurricane") || e.contains("extreme") ||
+           e.contains("emergency") || e.contains("warning") {
+            return Color(red: 1.0, green: 0.3, blue: 0.3)   // red — severe
+        } else if e.contains("watch") || e.contains("advisory") || e.contains("wind") ||
+                  e.contains("thunder") || e.contains("storm") || e.contains("flood") {
+            return Color(red: 1.0, green: 0.70, blue: 0.15) // amber — moderate
+        } else {
+            return Color(red: 1.0, green: 0.92, blue: 0.35) // yellow — minor
+        }
+    }
+
+    private var alertIcon: String {
+        let e = alert.event.lowercased()
+        if e.contains("tornado")                              { return "tornado" }
+        if e.contains("hurricane") || e.contains("cyclone")  { return "hurricane" }
+        if e.contains("flood")                                { return "drop.triangle.fill" }
+        if e.contains("snow") || e.contains("blizzard") || e.contains("ice") { return "snowflake.circle.fill" }
+        if e.contains("thunder") || e.contains("lightning")  { return "cloud.bolt.fill" }
+        if e.contains("wind")                                 { return "wind" }
+        if e.contains("fog")                                  { return "cloud.fog.fill" }
+        if e.contains("heat")                                 { return "thermometer.sun.fill" }
+        if e.contains("fire")                                 { return "flame.fill" }
+        return "exclamationmark.triangle.fill"
+    }
+
+    private func fmtAlertTime(_ t: TimeInterval) -> String {
+        Fmt.get(format: "MMM d, h:mm a", tz: timezoneOffset).string(from: Date(timeIntervalSince1970: t))
+    }
+
+    var body: some View {
+        Button(action: {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { expanded.toggle() }
+        }) {
+            VStack(alignment: .leading, spacing: 0) {
+                // ── Collapsed row ──
+                HStack(spacing: 10) {
+                    // Severity stripe
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(severityColor)
+                        .frame(width: 3)
+                        .padding(.vertical, 2)
+
+                    Image(systemName: alertIcon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(severityColor)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(alert.event.uppercased())
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(severityColor)
+                        Text(cityName)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.55))
+                    }
+
+                    Spacer()
+
+                    Text(fmtAlertTime(alert.end))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.45))
+                        .multilineTextAlignment(.trailing)
+
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.4))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+
+                // ── Expanded detail ──
+                if expanded {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Divider().background(Color.white.opacity(0.1))
+                            .padding(.horizontal, 14)
+
+                        Text(alert.description)
+                            .font(.system(size: 12, weight: .regular, design: .rounded))
+                            .foregroundColor(.white.opacity(0.75))
+                            .lineSpacing(3)
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 6)
+
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 10))
+                            Text("\(fmtAlertTime(alert.start)) – \(fmtAlertTime(alert.end))")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                        }
+                        .foregroundColor(.white.opacity(0.4))
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
+
+                        if !alert.sender_name.isEmpty {
+                            Text("Source: \(alert.sender_name)")
+                                .font(.system(size: 10, design: .rounded))
+                                .foregroundColor(.white.opacity(0.3))
+                                .padding(.horizontal, 14)
+                                .padding(.bottom, 10)
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .background(
+                ZStack {
+                    Color.black.opacity(0.25)
+                    severityColor.opacity(0.08)
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(severityColor.opacity(0.35), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 // MARK: - DETAIL SHEETS
@@ -2101,11 +2420,7 @@ struct SkeletonHeroCard: View {
 }
 
 // MARK: - UTILS
-func haversineKm(lat1:Double,lon1:Double,lat2:Double,lon2:Double)->Double {
-    let R=6371.0,dLat=(lat2-lat1)*(Double.pi/180),dLon=(lon2-lon1)*(Double.pi/180)
-    let a=sin(dLat/2)*sin(dLat/2)+cos(lat1*(Double.pi/180))*cos(lat2*(Double.pi/180))*sin(dLon/2)*sin(dLon/2)
-    return R*2*atan2(sqrt(a),sqrt(1-a))
-}
+// haversineKm(lat1:lon1:lat2:lon2:) -> Int  is defined in WeatherService.swift
 func getWeatherIcon(for code:String)->String {
     switch code { case "01d": return "sun.max.fill"; case "01n": return "moon.stars.fill"
     case "02d": return "cloud.sun.fill"; case "02n": return "cloud.moon.fill"
