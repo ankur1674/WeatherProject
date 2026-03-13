@@ -3,7 +3,7 @@ import SwiftUI
 import MapKit
 import Combine
 import ActivityKit
-import UserNotifications
+@preconcurrency import UserNotifications
 import CoreLocation
 import WidgetKit // ⬅️ NEW: Required to trigger the home screen widget refresh!
 
@@ -45,6 +45,7 @@ struct HourlyWeather: Codable, Identifiable {
     let feels_like: Double
     let pop: Double?
     let wind_speed: Double
+    let wind_deg: Double?
     let weather: [WeatherDescription]
 }
 
@@ -81,6 +82,7 @@ struct AQIData: Codable { let main: AQIMain; let components: [String: Double]; l
 struct AQIMain: Codable { let aqi: Int }
 
 // MARK: - Network Engine
+@MainActor
 class WeatherService: ObservableObject {
     @Published var myWeather: OneCallResponse?
     @Published var herWeather: OneCallResponse?
@@ -108,48 +110,69 @@ class WeatherService: ObservableObject {
     private var herLon = -87.6298
 
     func fetchAllData() async {
+        // Capture coords on MainActor before leaving
+        let lat1 = myLat, lon1 = myLon
+        let lat2 = herLat, lon2 = herLon
+
         do {
-            async let myData = fetchOneCall(lat: myLat, lon: myLon)
-            async let herData = fetchOneCall(lat: herLat, lon: herLon)
-            
-            async let myAQIData = fetchAQI(lat: myLat, lon: myLon)
-            async let herAQIData = fetchAQI(lat: herLat, lon: herLon)
-            
-            let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await (myData, herData, myAQIData, herAQIData)
-            
-            DispatchQueue.main.async {
-                self.myWeather = myNewWeather
-                self.herWeather = herNewWeather
-                self.myAQIForecast = myNewAQI.list
-                self.herAQIForecast = herNewAQI.list
-                self.updateLiveActivity()
-                self.scheduleMorningReports()
-                
-                if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
-                    sharedDefaults.set(self.myCity,  forKey: "myCity")
-                    sharedDefaults.set(self.herCity, forKey: "herCity")
-                    
-                    sharedDefaults.set(Int(myNewWeather.current.temp),       forKey: "myTemp")
-                    sharedDefaults.set(Int(herNewWeather.current.temp),      forKey: "herTemp")
-                    sharedDefaults.set(Int(myNewWeather.current.feels_like), forKey: "myFeelsLike")
-                    sharedDefaults.set(Int(herNewWeather.current.feels_like),forKey: "herFeelsLike")
-                    
-                    let myPop  = Int((myNewWeather.hourly.first?.pop  ?? 0) * 100)
-                    let herPop = Int((herNewWeather.hourly.first?.pop ?? 0) * 100)
-                    sharedDefaults.set(myPop,  forKey: "myPop")
-                    sharedDefaults.set(herPop, forKey: "herPop")
-                    
-                    sharedDefaults.set(Int(myNewWeather.current.wind_speed),  forKey: "myWind")
-                    sharedDefaults.set(Int(herNewWeather.current.wind_speed), forKey: "herWind")
-                    
-                    sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
-                    sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
-                    
-                    WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
-                }
+            // Run all 4 network calls off the MainActor
+            let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await Task.detached(priority: .userInitiated) {
+                async let a = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: "bf23645eac54adfe68a946cddcbee547")
+                async let b = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: "bf23645eac54adfe68a946cddcbee547")
+                async let c = WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: "bf23645eac54adfe68a946cddcbee547")
+                async let d = WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: "bf23645eac54adfe68a946cddcbee547")
+                return try await (a, b, c, d)
+            }.value
+
+            // Back on MainActor — update published properties
+            myWeather      = myNewWeather
+            herWeather     = herNewWeather
+            myAQIForecast  = myNewAQI.list
+            herAQIForecast = herNewAQI.list
+            updateLiveActivity()
+            scheduleMorningReports()
+
+            if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
+                sharedDefaults.set(myCity,  forKey: "myCity")
+                sharedDefaults.set(herCity, forKey: "herCity")
+                sharedDefaults.set(Int(myNewWeather.current.temp),        forKey: "myTemp")
+                sharedDefaults.set(Int(herNewWeather.current.temp),       forKey: "herTemp")
+                sharedDefaults.set(Int(myNewWeather.current.feels_like),  forKey: "myFeelsLike")
+                sharedDefaults.set(Int(herNewWeather.current.feels_like), forKey: "herFeelsLike")
+                let myPop  = Int((myNewWeather.hourly.first?.pop  ?? 0) * 100)
+                let herPop = Int((herNewWeather.hourly.first?.pop ?? 0) * 100)
+                sharedDefaults.set(myPop,  forKey: "myPop")
+                sharedDefaults.set(herPop, forKey: "herPop")
+                sharedDefaults.set(Int(myNewWeather.current.wind_speed),  forKey: "myWind")
+                sharedDefaults.set(Int(herNewWeather.current.wind_speed), forKey: "herWind")
+                sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
+                sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
+                WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
             }
-            
-        } catch { print("API 3.0 Fetch Failed: \(error.localizedDescription)") }
+        } catch {
+            print("API 3.0 Fetch Failed: \(error.localizedDescription)")
+        }
+    }
+
+    // Static helpers so Task.detached closure can call them without capturing self (which is MainActor)
+    private static func staticFetchOneCall(lat: Double, lon: Double, key: String) async throws -> OneCallResponse {
+        let urlString = "https://api.openweathermap.org/data/3.0/onecall?lat=\(lat)&lon=\(lon)&units=metric&exclude=minutely&appid=\(key)"
+        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(OneCallResponse.self, from: data)
+    }
+
+    private static func staticFetchAQI(lat: Double, lon: Double, key: String) async throws -> AQIResponse {
+        let urlString = "https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=\(lat)&lon=\(lon)&appid=\(key)"
+        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(AQIResponse.self, from: data)
     }
     
     private func fetchOneCall(lat: Double, lon: Double) async throws -> OneCallResponse {
@@ -292,14 +315,12 @@ class WeatherService: ObservableObject {
 
                 // Persist the clean display name (use locality if available, else the query)
                 let displayName = mapItem.placemark.locality ?? cityName
-                DispatchQueue.main.async {
-                    if isMe {
-                        self.myCity = displayName
-                        UserDefaults.standard.set(displayName, forKey: "lastMyCity")
-                    } else {
-                        self.herCity = displayName
-                        UserDefaults.standard.set(displayName, forKey: "lastHerCity")
-                    }
+                if isMe {
+                    self.myCity = displayName
+                    UserDefaults.standard.set(displayName, forKey: "lastMyCity")
+                } else {
+                    self.herCity = displayName
+                    UserDefaults.standard.set(displayName, forKey: "lastHerCity")
                 }
 
                 await fetchAllData()

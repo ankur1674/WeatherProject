@@ -173,8 +173,9 @@ struct DashboardView: View {
                 }
                 .padding(16)
                 .padding(.bottom, 32)
-            } // ScrollView
+            }
             .refreshable { await weatherService.fetchAllData() }
+            .navigationBarHidden(true)
             .background(
                 ZStack {
                     backgroundLayer
@@ -186,7 +187,6 @@ struct DashboardView: View {
                 }
                 .ignoresSafeArea()
             )
-            .navigationBarHidden(true)
             .sheet(isPresented: $showAQIDetails) {
                 AQIDetailSheet(myCity: mySearchQuery, herCity: herSearchQuery,
                                myAQIForecast: weatherService.myAQIForecast,
@@ -408,9 +408,10 @@ struct DashboardView: View {
                 Button(action: { showRainDetails.toggle() }) {
                     GlassSquareView(
                         icon: "drop.fill", title: "RAIN",
-                        value: "\(Int((weatherService.myWeather?.daily.first?.pop ?? 0) * 100))%",
+                        value: "\(Int((weatherService.myWeather?.hourly.first?.pop ?? 0) * 100))%",
                         accentColor: .skyBlue,
-                        detail: rainBarData
+                        detail: rainBarData,
+                        unit: "%"
                     )
                 }.buttonStyle(PlainButtonStyle())
                 Button(action: { showWindDetails.toggle() }) {
@@ -418,7 +419,8 @@ struct DashboardView: View {
                         icon: "wind", title: "WIND",
                         value: formatWind(weatherService.myWeather?.current.wind_speed ?? 0),
                         accentColor: .sunGold,
-                        detail: windBarData
+                        detail: windBarData,
+                        unit: useImperial ? "" : ""
                     )
                 }.buttonStyle(PlainButtonStyle())
                 Button(action: { showAQIDetails.toggle() }) {
@@ -433,14 +435,14 @@ struct DashboardView: View {
     private var rainBarData: [(value: Double, label: String)] {
         let tz    = weatherService.myWeather?.timezone_offset ?? 0
         let hours = weatherService.myWeather?.hourly ?? []
-        return Array(hours.prefix(5)).map { h in
+        return Array(hours.prefix(6)).map { h in
             ((h.pop ?? 0) * 100, formatHour(unix: h.dt, tz: tz))
         }
     }
     private var windBarData: [(value: Double, label: String)] {
         let tz    = weatherService.myWeather?.timezone_offset ?? 0
         let hours = weatherService.myWeather?.hourly ?? []
-        return Array(hours.prefix(5)).map { h in
+        return Array(hours.prefix(6)).map { h in
             (h.wind_speed, formatHour(unix: h.dt, tz: tz))
         }
     }
@@ -450,113 +452,31 @@ struct DashboardView: View {
 
     // MARK: Hourly
     var hourlySection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Image(systemName: "clock.fill").foregroundColor(.white.opacity(0.5)).font(.system(size: 11))
-                Text("HOURLY FORECAST")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                    .tracking(1.5)
-            }
-            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 14)
-
-            VStack(spacing: 14) {
-                personRow(name: myName, city: mySearchQuery, color: .skyBlue,
-                          forecast: weatherService.myWeather?.hourly ?? [],
-                          tz: weatherService.myWeather?.timezone_offset ?? 0)
-                Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 20)
-                personRow(name: partnerName, city: herSearchQuery, color: .roseLight,
-                          forecast: weatherService.herWeather?.hourly ?? [],
-                          tz: weatherService.herWeather?.timezone_offset ?? 0)
-            }
-            .padding(.bottom, 20)
-        }
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .stroke(Color.white.opacity(0.1), lineWidth: 1))
-    }
-
-    @ViewBuilder
-    func personRow(name: String, city: String, color: Color, forecast: [HourlyWeather], tz: Int) -> some View {
-        HStack(spacing: 5) {
-            Text(name.uppercased()).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(color)
-            Text("·").foregroundColor(.white.opacity(0.25))
-            Text(city.uppercased()).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.55))
-            Spacer()
-        }.padding(.horizontal, 20)
-        hourlyScroll(forecast: forecast, tz: tz)
-    }
-
-    @ViewBuilder
-    func hourlyScroll(forecast: [HourlyWeather], tz: Int) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 18) {
-                ForEach(Array(forecast.prefix(24))) { item in
-                    HourlyCell(item: item, tz: tz,
-                               showFeelsLike: showFeelsLike,
-                               useImperial: useImperial)
-                }
-            }.padding(.horizontal, 20)
-        }
-    }
-
-    func getCityTime(unix: TimeInterval, offset: Int) -> String {
-        Fmt.haLabel(unix: unix, tz: offset)
+        HourlySectionView(
+            myName: myName, myCity: mySearchQuery,
+            partnerName: partnerName, herCity: herSearchQuery,
+            myHourly: weatherService.myWeather?.hourly ?? [],
+            herHourly: weatherService.herWeather?.hourly ?? [],
+            myOffset: weatherService.myWeather?.timezone_offset ?? 0,
+            herOffset: weatherService.herWeather?.timezone_offset ?? 0,
+            showFeelsLike: showFeelsLike, useImperial: useImperial
+        )
     }
 
     // MARK: 5-Day
     @ViewBuilder var fiveDayComparisonSection: some View {
         let myDaily  = Array((weatherService.myWeather?.daily  ?? []).prefix(5))
         let herDaily = Array((weatherService.herWeather?.daily ?? []).prefix(5))
-        let count    = min(myDaily.count, herDaily.count)
-        if count > 0 {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Image(systemName: "calendar").foregroundColor(.white.opacity(0.5)).font(.system(size: 11))
-                    Text("5-DAY FORECAST")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
-                        .tracking(1.5)
-                    Spacer()
-                    if let match = sharedWeatherMatch {
-                        HStack(spacing: 4) {
-                            Image(systemName: "heart.fill").foregroundColor(.roseLight).font(.system(size: 9))
-                            Text(match).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundColor(.white)
-                        }
-                    }
-                }.padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 12)
-
-                HStack { Spacer(); metricToggleBar; Spacer() }.padding(.horizontal, 20).padding(.bottom, 10)
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(myName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(.skyBlue)
-                        Text(mySearchQuery.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(partnerName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(.roseLight)
-                        Text(herSearchQuery.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
-                    }
-                }.padding(.horizontal, 20).padding(.bottom, 10)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(0..<count, id: \.self) { i in
-                            DayCardView(myDaily: myDaily[i], herDaily: herDaily[i],
-                                        offset: weatherService.myWeather?.timezone_offset ?? 0,
-                                        isToday: i == 0, activeMetric: activeMetric,
-                                        useImperial: useImperial)
-                        }
-                    }
-                    .padding(.horizontal, 20).padding(.bottom, 20)
-                }
-            }
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.1), lineWidth: 1))
+        if min(myDaily.count, herDaily.count) > 0 {
+            FiveDaySectionView(
+                myDaily: myDaily, herDaily: herDaily,
+                myName: myName, partnerName: partnerName,
+                myCity: mySearchQuery, herCity: herSearchQuery,
+                offset: weatherService.myWeather?.timezone_offset ?? 0,
+                activeMetric: $activeMetric, useImperial: useImperial,
+                sharedWeatherMatch: sharedWeatherMatch,
+                animation: animation
+            )
         }
     }
 
@@ -569,33 +489,6 @@ struct DashboardView: View {
                           myName: myName, partnerName: partnerName,
                           myCity: mySearchQuery, herCity: herSearchQuery)
         }
-    }
-
-    var metricToggleBar: some View {
-        HStack(spacing: 4) {
-            ForEach(ComparisonMetric.allCases, id: \.self) { metric in
-                Button(action: {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { activeMetric = metric }
-                }) {
-                    HStack(spacing: 5) {
-                        Image(systemName: metric.icon).font(.system(size: 11, weight: .bold))
-                        if activeMetric == metric {
-                            Text(metric.title).font(.system(size: 10, weight: .bold, design: .rounded))
-                                .fixedSize().transition(.opacity.combined(with: .move(edge: .trailing)))
-                        }
-                    }
-                    .foregroundColor(activeMetric == metric ? .black : .white.opacity(0.55))
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(ZStack {
-                        if activeMetric == metric {
-                            Capsule().fill(Color.white).matchedGeometryEffect(id: "tab", in: animation)
-                        }
-                    })
-                }.buttonStyle(PlainButtonStyle())
-            }
-        }
-        .padding(3).background(Color.white.opacity(0.08)).clipShape(Capsule())
     }
 
     // MARK: Helpers
@@ -653,6 +546,159 @@ struct DashboardView: View {
     func formatTemp(_ t: Double) -> String { useImperial ? "\((Int(t) * 9/5) + 32)°" : "\(Int(t))°" }
 }
 
+// MARK: - HOURLY SECTION
+struct HourlySectionView: View {
+    let myName: String; let myCity: String
+    let partnerName: String; let herCity: String
+    let myHourly: [HourlyWeather]; let herHourly: [HourlyWeather]
+    let myOffset: Int; let herOffset: Int
+    let showFeelsLike: Bool; let useImperial: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "clock.fill").foregroundColor(.white.opacity(0.5)).font(.system(size: 11))
+                Text("HOURLY FORECAST")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white.opacity(0.6))
+                    .tracking(1.5)
+            }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 14)
+
+            VStack(spacing: 14) {
+                personHourlyRow(name: myName, city: myCity, color: .skyBlue,
+                                forecast: myHourly, tz: myOffset)
+                Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 20)
+                personHourlyRow(name: partnerName, city: herCity, color: .roseLight,
+                                forecast: herHourly, tz: herOffset)
+            }
+            .padding(.bottom, 20)
+        }
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func personHourlyRow(name: String, city: String, color: Color,
+                                  forecast: [HourlyWeather], tz: Int) -> some View {
+        HStack(spacing: 5) {
+            Text(name.uppercased()).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(color)
+            Text("·").foregroundColor(.white.opacity(0.25))
+            Text(city.uppercased()).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.55))
+            Spacer()
+        }.padding(.horizontal, 20)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 18) {
+                ForEach(Array(forecast.prefix(24))) { item in
+                    HourlyCell(item: item, tz: tz, showFeelsLike: showFeelsLike, useImperial: useImperial)
+                }
+            }.padding(.horizontal, 20)
+        }
+    }
+}
+
+// MARK: - FIVE DAY SECTION
+struct FiveDaySectionView: View {
+    let myDaily: [DailyWeather]; let herDaily: [DailyWeather]
+    let myName: String; let partnerName: String
+    let myCity: String; let herCity: String
+    let offset: Int
+    @Binding var activeMetric: ComparisonMetric
+    let useImperial: Bool
+    let sharedWeatherMatch: String?
+    var animation: Namespace.ID
+
+    private var count: Int { min(myDaily.count, herDaily.count) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            headerRow
+                .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 12)
+            HStack { Spacer(); metricToggleBar; Spacer() }
+                .padding(.horizontal, 20).padding(.bottom, 10)
+            nameRow
+                .padding(.horizontal, 20).padding(.bottom, 10)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(0..<count, id: \.self) { i in
+                        DayCardView(myDaily: myDaily[i], herDaily: herDaily[i],
+                                    offset: offset, isToday: i == 0,
+                                    activeMetric: activeMetric, useImperial: useImperial)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 20)
+            }
+        }
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+
+    private var headerRow: some View {
+        HStack {
+            Image(systemName: "calendar").foregroundColor(.white.opacity(0.5)).font(.system(size: 11))
+            Text("5-DAY FORECAST")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .foregroundColor(.white.opacity(0.6))
+                .tracking(1.5)
+            Spacer()
+            if let match = sharedWeatherMatch {
+                HStack(spacing: 4) {
+                    Image(systemName: "heart.fill").foregroundColor(.roseLight).font(.system(size: 9))
+                    Text(match).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundColor(.white)
+                }
+            }
+        }
+    }
+
+    private var nameRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(myName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(.skyBlue)
+                Text(myCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(partnerName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(.roseLight)
+                Text(herCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+            }
+        }
+    }
+
+    private var metricToggleBar: some View {
+        HStack(spacing: 4) {
+            ForEach(ComparisonMetric.allCases, id: \.self) { metric in
+                Button(action: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { activeMetric = metric }
+                }) {
+                    let isActive = activeMetric == metric
+                    HStack(spacing: 5) {
+                        Image(systemName: metric.icon).font(.system(size: 11, weight: .bold))
+                        if isActive {
+                            Text(metric.title).font(.system(size: 10, weight: .bold, design: .rounded))
+                                .fixedSize().transition(.opacity.combined(with: .move(edge: .trailing)))
+                        }
+                    }
+                    .foregroundColor(isActive ? .black : .white.opacity(0.55))
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Group {
+                        if isActive {
+                            Capsule().fill(Color.white).matchedGeometryEffect(id: "tab", in: animation)
+                        } else {
+                            Capsule().fill(Color.clear)
+                        }
+                    })
+                }.buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(3).background(Color.white.opacity(0.08)).clipShape(Capsule())
+    }
+}
+
 // MARK: - HOURLY CELL (separate struct = no re-render on parent state change)
 struct HourlyCell: View {
     let item: HourlyWeather
@@ -665,9 +711,8 @@ struct HourlyCell: View {
             Text(timeStr)
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundColor(.white.opacity(0.85))
-            Image(systemName: getWeatherIcon(for: item.weather.first?.icon ?? "01d"))
-                .font(.system(size: 16)).symbolRenderingMode(.multicolor)
-                .frame(width: 22, height: 20, alignment: .center)
+            AnimatedWeatherIcon(code: item.weather.first?.icon ?? "01d", size: 32)
+                .frame(width: 32, height: 32)
             Text(tempStr)
                 .font(.system(size: 13, weight: .heavy, design: .rounded))
                 .foregroundColor(showFeelsLike ? .sunGold : .white)
@@ -746,9 +791,7 @@ struct HeroLocationRow: View {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             showVibe.toggle()
         }) {
-            Image(systemName: getWeatherIcon(for: iconCode))
-                .font(.system(size: 44))
-                .symbolRenderingMode(.multicolor)
+            AnimatedWeatherIcon(code: iconCode, size: 72)
                 .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
         }.buttonStyle(PlainButtonStyle())
     }
@@ -818,7 +861,7 @@ struct VibeCheckView: View {
 
     private var humidity:   Int    { weather?.daily.first?.humidity ?? 0 }
     private var uvi:        Double { weather?.daily.first?.uvi ?? 0 }
-    private var rainChance: Int    { Int((weather?.daily.first?.pop ?? 0) * 100) }
+    private var rainChance: Int    { Int((weather?.hourly.first?.pop ?? 0) * 100) }
     private var wind:       Double { weather?.current.wind_speed ?? 0 }
     private var uviColor: Color {
         if uvi < 3 { return .auroMint }
@@ -938,56 +981,142 @@ struct GlassSquareView: View {
     let value:       String
     let accentColor: Color
     let detail:      [(value: Double, label: String)]
+    var unit:        String = ""
 
-    private var maxVal: Double { detail.map(\.value).max() ?? 1 }
+    private var maxVal: Double { max(detail.map(\.value).max() ?? 1, 1) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold))
                 Text(title).font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.5)
             }.foregroundColor(accentColor)
 
             Text(value)
-                .font(.system(size: 28, weight: .heavy, design: .rounded))
+                .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
+                .padding(.top, 2)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 6)
 
-            HStack(alignment: .bottom, spacing: 8) {
-                ForEach(Array(detail.enumerated()), id: \.offset) { _, item in
-                    let h = CGFloat(max(6, (item.value / max(maxVal, 1)) * 46))
+            // Bars
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(Array(detail.enumerated()), id: \.offset) { idx, item in
+                    let frac    = CGFloat(item.value / maxVal)
+                    let barH    = CGFloat(max(3, frac * 44))
+                    let isNow   = idx == 0
+                    let barCol: Color = isNow ? accentColor : accentColor.opacity(0.5)
                     VStack(spacing: 3) {
-                        if item.value > 2 {
-                            Text(shortVal(item.value))
-                                .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                        } else {
-                            Spacer().frame(height: 12)
-                        }
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(LinearGradient(colors: [accentColor, accentColor.opacity(0.35)],
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(LinearGradient(colors: [barCol, barCol.opacity(0.25)],
                                                  startPoint: .top, endPoint: .bottom))
-                            .frame(width: 13, height: h)
-                        Text(item.label)
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.7))
-                            .lineLimit(1).fixedSize()
+                            .frame(height: barH)
+                            .overlay(RoundedRectangle(cornerRadius: 3)
+                                .stroke(accentColor, lineWidth: isNow ? 1 : 0))
+                        Text(isNow ? "Now" : item.label)
+                            .font(.system(size: 7, weight: isNow ? .heavy : .regular, design: .rounded))
+                            .foregroundColor(isNow ? .white : .white.opacity(0.4))
+                            .lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity)
                 }
-            }.frame(maxWidth: .infinity, alignment: .center)
+            }
+            .frame(height: 58)
         }
-        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 14)
+        .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
         .frame(width: 160, height: 160)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(accentColor.opacity(0.25), lineWidth: 1))
     }
+}
 
-    private func shortVal(_ v: Double) -> String {
-        v >= 100 ? "\(Int(v))" : (v >= 10 ? "\(Int(v))" : String(format: "%.0f", v))
+struct MiniSparkline: View {
+    let data: [(value: Double, label: String)]
+    let accentColor: Color
+    var unit: String = ""
+
+    private var values: [Double] { data.map(\.value) }
+    private var maxVal: Double   { max(values.max() ?? 1, 1) }
+    private var minVal: Double   { min(values.min() ?? 0, 0) }
+    private var range:  Double   { max(maxVal - minVal, 1) }
+    private func norm(_ v: Double) -> Double { 1 - (v - minVal) / range }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let count = values.count
+                let step  = count > 1 ? w / CGFloat(count - 1) : w
+                let pts: [CGPoint] = values.enumerated().map { i, v in
+                    CGPoint(x: CGFloat(i) * step, y: CGFloat(norm(v)) * h)
+                }
+                ZStack {
+                    // Filled area
+                    Path { p in
+                        guard pts.count > 1 else { return }
+                        p.move(to: CGPoint(x: pts[0].x, y: h))
+                        p.addLine(to: pts[0])
+                        for i in 1..<pts.count {
+                            let prev = pts[i-1]; let curr = pts[i]
+                            p.addCurve(to: curr,
+                                       control1: CGPoint(x: prev.x + step*0.4, y: prev.y),
+                                       control2: CGPoint(x: curr.x - step*0.4, y: curr.y))
+                        }
+                        p.addLine(to: CGPoint(x: pts.last!.x, y: h))
+                        p.closeSubpath()
+                    }
+                    .fill(LinearGradient(
+                        colors: [accentColor.opacity(0.40), accentColor.opacity(0.0)],
+                        startPoint: .top, endPoint: .bottom))
+
+                    // Line
+                    Path { p in
+                        guard pts.count > 1 else { return }
+                        p.move(to: pts[0])
+                        for i in 1..<pts.count {
+                            let prev = pts[i-1]; let curr = pts[i]
+                            p.addCurve(to: curr,
+                                       control1: CGPoint(x: prev.x + step*0.4, y: prev.y),
+                                       control2: CGPoint(x: curr.x - step*0.4, y: curr.y))
+                        }
+                    }
+                    .stroke(accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+                    // Dots on every point
+                    ForEach(Array(pts.enumerated()), id: \.offset) { idx, pt in
+                        let isNow = idx == 0
+                        Circle()
+                            .fill(accentColor)
+                            .frame(width: isNow ? 8 : 5, height: isNow ? 8 : 5)
+                            .position(pt)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: isNow ? 3.5 : 2, height: isNow ? 3.5 : 2)
+                            .position(pt)
+                    }
+                }
+            }
+
+            // Time + value labels
+            HStack(spacing: 0) {
+                ForEach(Array(data.enumerated()), id: \.offset) { idx, item in
+                    let isNow = idx == 0
+                    let valStr = item.value < 0.5 ? "—" : "\(Int(item.value))\(unit)"
+                    VStack(spacing: 1) {
+                        Text(valStr)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundColor(isNow ? accentColor : accentColor.opacity(0.55))
+                        Text(isNow ? "Now" : item.label)
+                            .font(.system(size: 8, weight: isNow ? .heavy : .regular, design: .rounded))
+                            .foregroundColor(isNow ? .white : .white.opacity(0.4))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
 }
 
@@ -1504,17 +1633,45 @@ struct AQIDetailSheet: View {
 
     func aqiBlock(name:String, city:String, data:[AQIData], offset:Int, color:Color) -> some View {
         let aqi = data.first?.main.aqi ?? 2
-        return VStack(alignment:.leading, spacing:12) {
+        let aqiColor = getAQIColor(aqi)
+        let aqiText  = getAQIText(aqi)
+        return VStack(alignment:.leading, spacing:14) {
+
+            // City header
             HStack(spacing:5) {
                 Text(name.uppercased()).font(.caption).bold().foregroundColor(color)
                 Text("·").foregroundColor(.white.opacity(0.3))
                 Text(city.uppercased()).font(.caption2).foregroundColor(.white.opacity(0.5))
             }
-            HStack(alignment:.firstTextBaseline) {
-                Text("\(aqi)/5").font(.system(.title, design:.rounded).bold()).foregroundColor(getAQIColor(aqi))
-                Spacer(); Text(getAQIText(aqi)).font(.headline).foregroundColor(.white)
+
+            // Gauge + score side by side
+            HStack(spacing:20) {
+                AQIGaugeView(aqi: aqi)
+                VStack(alignment:.leading, spacing:6) {
+                    Text("\(aqi) / 5")
+                        .font(.system(size:36, weight:.black, design:.rounded))
+                        .foregroundColor(aqiColor)
+                    // Quality badge pill
+                    Text(aqiText.uppercased())
+                        .font(.system(size:11, weight:.heavy))
+                        .foregroundColor(aqiColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(aqiColor.opacity(0.18))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(aqiColor.opacity(0.4), lineWidth:1))
+                    Text("Current Air Quality Index")
+                        .font(.system(size:10))
+                        .foregroundColor(.white.opacity(0.35))
+                }
+                Spacer()
             }
+
+            // 5-segment quality bar
+            AQIQualityBar(aqi: aqi)
+
             AQIChart(data:Array(data.prefix(12)), offset:offset)
+
             if let c = data.first?.components {
                 let cols=[GridItem(.flexible()),GridItem(.flexible()),GridItem(.flexible())]
                 LazyVGrid(columns:cols, spacing:8) {
@@ -1524,8 +1681,10 @@ struct AQIDetailSheet: View {
                 }
             }
         }
-        .padding(18).background(Color.white.opacity(0.05)).cornerRadius(18)
-        .overlay(RoundedRectangle(cornerRadius:18).stroke(Color.white.opacity(0.08), lineWidth:1))
+        .padding(18)
+        .background(aqiColor.opacity(0.06))
+        .cornerRadius(18)
+        .overlay(RoundedRectangle(cornerRadius:18).stroke(aqiColor.opacity(0.2), lineWidth:1))
     }
 
     func comp(n:String, v:Double) -> some View {
@@ -1534,6 +1693,111 @@ struct AQIDetailSheet: View {
             Text(String(format:"%.1f",v)).font(.system(size:12,weight:.bold)).foregroundColor(.white)
             Text("μg/m³").font(.system(size:6)).foregroundColor(.white.opacity(0.3))
         }.padding(8).frame(maxWidth:.infinity, alignment:.leading).background(Color.white.opacity(0.04)).cornerRadius(8)
+    }
+}
+
+// MARK: - AQI GAUGE VIEW
+struct AQIGaugeView: View {
+    let aqi: Int
+    @State private var progress: CGFloat = 0
+
+    private var aqiColor: Color { getAQIColor(aqi) }
+    private var sweep: CGFloat { CGFloat(aqi) / 5.0 }
+
+    var body: some View {
+        ZStack {
+            // Track arc
+            Circle()
+                .trim(from: 0.15, to: 0.85)
+                .stroke(Color.white.opacity(0.08), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                .rotationEffect(.degrees(90))
+                .frame(width: 90, height: 90)
+
+            // Coloured fill arc
+            Circle()
+                .trim(from: 0.15, to: 0.15 + (0.70 * progress))
+                .stroke(
+                    AngularGradient(
+                        colors: [.green, .yellow, .orange, .red, .purple],
+                        center: .center,
+                        startAngle: .degrees(90 + 0.15 * 360),
+                        endAngle:   .degrees(90 + 0.85 * 360)
+                    ),
+                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                )
+                .rotationEffect(.degrees(90))
+                .frame(width: 90, height: 90)
+
+            // Tick marks for each level
+            ForEach(1...5, id: \.self) { level in
+                let angle = 0.15 + (0.70 * CGFloat(level) / 5.0)
+                Circle()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 4, height: 4)
+                    .offset(y: -38)
+                    .rotationEffect(.degrees(angle * 360.0 + 90.0))
+            }
+
+            // Center label
+            VStack(spacing: 0) {
+                Image(systemName: aqiIcon(aqi))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(aqiColor)
+                Text("AQI")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(.white.opacity(0.35))
+            }
+        }
+        .onAppear {
+            withAnimation(.easeOut(duration: 1.0)) { progress = sweep }
+        }
+        .onChange(of: aqi) { _ in
+            progress = 0
+            withAnimation(.easeOut(duration: 1.0)) { progress = sweep }
+        }
+    }
+
+    private func aqiIcon(_ aqi: Int) -> String {
+        switch aqi {
+        case 1: return "leaf.fill"
+        case 2: return "aqi.low"
+        case 3: return "aqi.medium"
+        case 4: return "aqi.high"
+        default: return "exclamationmark.triangle.fill"
+        }
+    }
+}
+
+// MARK: - AQI QUALITY BAR
+struct AQIQualityBar: View {
+    let aqi: Int
+    private let levels = ["Good","Fair","Moderate","Poor","Very Poor"]
+    private let colors: [Color] = [.green, .yellow, .orange, .red, .purple]
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 3) {
+                ForEach(0..<5, id: \.self) { i in
+                    let active = (i + 1) == aqi
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(active ? colors[i] : colors[i].opacity(0.18))
+                        .frame(height: active ? 10 : 6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(active ? colors[i] : Color.clear, lineWidth: 1)
+                        )
+                        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: aqi)
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(0..<5, id: \.self) { i in
+                    Text(levels[i])
+                        .font(.system(size: 7, weight: (i + 1) == aqi ? .heavy : .regular))
+                        .foregroundColor((i + 1) == aqi ? colors[i] : .white.opacity(0.25))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
 }
 
@@ -1579,113 +1843,371 @@ struct AQIChart: View {
 }
 
 struct RainDetailSheet: View {
-    let myCity:String; let herCity:String
-    let myForecast:[HourlyWeather]; let herForecast:[HourlyWeather]
-    let myOffset:Int; let herOffset:Int
+    let myCity: String; let herCity: String
+    let myForecast: [HourlyWeather]; let herForecast: [HourlyWeather]
+    let myOffset: Int; let herOffset: Int
     @AppStorage("myName")      private var myName      = "Me"
     @AppStorage("partnerName") private var partnerName = "Them"
+
     var body: some View {
         ZStack {
-            Color(red:0.06,green:0.07,blue:0.12).ignoresSafeArea()
-            VStack(spacing:20) {
-                HStack { Image(systemName:"drop.fill").foregroundColor(.skyBlue); Text("Rain Forecast").font(.headline).foregroundColor(.white); Spacer() }
-                ScrollView(showsIndicators:false) {
-                    VStack(spacing:20) {
-                        chartBlock(name:myName, city:myCity, forecast:myForecast, offset:myOffset, color:.skyBlue)
-                        chartBlock(name:partnerName, city:herCity, forecast:herForecast, offset:herOffset, color:.roseLight)
+            Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    // Header
+                    HStack(spacing: 8) {
+                        Image(systemName: "drop.fill")
+                            .foregroundColor(.skyBlue)
+                            .font(.system(size: 16, weight: .bold))
+                        Text("Rain Forecast")
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                        Spacer()
                     }
+                    .padding(.top, 4)
+
+                    RainDetailBlock(name: myName, city: myCity,
+                                    forecast: myForecast, offset: myOffset, color: .skyBlue)
+                    RainDetailBlock(name: partnerName, city: herCity,
+                                    forecast: herForecast, offset: herOffset, color: .roseLight)
                 }
-            }.padding(28)
-        }
-    }
-    func chartBlock(name:String, city:String, forecast:[HourlyWeather], offset:Int, color:Color) -> some View {
-        let maxR = forecast.prefix(12).compactMap{$0.pop}.max() ?? 0
-        return VStack(alignment:.leading, spacing:12) {
-            HStack(spacing:5) {
-                Text(name.uppercased()).font(.caption).bold().foregroundColor(color)
-                Text("·").foregroundColor(.white.opacity(0.3))
-                Text(city.uppercased()).font(.caption2).foregroundColor(.white.opacity(0.5))
-                Spacer()
-                Text(maxR > 0 ? "Rain Expected" : "Clear Skies").font(.caption2).bold().foregroundColor(maxR > 0 ? .skyBlue : .white.opacity(0.3))
+                .padding(24)
             }
-            RainChart(forecast:Array(forecast.prefix(12)), offset:offset)
-        }.padding(18).background(Color.white.opacity(0.05)).cornerRadius(18)
-         .overlay(RoundedRectangle(cornerRadius:18).stroke(Color.white.opacity(0.08),lineWidth:1))
+        }
     }
 }
 
-struct RainChart: View {
-    let forecast:[HourlyWeather]; let offset:Int
-    var data:[HourlyWeather] { Array(forecast.prefix(12)) }
-    var xVals:[Date] { data.enumerated().compactMap { i,item in i%3==0 ? shiftedDate(unix:item.dt,offset:offset):nil } }
+struct RainDetailBlock: View {
+    let name: String; let city: String
+    let forecast: [HourlyWeather]; let offset: Int; let color: Color
+
+    private var hours: [HourlyWeather] { Array(forecast.prefix(12)) }
+    private var maxPop: Double { hours.compactMap { $0.pop }.max() ?? 0.01 }
+    private var badge: String  { maxPop > 0.2 ? "Rain expected" : "Mostly clear" }
+    private var badgeIcon: String { maxPop > 0.2 ? "drop.fill" : "sun.max.fill" }
+    private var badgeColor: Color { maxPop > 0.2 ? color : .white.opacity(0.35) }
+
     var body: some View {
-        Chart(data, id:\.dt) { item in
-            let d=shiftedDate(unix:item.dt,offset:offset); let p=(item.pop ?? 0)*100
-            AreaMark(x:.value("T",d),y:.value("R",p)).foregroundStyle(LinearGradient(stops:[.init(color:.skyBlue.opacity(0.5),location:0),.init(color:.skyBlue.opacity(0.05),location:1)],startPoint:.top,endPoint:.bottom)).interpolationMethod(.catmullRom)
-            LineMark(x:.value("T",d),y:.value("R",p)).foregroundStyle(Color.skyBlue).lineStyle(StrokeStyle(lineWidth:2.5,lineCap:.round)).interpolationMethod(.catmullRom)
+        VStack(alignment: .leading, spacing: 16) {
+            // Header
+            HStack(spacing: 6) {
+                Text(name.uppercased())
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundColor(color)
+                Text("·").foregroundColor(.white.opacity(0.3))
+                Text(city)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.5))
+                Spacer()
+                HStack(spacing: 4) {
+                    Image(systemName: badgeIcon).font(.system(size: 10))
+                    Text(badge).font(.system(size: 11, weight: .semibold, design: .rounded))
+                }
+                .foregroundColor(badgeColor)
+            }
+
+            // Raindrop gauge row — one filled drop per hour
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(hours.enumerated()), id: \.offset) { idx, item in
+                        let pop    = item.pop ?? 0
+                        let isNow  = idx == 0
+                        let label  = isNow ? "Now" : Fmt.hourLabel(unix: item.dt, tz: offset)
+                        RainDropCell(pop: pop, label: label, isNow: isNow, color: color)
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
         }
-        .frame(height:140).chartYScale(domain:0...100)
-        .chartPlotStyle { $0.background(Color.white.opacity(0.02)).cornerRadius(8) }
-        .chartYAxis { AxisMarks(values:[0,25,50,75,100]) { v in
-            AxisGridLine(stroke:StrokeStyle(lineWidth:0.5,dash:[3])).foregroundStyle(Color.white.opacity(0.07))
-            AxisValueLabel { if let n=v.as(Int.self) { Text("\(n)%").font(.system(size:9)).foregroundColor(.white.opacity(0.4)) } }
-        }}
-        .chartXAxis { AxisMarks(values:xVals) { v in if let d=v.as(Date.self) { AxisValueLabel(anchor:.top) { Text(getChartTime(d)).font(.system(size:9,weight:.bold)).foregroundStyle(.white.opacity(0.5)).fixedSize() } } }}
+        .padding(18)
+        .background(Color.white.opacity(0.05))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .stroke(color.opacity(0.15), lineWidth: 1))
+    }
+}
+
+struct RainDropCell: View {
+    let pop: Double      // 0…1
+    let label: String
+    let isNow: Bool
+    let color: Color
+
+    // Raindrop path — teardrop pointing down
+    private func dropPath(in rect: CGRect) -> Path {
+        var p = Path()
+        let cx = rect.midX
+        let top = rect.minY
+        let bot = rect.maxY
+        let w   = rect.width * 0.52
+        // top pointed tip, round bottom
+        p.move(to: CGPoint(x: cx, y: top))
+        p.addCurve(to: CGPoint(x: cx + w, y: bot * 0.62),
+                   control1: CGPoint(x: cx + w * 0.9, y: top + (bot - top) * 0.25),
+                   control2: CGPoint(x: cx + w,        y: bot * 0.42))
+        p.addArc(center: CGPoint(x: cx, y: bot * 0.62),
+                 radius: w,
+                 startAngle: .degrees(0),
+                 endAngle:   .degrees(180),
+                 clockwise:  false)
+        p.addCurve(to: CGPoint(x: cx, y: top),
+                   control1: CGPoint(x: cx - w,        y: bot * 0.42),
+                   control2: CGPoint(x: cx - w * 0.9,  y: top + (bot - top) * 0.25))
+        p.closeSubpath()
+        return p
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            // Drop gauge: outline + filled portion from bottom
+            ZStack {
+                GeometryReader { geo in
+                    let rect = CGRect(x: 0, y: 0, width: geo.size.width, height: geo.size.height)
+                    let fillH = geo.size.height * CGFloat(pop)
+                    let fillY = geo.size.height - fillH
+
+                    // Outline shell
+                    dropPath(in: rect)
+                        .stroke(color.opacity(0.35), lineWidth: 1.5)
+
+                    // Filled water level (clip to drop shape)
+                    Rectangle()
+                        .fill(LinearGradient(colors: [color, color.opacity(0.55)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(height: max(0, fillH))
+                        .offset(y: fillY)
+                        .clipShape(dropPath(in: rect).offsetBy(dx: 0, dy: 0) as Path)
+                        // clip the fill rectangle to the drop shape
+                        .mask(dropPath(in: rect))
+                }
+            }
+            .frame(width: 30, height: 40)
+            .opacity(pop < 0.02 ? 0.25 : 1)
+
+            // Percentage
+            Text(pop < 0.01 ? "—" : "\(Int(pop * 100))%")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundColor(pop > 0.2 ? color : .white.opacity(0.35))
+
+            // Time
+            Text(label)
+                .font(.system(size: 9, weight: isNow ? .heavy : .regular, design: .rounded))
+                .foregroundColor(isNow ? .white : .white.opacity(0.45))
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .background(isNow ? color.opacity(0.12) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
 struct WindDetailSheet: View {
-    let myCity:String; let herCity:String
-    let myForecast:[HourlyWeather]; let herForecast:[HourlyWeather]
-    let myOffset:Int; let herOffset:Int
+    let myCity: String; let herCity: String
+    let myForecast: [HourlyWeather]; let herForecast: [HourlyWeather]
+    let myOffset: Int; let herOffset: Int
     @AppStorage("myName")      private var myName      = "Me"
     @AppStorage("partnerName") private var partnerName = "Them"
+    @AppStorage("useFahrenheit") private var useImperial = false
+
     var body: some View {
         ZStack {
-            Color(red:0.06,green:0.07,blue:0.12).ignoresSafeArea()
-            VStack(spacing:20) {
-                HStack { Image(systemName:"wind").foregroundColor(.sunGold); Text("Wind Forecast").font(.headline).foregroundColor(.white); Spacer() }
-                ScrollView(showsIndicators:false) {
-                    VStack(spacing:20) {
-                        chartBlock(name:myName, city:myCity, forecast:myForecast, offset:myOffset, color:.sunGold)
-                        chartBlock(name:partnerName, city:herCity, forecast:herForecast, offset:herOffset, color:.roseLight)
+            Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "wind")
+                            .foregroundColor(.sunGold)
+                            .font(.system(size: 16, weight: .bold))
+                        Text("Wind Forecast")
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text(useImperial ? "mph" : "km/h")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.35))
                     }
+                    .padding(.top, 4)
+
+                    WindDetailBlock(name: myName, city: myCity,
+                                    forecast: myForecast, offset: myOffset,
+                                    color: .sunGold, useImperial: useImperial)
+                    WindDetailBlock(name: partnerName, city: herCity,
+                                    forecast: herForecast, offset: herOffset,
+                                    color: .roseLight, useImperial: useImperial)
                 }
-            }.padding(28)
-        }
-    }
-    func chartBlock(name:String, city:String, forecast:[HourlyWeather], offset:Int, color:Color) -> some View {
-        VStack(alignment:.leading, spacing:12) {
-            HStack(spacing:5) {
-                Text(name.uppercased()).font(.caption).bold().foregroundColor(color)
-                Text("·").foregroundColor(.white.opacity(0.3))
-                Text(city.uppercased()).font(.caption2).foregroundColor(.white.opacity(0.5))
+                .padding(24)
             }
-            WindChart(forecast:Array(forecast.prefix(12)), offset:offset)
-        }.padding(18).background(Color.white.opacity(0.05)).cornerRadius(18)
-         .overlay(RoundedRectangle(cornerRadius:18).stroke(Color.white.opacity(0.08),lineWidth:1))
+        }
     }
 }
 
-struct WindChart: View {
-    let forecast:[HourlyWeather]; let offset:Int
-    @AppStorage("useFahrenheit") private var useImperial=false
-    var data:[HourlyWeather] { Array(forecast.prefix(12)) }
-    var xVals:[Date] { data.enumerated().compactMap { i,item in i%3==0 ? shiftedDate(unix:item.dt,offset:offset):nil } }
+struct WindDetailBlock: View {
+    let name: String; let city: String
+    let forecast: [HourlyWeather]; let offset: Int
+    let color: Color; let useImperial: Bool
+
+    private var hours: [HourlyWeather] { Array(forecast.prefix(12)) }
+    private func speed(_ s: Double) -> Double { useImperial ? s * 0.621371 : s }
+    private var maxSpeed: Double { max(hours.map { speed($0.wind_speed) }.max() ?? 1, 1) }
+    private var peakText: String {
+        guard let peak = hours.max(by: { $0.wind_speed < $1.wind_speed }) else { return "" }
+        return "Peak \(Int(speed(peak.wind_speed))) \(useImperial ? "mph" : "km/h")"
+    }
+    private func windLabel(_ s: Double) -> String {
+        let k = s * 3.6
+        if k < 12  { return "Calm" }
+        if k < 29  { return "Light" }
+        if k < 50  { return "Moderate" }
+        if k < 75  { return "Fresh" }
+        return "Strong"
+    }
+
     var body: some View {
-        Chart(data, id:\.dt) { item in
-            let d=shiftedDate(unix:item.dt,offset:offset)
-            let w=useImperial ? item.wind_speed*0.621371 : item.wind_speed
-            AreaMark(x:.value("T",d),y:.value("W",w)).foregroundStyle(LinearGradient(colors:[Color.sunGold.opacity(0.4),.clear],startPoint:.top,endPoint:.bottom)).interpolationMethod(.catmullRom)
-            LineMark(x:.value("T",d),y:.value("W",w)).foregroundStyle(Color.sunGold).lineStyle(StrokeStyle(lineWidth:2.5,lineCap:.round)).interpolationMethod(.catmullRom)
+        VStack(alignment: .leading, spacing: 16) {
+            // Header
+            HStack(spacing: 6) {
+                Text(name.uppercased())
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundColor(color)
+                Text("·").foregroundColor(.white.opacity(0.3))
+                Text(city)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.5))
+                Spacer()
+                Text(peakText)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundColor(color.opacity(0.8))
+            }
+
+            // Wind arc dial row
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(hours.enumerated()), id: \.offset) { idx, item in
+                        let w     = speed(item.wind_speed)
+                        let isNow = idx == 0
+                        let label = isNow ? "Now" : Fmt.hourLabel(unix: item.dt, tz: offset)
+                        let unit  = useImperial ? "mph" : "km/h"
+                        WindCompassCell(speedVal: Int(w), unit: unit,
+                                        deg: item.wind_deg ?? 0,
+                                        windLabel: windLabel(item.wind_speed),
+                                        label: label, isNow: isNow, color: color)
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
         }
-        .frame(height:140)
-        .chartPlotStyle { $0.background(Color.white.opacity(0.02)).cornerRadius(8) }
-        .chartYAxis { AxisMarks { v in
-            AxisGridLine(stroke:StrokeStyle(lineWidth:0.5,dash:[3])).foregroundStyle(Color.white.opacity(0.07))
-            AxisValueLabel { if let n=v.as(Int.self) { Text("\(n)").font(.system(size:9)).foregroundColor(.white.opacity(0.4)) } }
-        }}
-        .chartXAxis { AxisMarks(values:xVals) { v in if let d=v.as(Date.self) { AxisValueLabel(anchor:.top) { Text(getChartTime(d)).font(.system(size:9,weight:.bold)).foregroundStyle(.white.opacity(0.5)).fixedSize() } } }}
+        .padding(18)
+        .background(Color.white.opacity(0.05))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .stroke(color.opacity(0.15), lineWidth: 1))
+    }
+}
+
+struct WindCompassCell: View {
+    let speedVal: Int
+    let unit: String
+    let deg: Double       // meteorological wind direction 0-360
+    let windLabel: String
+    let label: String
+    let isNow: Bool
+    let color: Color
+
+    // Cardinal label from degrees
+    private var cardinal: String {
+        let dirs = ["N","NE","E","SE","S","SW","W","NW","N"]
+        return dirs[Int((deg + 22.5) / 45) % 8]
+    }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ZStack {
+                // Outer ring
+                Circle()
+                    .stroke(Color.white.opacity(isNow ? 0.15 : 0.07), lineWidth: 1)
+                    .frame(width: 54, height: 54)
+
+                // Cardinal tick marks N/E/S/W
+                ForEach([0.0, 90.0, 180.0, 270.0], id: \.self) { angle in
+                    Capsule()
+                        .fill(Color.white.opacity(0.15))
+                        .frame(width: 1.5, height: 5)
+                        .offset(y: -24)
+                        .rotationEffect(.degrees(angle))
+                }
+
+                // N label
+                Text("N")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundColor(.white.opacity(0.3))
+                    .offset(y: -18)
+
+                // Needle — points in wind direction
+                // Wind comes FROM deg, so arrow points TO deg + 180
+                let arrowDeg: Double = deg + 180.0
+                ZStack {
+                    // Tail (dim)
+                    Capsule()
+                        .fill(Color.white.opacity(0.2))
+                        .frame(width: 2, height: 12)
+                        .offset(y: 7)
+                    // Head (bright, coloured)
+                    Capsule()
+                        .fill(color)
+                        .frame(width: 2.5, height: 14)
+                        .offset(y: -7)
+                    // Arrowhead
+                    Triangle()
+                        .fill(color)
+                        .frame(width: 7, height: 6)
+                        .offset(y: -15)
+                }
+                .rotationEffect(.degrees(arrowDeg))
+
+                // Speed in center
+                Text("\(speedVal)")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundColor(isNow ? color : .white.opacity(0.85))
+            }
+
+            // Cardinal + unit
+            HStack(spacing: 2) {
+                Text(cardinal)
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundColor(color)
+                Text(unit)
+                    .font(.system(size: 8))
+                    .foregroundColor(.white.opacity(0.35))
+            }
+
+            Text(windLabel)
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundColor(.white.opacity(0.4))
+
+            Text(label)
+                .font(.system(size: 9, weight: isNow ? .heavy : .regular, design: .rounded))
+                .foregroundColor(isNow ? .white : .white.opacity(0.4))
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 5)
+        .background(isNow ? color.opacity(0.12) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isNow ? color.opacity(0.3) : Color.clear, lineWidth: 1)
+        )
+    }
+}
+
+// Simple triangle shape for arrowhead
+private struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -2207,14 +2729,13 @@ struct OnboardingView: View {
 
 // MARK: - MOON PHASE CARD
 struct MoonPhaseCard: View {
-    let myPhase:      Double   // 0.0–1.0 from OpenWeather
-    let herPhase:     Double
-    let myName:       String
-    let partnerName:  String
-    let myCity:       String
-    let herCity:      String
+    let myPhase:     Double
+    let herPhase:    Double
+    let myName:      String
+    let partnerName: String
+    let myCity:      String
+    let herCity:     String
 
-    // Moon phase 0/1 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter
     private func phaseName(_ p: Double) -> String {
         switch p {
         case 0..<0.03, 0.97...1.0: return "New Moon"
@@ -2228,17 +2749,13 @@ struct MoonPhaseCard: View {
         }
     }
 
-    private func moonEmoji(_ p: Double) -> String {
-        switch p {
-        case 0..<0.03, 0.97...1.0: return "🌑"
-        case 0.03..<0.22:          return "🌒"
-        case 0.22..<0.28:          return "🌓"
-        case 0.28..<0.47:          return "🌔"
-        case 0.47..<0.53:          return "🌕"
-        case 0.53..<0.72:          return "🌖"
-        case 0.72..<0.78:          return "🌗"
-        default:                   return "🌘"
-        }
+    // Days until next full moon — lunar cycle = 29.53 days, full moon at phase 0.5
+    private func daysToFullMoon(_ p: Double) -> Int {
+        // phase 0.0 = new moon, 0.5 = full moon, 1.0 = new moon again
+        // remaining fraction of cycle until phase reaches 0.5
+        let cycle = 29.53059
+        let remaining = p <= 0.5 ? 0.5 - p : 1.0 - p + 0.5
+        return max(0, Int((remaining * cycle).rounded()))
     }
 
     private var isSameMoon: Bool { abs(myPhase - herPhase) < 0.06 }
@@ -2247,90 +2764,239 @@ struct MoonPhaseCard: View {
 
     private var romanticCopy: String {
         if isSameMoon && isFullMoon {
-            return "You're both under the same full moon tonight. Step outside — \(partnerName) is watching it too. 🌕"
+            return "You're both under the same full moon. Step outside — \(partnerName) is watching it too."
         }
         if isSameMoon && isNewMoon {
-            return "A new moon for both of you. New beginnings, shared intentions. 🌑"
+            return "A new moon for both of you. New beginnings, shared intentions."
         }
         if isSameMoon {
-            return "Same moon, different cities. \(myName) & \(partnerName) sharing the same \(phaseName(myPhase).lowercased()) tonight. 🌙"
+            return "Same moon, different cities. \(myName) & \(partnerName) sharing the same \(phaseName(myPhase).lowercased()) tonight."
         }
-        return "\(myName) sees a \(phaseName(myPhase).lowercased()) — \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, same love. 🌙"
+        return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, same love."
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let moonColor = Color(red: 0.68, green: 0.72, blue: 1.0)
+        let days = daysToFullMoon(myPhase)
+
+        VStack(alignment: .leading, spacing: 16) {
+
             // Header
-            HStack(spacing: 6) {
-                Image(systemName: "moon.stars.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Color(red: 0.7, green: 0.75, blue: 1.0))
-                Text("TONIGHT'S MOON")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                    .tracking(1.5)
+            HStack {
+                HStack(spacing: 6) {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(moonColor)
+                    Text("TONIGHT'S MOON")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white.opacity(0.5))
+                        .tracking(1.5)
+                }
+                Spacer()
+                // Full moon countdown badge
+                if isFullMoon {
+                    Text("🌕 Full Moon")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(Color(red:1,green:0.95,blue:0.6))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color(red:1,green:0.92,blue:0.3).opacity(0.18))
+                        .clipShape(Capsule())
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: "moon.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(moonColor)
+                        Text(days == 1 ? "Full moon tomorrow" : "Full moon in \(days) days")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundColor(moonColor.opacity(0.9))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(moonColor.opacity(0.12))
+                    .clipShape(Capsule())
+                }
             }
 
-            // Two moon glyphs
+            // Animated moons side by side
             HStack(spacing: 0) {
-                VStack(spacing: 6) {
-                    Text(moonEmoji(myPhase))
-                        .font(.system(size: 42))
-                        .shadow(color: Color(red: 0.9, green: 0.9, blue: 1.0).opacity(0.5), radius: 10)
+                VStack(spacing: 10) {
+                    MoonIllustration(phase: myPhase, size: 72, color: .skyBlue)
                     Text(phaseName(myPhase))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundColor(.skyBlue)
                     Text(myCity.uppercased())
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.35))
                 }
                 .frame(maxWidth: .infinity)
 
-                // Shared or different indicator
-                VStack(spacing: 4) {
+                // Centre connector
+                VStack(spacing: 6) {
                     if isSameMoon {
                         Image(systemName: "heart.fill")
                             .foregroundColor(.roseLight)
-                            .font(.system(size: 14))
-                        Text("same\nmoon")
+                            .font(.system(size: 16))
+                        Text("same moon")
                             .font(.system(size: 9, weight: .heavy, design: .rounded))
                             .foregroundColor(.roseLight.opacity(0.8))
                             .multilineTextAlignment(.center)
                     } else {
                         Image(systemName: "arrow.left.arrow.right")
-                            .foregroundColor(.white.opacity(0.2))
-                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.15))
+                            .font(.system(size: 13))
                     }
                 }
-                .frame(width: 60)
+                .frame(width: 56)
 
-                VStack(spacing: 6) {
-                    Text(moonEmoji(herPhase))
-                        .font(.system(size: 42))
-                        .shadow(color: Color(red: 1.0, green: 0.85, blue: 0.95).opacity(0.5), radius: 10)
+                VStack(spacing: 10) {
+                    MoonIllustration(phase: herPhase, size: 72, color: .roseLight)
                     Text(phaseName(herPhase))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundColor(.roseLight)
                     Text(herCity.uppercased())
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.35))
                 }
                 .frame(maxWidth: .infinity)
+            }
+
+            // Full moon progress bar
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("Lunar cycle")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.35))
+                    Spacer()
+                    Text("Day \(Int((myPhase * 29.53).rounded())) of 29")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(moonColor.opacity(0.7))
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.07))
+                        // Bar fills left→right across the full 29.53 day cycle
+                        Capsule()
+                            .fill(LinearGradient(
+                                colors: [moonColor.opacity(0.5), moonColor],
+                                startPoint: .leading, endPoint: .trailing))
+                            .frame(width: geo.size.width * CGFloat(myPhase))
+                        // Gold dot marks full moon (phase = 0.5) at the midpoint
+                        Circle()
+                            .fill(Color(red:1,green:0.95,blue:0.6))
+                            .frame(width: 7, height: 7)
+                            .offset(x: geo.size.width * 0.5 - 3.5)
+                    }
+                }
+                .frame(height: 6)
             }
 
             // Romantic copy
             Text(romanticCopy)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.75))
+                .foregroundColor(.white.opacity(0.65))
                 .lineSpacing(3)
                 .multilineTextAlignment(.leading)
-                .padding(.horizontal, 4)
         }
-        .padding(.horizontal, 20).padding(.vertical, 20)
+        .padding(20)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .stroke(Color(red: 0.6, green: 0.65, blue: 1.0).opacity(0.2), lineWidth: 1))
+            .stroke(moonColor.opacity(isFullMoon ? 0.4 : 0.15), lineWidth: 1))
+        .shadow(color: isFullMoon ? moonColor.opacity(0.2) : .clear, radius: 16)
+    }
+}
+
+// MARK: - MOON ILLUSTRATION
+// Draws the actual illuminated/shadow shape for any phase 0..1
+struct MoonIllustration: View {
+    let phase: Double  // 0=new, 0.25=first quarter, 0.5=full, 0.75=last quarter
+    let size:  CGFloat
+    let color: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1/30)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let glow = 0.12 + 0.08 * sin(t * 1.2)
+            ZStack {
+                // Ambient glow
+                Circle()
+                    .fill(color.opacity(glow))
+                    .frame(width: size * 1.3, height: size * 1.3)
+                // Dark sphere base
+                Circle()
+                    .fill(Color(red:0.12, green:0.13, blue:0.22))
+                    .frame(width: size, height: size)
+                // Illuminated portion using Canvas
+                Canvas { ctx, cSize in
+                    let r = cSize.width * 0.5
+                    let cx = cSize.width * 0.5
+                    let cy = cSize.height * 0.5
+
+                    // Phase math:
+                    // 0   = new (dark)
+                    // 0.25 = first quarter (right half lit)
+                    // 0.5  = full (all lit)
+                    // 0.75 = last quarter (left half lit)
+                    let p = phase
+
+                    var path = Path()
+                    // Always a full circle clip
+                    path.addEllipse(in: CGRect(x: cx-r, y: cy-r, width: r*2, height: r*2))
+                    ctx.clip(to: path)
+
+                    // Build the illuminated lune shape
+                    var lune = Path()
+                    if p < 0.5 {
+                        // Waxing: right side lit
+                        // Right semicircle
+                        lune.addArc(center: CGPoint(x:cx,y:cy), radius: r,
+                                    startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                        // Ellipse terminator — squash from full circle (new) to line (quarter) to full (full)
+                        let squash = CGFloat(abs(p * 2 - 0.5) * 2)  // 1 at new, 0 at quarter, 1 at full (negative = other side)
+                        let ex = squash * r
+                        if p < 0.25 {
+                            // New→First quarter: terminator bulges LEFT (dark side)
+                            lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
+                                        startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: false)
+                        } else {
+                            // First quarter→Full: terminator bulges RIGHT (light side)
+                            lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
+                                        startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: true)
+                        }
+                    } else {
+                        // Waning: left side lit
+                        lune.addArc(center: CGPoint(x:cx,y:cy), radius: r,
+                                    startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: false)
+                        let pp = p - 0.5
+                        let squash = CGFloat(abs(pp * 2 - 0.5) * 2)
+                        let ex = squash * r
+                        if pp < 0.25 {
+                            lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
+                                        startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: true)
+                        } else {
+                            lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
+                                        startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                        }
+                    }
+                    lune.closeSubpath()
+
+                    // Fill illuminated area
+                    let illum = p < 0.03 || p > 0.97 ? 0.0 : 1.0
+                    ctx.fill(lune, with: .color(Color(red:0.94,green:0.94,blue:0.80).opacity(illum)))
+                }
+                .frame(width: size, height: size)
+
+                // Surface texture — subtle craters
+                Circle()
+                    .fill(Color.white.opacity(0.04))
+                    .frame(width: size * 0.22, height: size * 0.22)
+                    .offset(x: size * 0.14, y: -(size * 0.12))
+                Circle()
+                    .fill(Color.white.opacity(0.03))
+                    .frame(width: size * 0.14, height: size * 0.14)
+                    .offset(x: -(size * 0.16), y: size * 0.10)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -2421,6 +3087,307 @@ struct SkeletonHeroCard: View {
 
 // MARK: - UTILS
 // haversineKm(lat1:lon1:lat2:lon2:) -> Int  is defined in WeatherService.swift
+// MARK: - ANIMATED WEATHER ICONS
+struct AnimatedWeatherIcon: View {
+    let code: String
+    let size: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1/30, paused: false)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            canvas(t: t)
+        }
+        .frame(width: size, height: size)
+    }
+
+    @ViewBuilder
+    private func canvas(t: Double) -> some View {
+        switch code {
+        case "01d": SunCanvas(t: t, size: size)
+        case "01n": MoonCanvas(t: t, size: size)
+        case "02d": PartlyCloudyDayCanvas(t: t, size: size)
+        case "02n": PartlyCloudyNightCanvas(t: t, size: size)
+        case "03d","03n","04d","04n": CloudCanvas(t: t, size: size)
+        case "09d","09n": RainCanvas(t: t, size: size, light: true)
+        case "10d": RainCanvas(t: t, size: size, light: false)
+        case "10n": RainCanvas(t: t, size: size, light: false)
+        case "11d","11n": ThunderCanvas(t: t, size: size)
+        case "13d","13n": SnowCanvas(t: t, size: size)
+        case "50d","50n": FogCanvas(t: t, size: size)
+        default: SunCanvas(t: t, size: size)
+        }
+    }
+}
+
+// ── SUN ──────────────────────────────────────────────────────────────────────
+struct SunCanvas: View {
+    let t: Double; let size: CGFloat
+    var body: some View {
+        let rot = t * 30  // degrees per second
+        let glow = 0.15 + 0.10 * sin(t * 1.5)
+        ZStack {
+            Circle()
+                .fill(Color(red:1,green:0.88,blue:0.3).opacity(glow * 2))
+                .frame(width: size * 0.85, height: size * 0.85)
+            ForEach(0..<8, id:\.self) { i in
+                Capsule()
+                    .fill(Color(red:1,green:0.88,blue:0.3))
+                    .frame(width: size * 0.07, height: size * 0.20)
+                    .offset(y: -(size * 0.38))
+                    .rotationEffect(.degrees(Double(i) * 45 + rot))
+                    .opacity(0.7 + 0.3 * sin(t * 1.5 + Double(i) * 0.4))
+            }
+            Circle()
+                .fill(Color(red:1,green:0.92,blue:0.4))
+                .frame(width: size * 0.45, height: size * 0.45)
+        }
+    }
+}
+
+// ── MOON ─────────────────────────────────────────────────────────────────────
+struct MoonCanvas: View {
+    let t: Double; let size: CGFloat
+    private let starPos: [(CGFloat,CGFloat,Double)] = [(0.78,0.15,0.0),(0.85,0.45,0.7),(0.65,0.08,1.3)]
+    var body: some View {
+        let floatY = sin(t * 0.8) * size * 0.03
+        ZStack {
+            ForEach(starPos.indices, id:\.self) { i in
+                let s = starPos[i]
+                let opacity = 0.4 + 0.6 * abs(sin(t * 0.9 + s.2))
+                Circle()
+                    .fill(Color.white.opacity(opacity))
+                    .frame(width: size * 0.07, height: size * 0.07)
+                    .position(x: size * s.0, y: size * s.1)
+            }
+            ZStack {
+                Circle()
+                    .fill(Color(red:0.96,green:0.96,blue:0.78))
+                    .frame(width: size * 0.54, height: size * 0.54)
+                Circle()
+                    .fill(Color(red:0.07,green:0.09,blue:0.20))
+                    .frame(width: size * 0.42, height: size * 0.42)
+                    .offset(x: size * 0.12, y: -(size * 0.08))
+            }
+            .offset(y: floatY)
+        }
+    }
+}
+
+// ── PARTLY CLOUDY DAY ────────────────────────────────────────────────────────
+struct PartlyCloudyDayCanvas: View {
+    let t: Double; let size: CGFloat
+    var body: some View {
+        let rot = t * 25
+        let drift = sin(t * 0.6) * size * 0.025
+        ZStack {
+            ZStack {
+                ForEach(0..<6, id:\.self) { i in
+                    Capsule()
+                        .fill(Color(red:1,green:0.88,blue:0.3))
+                        .frame(width: size * 0.055, height: size * 0.16)
+                        .offset(y: -(size * 0.29))
+                        .rotationEffect(.degrees(Double(i) * 60 + rot))
+                }
+                Circle()
+                    .fill(Color(red:1,green:0.92,blue:0.4))
+                    .frame(width: size * 0.32, height: size * 0.32)
+            }
+            .offset(x: size * 0.22, y: -(size * 0.18))
+            Group {
+                CloudDrawing(size: size * 0.80)
+                    .foregroundColor(Color.white.opacity(0.93))
+            }
+            .offset(x: drift, y: size * 0.10)
+        }
+    }
+}
+
+// ── PARTLY CLOUDY NIGHT ──────────────────────────────────────────────────────
+struct PartlyCloudyNightCanvas: View {
+    let t: Double; let size: CGFloat
+    var body: some View {
+        let drift = sin(t * 0.6) * size * 0.025
+        ZStack {
+            ZStack {
+                Circle()
+                    .fill(Color(red:0.96,green:0.96,blue:0.78))
+                    .frame(width: size * 0.36, height: size * 0.36)
+                Circle()
+                    .fill(Color(red:0.07,green:0.09,blue:0.20))
+                    .frame(width: size * 0.27, height: size * 0.27)
+                    .offset(x: size * 0.09, y: -(size * 0.06))
+            }
+            .offset(x: size * 0.26, y: -(size * 0.20))
+            Group {
+                CloudDrawing(size: size * 0.80)
+                    .foregroundColor(Color(red:0.72,green:0.75,blue:0.90).opacity(0.92))
+            }
+            .offset(x: drift, y: size * 0.10)
+        }
+    }
+}
+
+// ── CLOUD ─────────────────────────────────────────────────────────────────────
+struct CloudCanvas: View {
+    let t: Double; let size: CGFloat
+    var body: some View {
+        let drift = sin(t * 0.5) * size * 0.03
+        ZStack {
+            Group {
+                CloudDrawing(size: size * 0.68)
+                    .foregroundColor(Color(red:0.62,green:0.65,blue:0.78).opacity(0.7))
+            }
+            .offset(x: size * 0.10, y: -(size * 0.06))
+            Group {
+                CloudDrawing(size: size * 0.82)
+                    .foregroundColor(Color(red:0.80,green:0.83,blue:0.93))
+            }
+            .offset(x: drift, y: size * 0.06)
+        }
+    }
+}
+
+// ── RAIN ──────────────────────────────────────────────────────────────────────
+struct RainCanvas: View {
+    let t: Double; let size: CGFloat; let light: Bool
+    private let dropX: [CGFloat] = [0.25, 0.42, 0.58, 0.74]
+    private let delays: [Double] = [0.0, 0.22, 0.11, 0.33]
+    var body: some View {
+        let cloudColor = light
+            ? Color(red:0.68,green:0.72,blue:0.88)
+            : Color(red:0.48,green:0.52,blue:0.72)
+        ZStack {
+            Group {
+                CloudDrawing(size: size * 0.78)
+                    .foregroundColor(cloudColor)
+            }
+            .offset(y: -(size * 0.08))
+            ForEach(0..<(light ? 3 : 4), id:\.self) { i in
+                let phase = fmod(t * 1.4 + delays[i], 1.0)
+                let yPos  = size * (0.52 + phase * 0.46)
+                let opacity = phase < 0.85 ? 1.0 : (1.0 - phase) / 0.15
+                Capsule()
+                    .fill(Color(red:0.45,green:0.68,blue:1.0).opacity(opacity))
+                    .frame(width: size * 0.05, height: size * 0.17)
+                    .position(x: size * dropX[i], y: yPos)
+            }
+        }
+    }
+}
+
+// ── THUNDER ───────────────────────────────────────────────────────────────────
+struct ThunderCanvas: View {
+    let t: Double; let size: CGFloat
+    private let dropX: [CGFloat] = [0.28, 0.72]
+    private let delays: [Double] = [0.0, 0.18]
+    var body: some View {
+        let flash = 0.45 + 0.55 * abs(sin(t * 1.8))
+        ZStack {
+            Group {
+                CloudDrawing(size: size * 0.78)
+                    .foregroundColor(Color(red:0.28,green:0.30,blue:0.46))
+            }
+            .offset(y: -(size * 0.08))
+            // Lightning bolt
+            Path { p in
+                let cx = size * 0.50; let ty = size * 0.46
+                p.move(to:    CGPoint(x: cx + size*0.05, y: ty))
+                p.addLine(to: CGPoint(x: cx - size*0.07, y: ty + size*0.19))
+                p.addLine(to: CGPoint(x: cx + size*0.02, y: ty + size*0.19))
+                p.addLine(to: CGPoint(x: cx - size*0.09, y: ty + size*0.38))
+                p.addLine(to: CGPoint(x: cx + size*0.11, y: ty + size*0.15))
+                p.addLine(to: CGPoint(x: cx + size*0.02, y: ty + size*0.15))
+                p.closeSubpath()
+            }
+            .fill(Color(red:1,green:0.95,blue:0.2).opacity(flash))
+            ForEach(0..<2, id:\.self) { i in
+                let phase   = fmod(t * 1.2 + delays[i], 1.0)
+                let yPos    = size * (0.52 + phase * 0.44)
+                let opacity = phase < 0.82 ? 0.85 : (1.0 - phase) / 0.18
+                Capsule()
+                    .fill(Color(red:0.5,green:0.70,blue:1.0).opacity(opacity))
+                    .frame(width: size * 0.05, height: size * 0.16)
+                    .position(x: size * dropX[i], y: yPos)
+            }
+        }
+    }
+}
+
+// ── SNOW ──────────────────────────────────────────────────────────────────────
+struct SnowCanvas: View {
+    let t: Double; let size: CGFloat
+    private let flakeX: [CGFloat] = [0.28, 0.50, 0.72]
+    private let delays: [Double]  = [0.0, 0.35, 0.18]
+    var body: some View {
+        ZStack {
+            Group {
+                CloudDrawing(size: size * 0.78)
+                    .foregroundColor(Color(red:0.75,green:0.79,blue:0.95))
+            }
+            .offset(y: -(size * 0.08))
+            ForEach(0..<3, id:\.self) { i in
+                let phase   = fmod(t * 0.85 + delays[i], 1.0)
+                let yPos    = size * (0.50 + phase * 0.46)
+                let rot     = phase * 180
+                let opacity = phase < 0.85 ? 1.0 : (1.0 - phase) / 0.15
+                SnowflakeView(size: size * 0.14)
+                    .position(x: size * flakeX[i], y: yPos)
+                    .rotationEffect(.degrees(rot))
+                    .opacity(opacity)
+            }
+        }
+    }
+}
+
+struct SnowflakeView: View {
+    let size: CGFloat
+    var body: some View {
+        ZStack {
+            ForEach(0..<3, id:\.self) { i in
+                Capsule()
+                    .fill(Color.white.opacity(0.9))
+                    .frame(width: 1.5, height: size)
+                    .rotationEffect(.degrees(Double(i) * 60))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// ── FOG ───────────────────────────────────────────────────────────────────────
+struct FogCanvas: View {
+    let t: Double; let size: CGFloat
+    private let lineY: [CGFloat] = [0.28, 0.50, 0.72]
+    private let phases: [Double] = [0.0, 0.5, 1.0]
+    var body: some View {
+        ZStack {
+            ForEach(0..<3, id:\.self) { i in
+                let offset = sin(t * 0.7 + phases[i]) * size * 0.06
+                let w      = size * (0.55 + 0.15 * sin(t * 0.5 + phases[i]))
+                Capsule()
+                    .fill(Color(red:0.75,green:0.78,blue:0.90).opacity(0.70))
+                    .frame(width: w, height: size * 0.09)
+                    .position(x: size * 0.50 + offset, y: size * lineY[i])
+            }
+        }
+    }
+}
+
+// ── SHARED CLOUD SHAPE ────────────────────────────────────────────────────────
+struct CloudDrawing: Shape {
+    let size: CGFloat
+    func path(in rect: CGRect) -> Path {
+        let w = size, h = size * 0.54
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 0, y: h*0.38, width: w, height: h*0.62),
+                         cornerSize: CGSize(width: h*0.31, height: h*0.31))
+        p.addEllipse(in: CGRect(x: w*0.06, y: h*0.08, width: h*0.54, height: h*0.54))
+        p.addEllipse(in: CGRect(x: w*0.26, y: 0,      width: h*0.66, height: h*0.66))
+        p.addEllipse(in: CGRect(x: w*0.52, y: h*0.14, width: h*0.48, height: h*0.48))
+        return p
+    }
+}
+
 func getWeatherIcon(for code:String)->String {
     switch code { case "01d": return "sun.max.fill"; case "01n": return "moon.stars.fill"
     case "02d": return "cloud.sun.fill"; case "02n": return "cloud.moon.fill"
