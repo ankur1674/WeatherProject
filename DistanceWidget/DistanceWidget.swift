@@ -1,7 +1,7 @@
 import WidgetKit
 import SwiftUI
 
-// MARK: - 1. THE EXPANDED DATA MODEL
+// MARK: - DATA MODEL
 struct WeatherEntry: TimelineEntry {
     let date: Date
     let myCity: String
@@ -16,12 +16,23 @@ struct WeatherEntry: TimelineEntry {
     let herPop: Int
     let myWind: Int
     let herWind: Int
+    let myAQI: Int
+    let herAQI: Int
 }
 
-// MARK: - 2. THE ENGINE (Reading from the App Group)
+// MARK: - PROVIDER
 struct WeatherProvider: TimelineProvider {
     func placeholder(in context: Context) -> WeatherEntry {
-        WeatherEntry(date: Date(), myCity: "MISSISSAUGA", herCity: "CHICAGO", myTemp: 18, herTemp: 24, myIcon: "sun.max.fill", herIcon: "cloud.sun.fill", myFeelsLike: 20, herFeelsLike: 26, myPop: 10, herPop: 0, myWind: 15, herWind: 8)
+        WeatherEntry(
+            date: Date(),
+            myCity: "Mississauga", herCity: "Chicago",
+            myTemp: 2, herTemp: 7,
+            myIcon: "cloud.fill", herIcon: "sun.max.fill",
+            myFeelsLike: -3, herFeelsLike: 4,
+            myPop: 0, herPop: 68,
+            myWind: 18, herWind: 24,
+            myAQI: 1, herAQI: 2
+        )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> ()) {
@@ -29,99 +40,452 @@ struct WeatherProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> ()) {
-        // Looking inside the secure tunnel for live data!
-        let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather")
-        
+        let d = UserDefaults(suiteName: "group.com.ankur.LDWeather")
         let entry = WeatherEntry(
-            date: Date(),
-            myCity: sharedDefaults?.string(forKey: "myCity") ?? "MISSISSAUGA",
-            herCity: sharedDefaults?.string(forKey: "herCity") ?? "CHICAGO",
-            myTemp: sharedDefaults?.integer(forKey: "myTemp") ?? 0,
-            herTemp: sharedDefaults?.integer(forKey: "herTemp") ?? 0,
-            myIcon: sharedDefaults?.string(forKey: "myIcon") ?? "cloud.sun.fill",
-            herIcon: sharedDefaults?.string(forKey: "herIcon") ?? "cloud.sun.fill",
-            
-            myFeelsLike: sharedDefaults?.integer(forKey: "myFeelsLike") ?? 0,
-            herFeelsLike: sharedDefaults?.integer(forKey: "herFeelsLike") ?? 0,
-            myPop: sharedDefaults?.integer(forKey: "myPop") ?? 0,
-            herPop: sharedDefaults?.integer(forKey: "herPop") ?? 0,
-            myWind: sharedDefaults?.integer(forKey: "myWind") ?? 0,
-            herWind: sharedDefaults?.integer(forKey: "herWind") ?? 0
+            date:         Date(),
+            myCity:       d?.string(forKey: "myCity")       ?? "My City",
+            herCity:      d?.string(forKey: "herCity")       ?? "Their City",
+            myTemp:       d?.integer(forKey: "myTemp")       ?? 0,
+            herTemp:      d?.integer(forKey: "herTemp")      ?? 0,
+            myIcon:       d?.string(forKey: "myIcon")        ?? "cloud.fill",
+            herIcon:      d?.string(forKey: "herIcon")       ?? "cloud.fill",
+            myFeelsLike:  d?.integer(forKey: "myFeelsLike")  ?? 0,
+            herFeelsLike: d?.integer(forKey: "herFeelsLike") ?? 0,
+            myPop:        d?.integer(forKey: "myPop")        ?? 0,
+            herPop:       d?.integer(forKey: "herPop")       ?? 0,
+            myWind:       d?.integer(forKey: "myWind")       ?? 0,
+            herWind:      d?.integer(forKey: "herWind")      ?? 0,
+            myAQI:        d?.integer(forKey: "myAQI")        ?? 1,
+            herAQI:       d?.integer(forKey: "herAQI")       ?? 1
         )
-        
-        let nextUpdate = Calendar.current.date(byAdding: .hour, value: 1, to: Date())!
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
-        completion(timeline)
+        let next = Calendar.current.date(byAdding: .hour, value: 1, to: Date())!
+        completion(Timeline(entries: [entry], policy: .after(next)))
     }
 }
 
-// MARK: - 3. THE UI DESIGN
-struct DistanceWidgetEntryView : View {
-    var entry: WeatherProvider.Entry
+// MARK: - HELPERS
+func wBgColors(icon: String) -> (Color, Color) {
+    if icon.hasSuffix("n") {
+        return (Color(red:0.04,green:0.04,blue:0.16), Color(red:0.08,green:0.06,blue:0.24))
+    }
+    if icon.contains("11") {
+        return (Color(red:0.06,green:0.04,blue:0.20), Color(red:0.14,green:0.08,blue:0.28))
+    }
+    if icon.contains("13") {
+        return (Color(red:0.12,green:0.16,blue:0.32), Color(red:0.20,green:0.26,blue:0.44))
+    }
+    if icon.contains("09") || icon.contains("10") {
+        return (Color(red:0.06,green:0.10,blue:0.26), Color(red:0.10,green:0.16,blue:0.36))
+    }
+    return (Color(red:0.06,green:0.10,blue:0.30), Color(red:0.10,green:0.18,blue:0.44))
+}
+
+func wAqiColor(_ v: Int) -> Color {
+    switch v {
+    case 1:  return Color(red:0.2,green:0.8,blue:0.5)
+    case 2:  return Color(red:0.9,green:0.8,blue:0.2)
+    case 3:  return Color(red:1.0,green:0.6,blue:0.1)
+    case 4:  return Color(red:0.9,green:0.2,blue:0.2)
+    default: return Color(red:0.6,green:0.0,blue:0.4)
+    }
+}
+
+func wAqiLabel(_ v: Int) -> String {
+    switch v {
+    case 1: return "Good"
+    case 2: return "Fair"
+    case 3: return "Mod"
+    case 4: return "Poor"
+    default: return "Bad"
+    }
+}
+
+func wFirstWord(_ s: String) -> String {
+    s.components(separatedBy: " ").first ?? s
+}
+
+private let wMyAccent  = Color(red:0.55, green:0.82, blue:1.00)
+private let wHerAccent = Color(red:1.00, green:0.65, blue:0.80)
+private let wHeart     = Color(red:1.00, green:0.55, blue:0.75)
+private let wGold      = Color(red:1.00, green:0.85, blue:0.40)
+
+// MARK: - SMALL
+struct SmallWidgetView: View {
+    let entry: WeatherEntry
 
     var body: some View {
-        VStack(spacing: 8) {
-            // TOP (You)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.myCity.prefix(4).uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                
-                HStack(spacing: 4) {
-                    Image(systemName: entry.myIcon).foregroundColor(.cyan).font(.system(size: 14))
-                    Text("\(entry.myTemp)°").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundColor(.white)
+        ZStack {
+            // Atmospheric orbs — layered on top of the containerBackground gradient
+            Circle()
+                .fill(Color(red:0.25,green:0.45,blue:1.0).opacity(0.22))
+                .frame(width: 130, height: 130).blur(radius: 40)
+                .offset(x: -55, y: -45)
+            Circle()
+                .fill(Color(red:1.0,green:0.30,blue:0.60).opacity(0.18))
+                .frame(width: 110, height: 110).blur(radius: 35)
+                .offset(x: 55, y: 45)
+
+            VStack(spacing: 0) {
+                // MY city — top left
+                HStack(spacing: 8) {
+                    Image(systemName: entry.myIcon)
+                        .font(.system(size: 20))
+                        .symbolRenderingMode(.multicolor)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(wFirstWord(entry.myCity))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundColor(wMyAccent).lineLimit(1)
+                        Text("\(entry.myTemp)°")
+                            .font(.system(size: 30, weight: .thin, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    Spacer()
                 }
-                miniStatsRow(feels: entry.myFeelsLike, pop: entry.myPop, wind: entry.myWind)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            
-            // CENTER (Connection Divider)
-            HStack(spacing: 6) {
-                Image(systemName: "heart.fill").font(.system(size: 8)).foregroundColor(.pink)
-                Rectangle().frame(height: 1).foregroundColor(.white.opacity(0.15))
-            }
-            .padding(.vertical, 2)
-            
-            // BOTTOM (Her)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(entry.herCity.prefix(4).uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                
-                HStack(spacing: 4) {
-                    Text("\(entry.herTemp)°").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundColor(.white)
-                    Image(systemName: entry.herIcon).foregroundColor(.pink).font(.system(size: 14))
+
+                Spacer()
+
+                // Heart divider
+                HStack(spacing: 5) {
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 7)).foregroundColor(wHeart)
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
                 }
-                miniStatsRow(feels: entry.herFeelsLike, pop: entry.herPop, wind: entry.herWind)
+
+                Spacer()
+
+                // HER city — bottom right
+                HStack(spacing: 8) {
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(wFirstWord(entry.herCity))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundColor(wHerAccent).lineLimit(1)
+                        Text("\(entry.herTemp)°")
+                            .font(.system(size: 30, weight: .thin, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    Image(systemName: entry.herIcon)
+                        .font(.system(size: 20))
+                        .symbolRenderingMode(.multicolor)
+                }
+
+                Spacer()
+
+                // Rain stat
+                HStack {
+                    HStack(spacing: 3) {
+                        Image(systemName: "drop.fill").font(.system(size: 7)).foregroundColor(wMyAccent)
+                        Text("\(entry.myPop)%")
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.45))
+                    }
+                    Spacer()
+                    HStack(spacing: 3) {
+                        Text("\(entry.herPop)%")
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.45))
+                        Image(systemName: "drop.fill").font(.system(size: 7)).foregroundColor(wHerAccent)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(14)
         }
-        .padding(12)
-    }
-    
-    // A helper to draw the tiny data row perfectly
-    @ViewBuilder
-    func miniStatsRow(feels: Int, pop: Int, wind: Int) -> some View {
-        HStack(spacing: 6) {
-            Text("Feels \(feels)°")
-            Text("💧 \(pop)%")
-            Text("💨 \(wind)")
-        }
-        .font(.system(size: 8, weight: .medium, design: .rounded))
-        .foregroundColor(.white.opacity(0.7))
     }
 }
 
-// MARK: - 4. THE WIDGET CONFIGURATION
+// MARK: - MEDIUM
+struct MediumWidgetView: View {
+    let entry: WeatherEntry
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color(red:0.25,green:0.45,blue:1.0).opacity(0.20))
+                .frame(width: 180, height: 180).blur(radius: 55)
+                .offset(x: -120, y: -20)
+            Circle()
+                .fill(Color(red:1.0,green:0.30,blue:0.60).opacity(0.16))
+                .frame(width: 160, height: 160).blur(radius: 50)
+                .offset(x: 120, y: 20)
+
+            HStack(spacing: 0) {
+                // MY panel
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: entry.myIcon)
+                            .font(.system(size: 24)).symbolRenderingMode(.multicolor)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(wFirstWord(entry.myCity))
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundColor(wMyAccent).tracking(1)
+                            Text(entry.myCity)
+                                .font(.system(size: 8, weight: .regular, design: .rounded))
+                                .foregroundColor(.white.opacity(0.35)).lineLimit(1)
+                        }
+                    }
+                    Text("\(entry.myTemp)°")
+                        .font(.system(size: 42, weight: .thin, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("Feels \(entry.myFeelsLike)°")
+                        .font(.system(size: 9, weight: .regular, design: .rounded))
+                        .foregroundColor(.white.opacity(0.38))
+                    Spacer()
+                    HStack(spacing: 5) {
+                        medStat(icon: "drop.fill", val: "\(entry.myPop)%",      col: wMyAccent)
+                        medStat(icon: "wind",      val: "\(entry.myWind)km",    col: wGold)
+                        medStat(icon: "aqi.low",   val: wAqiLabel(entry.myAQI), col: wAqiColor(entry.myAQI))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Centre
+                VStack {
+                    Spacer()
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 9)).foregroundColor(wHeart).padding(.bottom, 4)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .frame(width: 0.5, height: 70)
+                    Spacer()
+                }
+                .frame(width: 18)
+
+                // HER panel
+                VStack(alignment: .trailing, spacing: 5) {
+                    HStack(spacing: 6) {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(wFirstWord(entry.herCity))
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundColor(wHerAccent).tracking(1)
+                            Text(entry.herCity)
+                                .font(.system(size: 8, weight: .regular, design: .rounded))
+                                .foregroundColor(.white.opacity(0.35)).lineLimit(1)
+                        }
+                        Image(systemName: entry.herIcon)
+                            .font(.system(size: 24)).symbolRenderingMode(.multicolor)
+                    }
+                    Text("\(entry.herTemp)°")
+                        .font(.system(size: 42, weight: .thin, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("Feels \(entry.herFeelsLike)°")
+                        .font(.system(size: 9, weight: .regular, design: .rounded))
+                        .foregroundColor(.white.opacity(0.38))
+                    Spacer()
+                    HStack(spacing: 5) {
+                        medStat(icon: "aqi.low",   val: wAqiLabel(entry.herAQI), col: wAqiColor(entry.herAQI))
+                        medStat(icon: "wind",      val: "\(entry.herWind)km",    col: wGold)
+                        medStat(icon: "drop.fill", val: "\(entry.herPop)%",      col: wHerAccent)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+        }
+    }
+
+    @ViewBuilder
+    func medStat(icon: String, val: String, col: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon).font(.system(size: 7, weight: .bold)).foregroundColor(col)
+            Text(val).font(.system(size: 8, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.6))
+        }
+        .padding(.horizontal, 5).padding(.vertical, 2)
+        .background(col.opacity(0.12))
+        .clipShape(Capsule())
+    }
+}
+
+// MARK: - LARGE
+struct LargeWidgetView: View {
+    let entry: WeatherEntry
+
+    var connectionMessage: String {
+        let diff  = abs(entry.myTemp - entry.herTemp)
+        let myRain  = entry.myPop  > 50
+        let herRain = entry.herPop > 50
+        if diff <= 2 && entry.myIcon.prefix(3) == entry.herIcon.prefix(3) { return "Same sky, different cities ✦" }
+        if myRain && herRain { return "You're both in the rain today ☔️" }
+        if herRain { return "Rain in \(wFirstWord(entry.herCity)) — check in ☔️" }
+        if myRain  { return "Raining here — \(wFirstWord(entry.herCity)) has the sun ☀️" }
+        if diff >= 8 { return "Big temperature gap today 🌡" }
+        return "Sharing the sky today 💫"
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color(red:0.25,green:0.45,blue:1.0).opacity(0.22))
+                .frame(width: 240, height: 240).blur(radius: 70)
+                .offset(x: -100, y: -130)
+            Circle()
+                .fill(Color(red:1.0,green:0.30,blue:0.60).opacity(0.17))
+                .frame(width: 220, height: 220).blur(radius: 65)
+                .offset(x: 100, y: 130)
+
+            VStack(spacing: 0) {
+                // Header
+                HStack {
+                    HStack(spacing: 4) {
+                        Image(systemName: "cloud.sun.fill")
+                            .font(.system(size: 9)).foregroundColor(.white.opacity(0.25))
+                        Text("OurSky")
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white.opacity(0.25)).tracking(0.5)
+                    }
+                    Spacer()
+                    Text(Date(), style: .time)
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.20))
+                }
+                .padding(.horizontal, 16).padding(.top, 14)
+
+                Spacer()
+
+                // Cities
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(wFirstWord(entry.myCity).uppercased())
+                                .font(.system(size: 8, weight: .heavy, design: .rounded))
+                                .foregroundColor(wMyAccent).tracking(2)
+                            Text(entry.myCity)
+                                .font(.system(size: 10, weight: .regular, design: .rounded))
+                                .foregroundColor(.white.opacity(0.38)).lineLimit(1)
+                        }
+                        Image(systemName: entry.myIcon)
+                            .font(.system(size: 30)).symbolRenderingMode(.multicolor)
+                        Text("\(entry.myTemp)°")
+                            .font(.system(size: 50, weight: .thin, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("Feels \(entry.myFeelsLike)°")
+                            .font(.system(size: 10, weight: .regular, design: .rounded))
+                            .foregroundColor(.white.opacity(0.35))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 11)).foregroundColor(wHeart)
+                        Rectangle()
+                            .fill(Color.white.opacity(0.07))
+                            .frame(width: 0.5, height: 90)
+                    }
+                    .frame(width: 22)
+
+                    VStack(alignment: .trailing, spacing: 5) {
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(wFirstWord(entry.herCity).uppercased())
+                                .font(.system(size: 8, weight: .heavy, design: .rounded))
+                                .foregroundColor(wHerAccent).tracking(2)
+                            Text(entry.herCity)
+                                .font(.system(size: 10, weight: .regular, design: .rounded))
+                                .foregroundColor(.white.opacity(0.38)).lineLimit(1)
+                        }
+                        Image(systemName: entry.herIcon)
+                            .font(.system(size: 30)).symbolRenderingMode(.multicolor)
+                        Text("\(entry.herTemp)°")
+                            .font(.system(size: 50, weight: .thin, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("Feels \(entry.herFeelsLike)°")
+                            .font(.system(size: 10, weight: .regular, design: .rounded))
+                            .foregroundColor(.white.opacity(0.35))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.horizontal, 16)
+
+                Spacer()
+
+                // Stats
+                Rectangle()
+                    .fill(LinearGradient(colors:[.clear,.white.opacity(0.07),.clear],
+                                         startPoint:.leading, endPoint:.trailing))
+                    .frame(height:0.5).padding(.horizontal,20)
+
+                HStack(spacing: 0) {
+                    lgStat(icon: "drop.fill",
+                           myVal: "\(entry.myPop)%",       herVal: "\(entry.herPop)%",
+                           label: "RAIN", col: Color(red:0.45,green:0.78,blue:1.0))
+                    Rectangle().fill(Color.white.opacity(0.07)).frame(width:0.5, height:38)
+                    lgStat(icon: "wind",
+                           myVal: "\(entry.myWind)",        herVal: "\(entry.herWind)",
+                           label: "WIND", col: wGold)
+                    Rectangle().fill(Color.white.opacity(0.07)).frame(width:0.5, height:38)
+                    lgStat(icon: "aqi.low",
+                           myVal: wAqiLabel(entry.myAQI),  herVal: wAqiLabel(entry.herAQI),
+                           label: "AQI",  col: wAqiColor(max(entry.myAQI, entry.herAQI)))
+                }
+                .padding(.vertical, 10).padding(.horizontal, 16)
+
+                // Connection message
+                Rectangle()
+                    .fill(LinearGradient(colors:[.clear,.white.opacity(0.07),.clear],
+                                         startPoint:.leading, endPoint:.trailing))
+                    .frame(height:0.5).padding(.horizontal,20)
+
+                Text(connectionMessage)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.28))
+                    .italic()
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func lgStat(icon: String, myVal: String, herVal: String, label: String, col: Color) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundColor(col)
+            Text(label)
+                .font(.system(size: 7, weight: .heavy, design: .rounded))
+                .foregroundColor(.white.opacity(0.25)).tracking(1)
+            HStack(spacing: 4) {
+                Text(myVal)
+                    .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(wMyAccent)
+                Text("·").font(.system(size: 8)).foregroundColor(.white.opacity(0.15))
+                Text(herVal)
+                    .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(wHerAccent)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - ENTRY VIEW
+struct DistanceWidgetEntryView: View {
+    var entry: WeatherProvider.Entry
+    @Environment(\.widgetFamily) var family
+
+    var body: some View {
+        switch family {
+        case .systemSmall:  SmallWidgetView(entry: entry)
+        case .systemMedium: MediumWidgetView(entry: entry)
+        case .systemLarge:  LargeWidgetView(entry: entry)
+        default:            SmallWidgetView(entry: entry)
+        }
+    }
+}
+
+// MARK: - WIDGET CONFIGURATION
 struct DistanceWidget: Widget {
     let kind: String = "DistanceWidget"
+
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: WeatherProvider()) { entry in
+            let (bg1, bg2) = wBgColors(icon: entry.myIcon)
             DistanceWidgetEntryView(entry: entry)
-                .containerBackground(Color(red: 0.08, green: 0.09, blue: 0.15), for: .widget)
+                .containerBackground(for: .widget) {
+                    LinearGradient(
+                        colors: [bg1, bg2],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                }
         }
-        .configurationDisplayName("OurSky Complete")
-        .description("Full shared weather details at a glance.")
-        .supportedFamilies([.systemSmall])
+        .configurationDisplayName("OurSky")
+        .description("Weather for you and your person.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

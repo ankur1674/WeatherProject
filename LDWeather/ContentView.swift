@@ -3,8 +3,10 @@ import SpriteKit
 import MapKit
 import Combine
 import ActivityKit
+import LinkPresentation
 import Charts
 import UIKit
+import WeatherKit
 
 // MARK: - CACHED FORMATTERS
 // DateFormatter is extremely expensive to create — never instantiate inline
@@ -166,6 +168,7 @@ struct DashboardView: View {
     @AppStorage("useFahrenheit") private var useImperial = false
     @AppStorage("myName")        private var myName      = "Me"
     @AppStorage("partnerName")   private var partnerName = "Them"
+    @AppStorage("weatherSource") private var weatherSourceRaw = WeatherSource.openMeteo.rawValue
 
     @State private var showAQIDetails  = false
     @State private var showRainDetails = false
@@ -181,6 +184,7 @@ struct DashboardView: View {
 
     var body: some View {
         NavigationStack {
+            ZStack(alignment: .bottomTrailing) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     headerSection
@@ -190,6 +194,18 @@ struct DashboardView: View {
                     } else {
                         unifiedHeroCard
                     }
+                    // Next hour rain banner — between hero and sun arc
+                    if weatherSourceRaw == "weather_kit" {
+                        NextHourBanner(
+                            myMinutes:   weatherService.myMinuteForecast,
+                            herMinutes:  weatherService.herMinuteForecast,
+                            myHourly:    weatherService.myWeather?.hourly  ?? [],
+                            herHourly:   weatherService.herWeather?.hourly ?? [],
+                            myCity:      mySearchQuery,
+                            herCity:     herSearchQuery,
+                            partnerName: partnerName
+                        )
+                    }
                     sunArcsSection
                     dataGridSection
                     hourlySection
@@ -197,7 +213,7 @@ struct DashboardView: View {
                     moonPhaseSection
                 }
                 .padding(16)
-                .padding(.bottom, 32)
+                .padding(.bottom, 96) // extra space so FAB doesn't overlap last card
             }
             .refreshable { await weatherService.fetchAllData() }
             .navigationBarHidden(true)
@@ -212,6 +228,27 @@ struct DashboardView: View {
                 }
                 .ignoresSafeArea()
             )
+
+            // Floating share button
+            if weatherService.myWeather != nil {
+                Button(action: {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    generateShareCard()
+                }) {
+                    ZStack {
+                        Circle()
+                            .fill(.ultraThinMaterial)
+                            .frame(width: 52, height: 52)
+                            .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .padding(.trailing, 20)
+                .padding(.bottom, 24)
+            }
+            } // ZStack
             .sheet(isPresented: $showAQIDetails) {
                 AQIDetailSheet(myCity: mySearchQuery, herCity: herSearchQuery,
                                myAQIForecast: weatherService.myAQIForecast,
@@ -240,29 +277,53 @@ struct DashboardView: View {
         .task { await weatherService.fetchAllData() }
         .sheet(isPresented: $showShareSheet) {
             if let img = shareImage {
-                ShareSheet(image: img)
+                ShareSheet(image: img, title: "OurSky — \(mySearchQuery) & \(herSearchQuery)")
             }
         }
     }
 
     // MARK: Share Card Generation
+    @MainActor
     func generateShareCard() {
         guard let myW = weatherService.myWeather,
               let herW = weatherService.herWeather else { return }
+
         let card = ShareCardView(
-            myWeather:    myW,
-            herWeather:   herW,
-            myName:       myName,
-            partnerName:  partnerName,
-            myCity:       mySearchQuery,
-            herCity:      herSearchQuery,
-            useImperial:  useImperial
+            myWeather:   myW,
+            herWeather:  herW,
+            myName:      myName,
+            partnerName: partnerName,
+            myCity:      mySearchQuery,
+            herCity:     herSearchQuery,
+            useImperial: useImperial
         )
-        let renderer = ImageRenderer(content: card)
-        renderer.scale = 3.0  // retina quality
-        if let img = renderer.uiImage {
-            shareImage   = img
-            showShareSheet = true
+
+        let cardSize = CGSize(width: 390, height: 680)
+        let host = UIHostingController(rootView: card)
+        host.view.frame = CGRect(x: -1000, y: -1000, width: cardSize.width, height: cardSize.height)
+        host.view.backgroundColor = .clear
+
+        // Attach offscreen so blur/effects render without showing to user
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first?.windows.first else { return }
+
+        window.addSubview(host.view)
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+
+        // 300ms gives blur and gradient effects time to fully composite
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            let renderer = UIGraphicsImageRenderer(size: cardSize)
+            let img = renderer.image { _ in
+                host.view.drawHierarchy(
+                    in: CGRect(origin: .zero, size: cardSize),
+                    afterScreenUpdates: true
+                )
+            }
+            host.view.removeFromSuperview()
+            self.shareImage     = img
+            self.showShareSheet = true
         }
     }
 
@@ -330,17 +391,6 @@ struct DashboardView: View {
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(.ultraThinMaterial).clipShape(Capsule())
             }
-            // Share button
-            Button(action: {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                generateShareCard()
-            }) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(.ultraThinMaterial).clipShape(Capsule())
-            }
         }.padding(.top, 10)
     }
 
@@ -403,8 +453,9 @@ struct DashboardView: View {
                                 useImperial: useImperial, showFeelsLike: showFeelsLike)
 
                 // Debug source label
-                let sourceRaw = UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
-                let sourceName = sourceRaw == "open_meteo" ? "HRRR + GFS via Open-Meteo" : "OpenWeather 3.0"
+                let sourceName = weatherSourceRaw == "weather_kit" ? "Apple WeatherKit"
+                               : weatherSourceRaw == "open_meteo"  ? "HRRR + GFS via Open-Meteo"
+                               : "OpenWeather 3.0"
                 HStack(spacing: 4) {
                     Image(systemName: "antenna.radiowaves.left.and.right")
                         .font(.system(size: 9))
@@ -477,24 +528,37 @@ struct DashboardView: View {
 
     // MARK: Data Grid
     var dataGridSection: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let myPop   = weatherService.myWeather?.hourly.first?.pop  ?? 0
+        let herPop  = weatherService.herWeather?.hourly.first?.pop ?? 0
+        let myWind  = weatherService.myWeather?.current.wind_speed  ?? 0
+        let herWind = weatherService.herWeather?.current.wind_speed ?? 0
+
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 Button(action: { showRainDetails.toggle() }) {
                     GlassSquareView(
                         icon: "drop.fill", title: "RAIN",
-                        value: "\(Int((weatherService.myWeather?.hourly.first?.pop ?? 0) * 100))%",
+                        myValue:  "\(Int(myPop * 100))%",
+                        herValue: "\(Int(herPop * 100))%",
+                        myCity:   mySearchQuery,
+                        herCity:  herSearchQuery,
                         accentColor: .skyBlue,
-                        detail: rainBarData,
-                        unit: "%"
+                        myDetail:    rainBarData,
+                        herDetail:   herRainBarData,
+                        showHerFirst: herPop > myPop
                     )
                 }.buttonStyle(PlainButtonStyle())
                 Button(action: { showWindDetails.toggle() }) {
                     GlassSquareView(
                         icon: "wind", title: "WIND",
-                        value: formatWind(weatherService.myWeather?.current.wind_speed ?? 0),
+                        myValue:  formatWind(myWind),
+                        herValue: formatWind(herWind),
+                        myCity:   mySearchQuery,
+                        herCity:  herSearchQuery,
                         accentColor: .sunGold,
-                        detail: windBarData,
-                        unit: useImperial ? "" : ""
+                        myDetail:    windBarData,
+                        herDetail:   herWindBarData,
+                        showHerFirst: herWind > myWind
                     )
                 }.buttonStyle(PlainButtonStyle())
                 Button(action: { showAQIDetails.toggle() }) {
@@ -513,9 +577,23 @@ struct DashboardView: View {
             ((h.pop ?? 0) * 100, formatHour(unix: h.dt, tz: tz))
         }
     }
+    private var herRainBarData: [(value: Double, label: String)] {
+        let tz    = weatherService.herWeather?.timezone_offset ?? 0
+        let hours = weatherService.herWeather?.hourly ?? []
+        return Array(hours.prefix(6)).map { h in
+            ((h.pop ?? 0) * 100, formatHour(unix: h.dt, tz: tz))
+        }
+    }
     private var windBarData: [(value: Double, label: String)] {
         let tz    = weatherService.myWeather?.timezone_offset ?? 0
         let hours = weatherService.myWeather?.hourly ?? []
+        return Array(hours.prefix(6)).map { h in
+            (h.wind_speed, formatHour(unix: h.dt, tz: tz))
+        }
+    }
+    private var herWindBarData: [(value: Double, label: String)] {
+        let tz    = weatherService.herWeather?.timezone_offset ?? 0
+        let hours = weatherService.herWeather?.hourly ?? []
         return Array(hours.prefix(6)).map { h in
             (h.wind_speed, formatHour(unix: h.dt, tz: tz))
         }
@@ -1050,35 +1128,59 @@ struct VibeCheckView: View {
 
 // MARK: - GLASS SQUARE (unified Rain + Wind card)
 struct GlassSquareView: View {
-    let icon:        String
-    let title:       String
-    let value:       String
-    let accentColor: Color
-    let detail:      [(value: Double, label: String)]
-    var unit:        String = ""
+    let icon:         String
+    let title:        String   // metric name e.g. "RAIN"
+    let myValue:      String
+    let herValue:     String
+    let myCity:       String
+    let herCity:      String
+    let accentColor:  Color
+    let myDetail:     [(value: Double, label: String)]
+    let herDetail:    [(value: Double, label: String)]
+    var unit:         String = ""
+    // Which side is "higher" — auto-shows this side first
+    let showHerFirst: Bool
 
-    private var maxVal: Double { max(detail.map(\.value).max() ?? 1, 1) }
+    @State private var showingHer: Bool = false
+
+    private var activeValue:  String  { showingHer ? herValue  : myValue  }
+    private var activeCity:   String  { showingHer ? herCity   : myCity   }
+    private var activeDetail: [(value: Double, label: String)] { showingHer ? herDetail : myDetail }
+    private var maxVal: Double { max(activeDetail.map(\.value).max() ?? 1, 1) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold))
                 Text(title).font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.5)
+                Spacer()
+                // Flip indicator
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(accentColor.opacity(0.5))
             }.foregroundColor(accentColor)
 
-            Text(value)
+            // City name
+            Text(activeCity.isEmpty ? "—" : activeCity)
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.45))
+                .lineLimit(1)
+                .padding(.top, 1)
+
+            Text(activeValue)
                 .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
                 .padding(.top, 2)
+                .contentTransition(.numericText())
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
 
             // Bars
             HStack(alignment: .bottom, spacing: 5) {
-                ForEach(Array(detail.enumerated()), id: \.offset) { idx, item in
-                    let frac    = CGFloat(item.value / maxVal)
-                    let barH    = CGFloat(max(3, frac * 44))
-                    let isNow   = idx == 0
+                ForEach(Array(activeDetail.enumerated()), id: \.offset) { idx, item in
+                    let frac  = CGFloat(item.value / maxVal)
+                    let barH  = CGFloat(max(3, frac * 44))
+                    let isNow = idx == 0
                     let barCol: Color = isNow ? accentColor : accentColor.opacity(0.5)
                     VStack(spacing: 3) {
                         RoundedRectangle(cornerRadius: 3)
@@ -1095,14 +1197,22 @@ struct GlassSquareView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 58)
+            .frame(height: 54)
+            .animation(.easeInOut(duration: 0.3), value: showingHer)
         }
-        .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
-        .frame(width: 160, height: 160)
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
+        .frame(width: 160, height: 165)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(accentColor.opacity(0.25), lineWidth: 1))
+        .onTapGesture {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                showingHer.toggle()
+            }
+        }
+        .onAppear { showingHer = showHerFirst }
     }
 }
 
@@ -2301,25 +2411,36 @@ private struct Triangle: Shape {
 
 // MARK: - SETTINGS
 enum WeatherSource: String, CaseIterable {
+    case weatherKit   = "weather_kit"
     case openMeteo    = "open_meteo"
     case openWeather  = "open_weather"
 
     var displayName: String {
         switch self {
+        case .weatherKit:  return "WeatherKit"
         case .openMeteo:   return "Open-Meteo"
         case .openWeather: return "OpenWeather"
         }
     }
     var description: String {
         switch self {
-        case .openMeteo:   return "ECMWF-powered, free, no API key"
+        case .weatherKit:  return "Apple Weather — most accurate, native"
+        case .openMeteo:   return "HRRR + GFS, free, no API key"
         case .openWeather: return "Original source, good global coverage"
         }
     }
     var icon: String {
         switch self {
+        case .weatherKit:  return "apple.logo"
         case .openMeteo:   return "antenna.radiowaves.left.and.right"
         case .openWeather: return "cloud.sun.fill"
+        }
+    }
+    var gradient: LinearGradient {
+        switch self {
+        case .weatherKit:  return LinearGradient(colors: [Color(red:0.4,green:0.7,blue:1.0), Color(red:0.2,green:0.5,blue:0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .openMeteo:   return LinearGradient(colors: [Color(red:0.3,green:0.8,blue:0.6), Color(red:0.2,green:0.6,blue:0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .openWeather: return LinearGradient(colors: [Color(red:1.0,green:0.6,blue:0.2), Color(red:0.9,green:0.4,blue:0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }
@@ -2366,7 +2487,9 @@ struct SettingsView: View {
                     }.onChange(of: isLiveActivityEnabled) { _ in weatherService.updateLiveActivity() }
                 }
                 Section(header: Text("Weather Source"),
-                        footer: Text(selectedSource == .openMeteo
+                        footer: Text(selectedSource == .weatherKit
+                            ? "Apple Weather — most accurate. Moon phase & AQI still use OpenWeather."
+                            : selectedSource == .openMeteo
                             ? "Moon phase & alerts still use OpenWeather. AQI always uses OpenWeather."
                             : "All data from OpenWeather 3.0. AQI always uses OpenWeather.")) {
                     ForEach(WeatherSource.allCases, id: \.self) { source in
@@ -2399,6 +2522,16 @@ struct SettingsView: View {
                 }
                 Section("About") {
                     HStack { Text("Version"); Spacer(); Text("1.2").foregroundColor(.gray) }
+                    if selectedSource == .weatherKit {
+                        HStack(spacing: 6) {
+                            Image(systemName: "apple.logo")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                            Text("Weather data provided by Apple Weather")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -3150,15 +3283,54 @@ struct MoonIllustration: View {
 }
 
 // MARK: - SHARE SHEET
+// Custom activity item source — prevents iOS from adding white border/preview chrome
+class ShareImageSource: NSObject, UIActivityItemSource {
+    let image: UIImage
+    let title: String
+
+    init(image: UIImage, title: String) {
+        self.image = image
+        self.title = title
+    }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
+        return image
+    }
+
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                 itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
+        return image
+    }
+
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                 subjectForActivityType activityType: UIActivity.ActivityType?) -> String {
+        return title
+    }
+
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        metadata.iconProvider = NSItemProvider(object: image)
+        metadata.imageProvider = NSItemProvider(object: image)
+        return metadata
+    }
+}
+
 struct ShareSheet: UIViewControllerRepresentable {
     let image: UIImage
+    let title: String
+
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        let source = ShareImageSource(image: image, title: title)
+        let vc = UIActivityViewController(activityItems: [source], applicationActivities: nil)
+        vc.excludedActivityTypes = [.assignToContact, .addToReadingList]
+        return vc
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - SHARE CARD VIEW
+// Apple Weather / Spotify inspired — full bleed, no borders, cinematic
 struct ShareCardView: View {
     let myWeather:   OneCallResponse
     let herWeather:  OneCallResponse
@@ -3172,206 +3344,487 @@ struct ShareCardView: View {
         useImperial ? "\(Int(t * 9/5) + 32)°" : "\(Int(t))°"
     }
     private func feels(_ t: Double) -> String {
-        useImperial ? "Feels \(Int(t * 9/5 + 32))°" : "Feels \(Int(t))°"
+        useImperial ? "Feels like \(Int(t * 9/5 + 32))°" : "Feels like \(Int(t))°"
+    }
+
+    // Rich atmospheric gradient based on weather + time of day
+    private var atmosphere: [Color] {
+        let icon = myWeather.current.weather.first?.icon ?? "01d"
+        let isNight = icon.hasSuffix("n")
+        if isNight {
+            return [Color(red:0.02,green:0.02,blue:0.12),
+                    Color(red:0.06,green:0.04,blue:0.20),
+                    Color(red:0.10,green:0.06,blue:0.28)]
+        }
+        if icon.contains("13") { // snow
+            return [Color(red:0.16,green:0.20,blue:0.38),
+                    Color(red:0.24,green:0.30,blue:0.52),
+                    Color(red:0.18,green:0.24,blue:0.44)]
+        }
+        if icon.contains("09") || icon.contains("10") { // rain
+            return [Color(red:0.06,green:0.10,blue:0.26),
+                    Color(red:0.10,green:0.16,blue:0.36),
+                    Color(red:0.14,green:0.20,blue:0.42)]
+        }
+        if icon.contains("11") { // thunder
+            return [Color(red:0.04,green:0.04,blue:0.18),
+                    Color(red:0.10,green:0.08,blue:0.28),
+                    Color(red:0.16,green:0.10,blue:0.32)]
+        }
+        if icon.contains("02") || icon.contains("03") || icon.contains("04") { // cloudy
+            return [Color(red:0.10,green:0.14,blue:0.32),
+                    Color(red:0.16,green:0.22,blue:0.44),
+                    Color(red:0.12,green:0.18,blue:0.38)]
+        }
+        // clear day
+        return [Color(red:0.06,green:0.14,blue:0.42),
+                Color(red:0.10,green:0.24,blue:0.60),
+                Color(red:0.08,green:0.18,blue:0.50)]
     }
 
     private var romanticLine: String {
-        let myIcon = myWeather.current.weather.first?.icon ?? ""
+        let myIcon  = myWeather.current.weather.first?.icon ?? ""
         let herIcon = herWeather.current.weather.first?.icon ?? ""
-        let diff = abs(myWeather.current.temp - herWeather.current.temp)
-        if myIcon.prefix(3) == herIcon.prefix(3) && diff < 2 { return "Same sky, different cities ✦" }
-        if myIcon.contains("13") || herIcon.contains("13")   { return "Snow can't freeze what we have ✦" }
-        if myIcon.contains("10") || herIcon.contains("10")   { return "Every raindrop, thinking of you ✦" }
-        if myIcon.contains("01") && herIcon.contains("01")   { return "Clear skies, clear hearts ✦" }
-        if diff < 4                                           { return "Almost the same weather today ✦" }
-        if myWeather.current.temp > herWeather.current.temp  { return "\(myName) sends warmth your way ✦" }
-        return "\(partnerName) is the warmer one today ✦"
-    }
-
-    private var cardBackground: [Color] {
-        let icon = myWeather.current.weather.first?.icon ?? "01d"
-        if icon.hasSuffix("n")                        { return [Color(red:0.05,green:0.05,blue:0.16), Color(red:0.10,green:0.08,blue:0.24), Color(red:0.06,green:0.06,blue:0.18)] }
-        if icon.contains("09") || icon.contains("10") { return [Color(red:0.08,green:0.12,blue:0.28), Color(red:0.12,green:0.18,blue:0.38), Color(red:0.10,green:0.14,blue:0.30)] }
-        if icon.contains("13")                        { return [Color(red:0.14,green:0.18,blue:0.34), Color(red:0.20,green:0.26,blue:0.44), Color(red:0.16,green:0.20,blue:0.38)] }
-        return [Color(red:0.07,green:0.11,blue:0.30), Color(red:0.14,green:0.20,blue:0.44), Color(red:0.08,green:0.12,blue:0.32)]
+        let diff    = abs(myWeather.current.temp - herWeather.current.temp)
+        if myIcon.prefix(3) == herIcon.prefix(3) && diff < 2 { return "Same sky, different cities" }
+        if myIcon.contains("13") || herIcon.contains("13")   { return "Snow can't freeze what we have" }
+        if myIcon.contains("10") || herIcon.contains("10")   { return "Every raindrop, thinking of you" }
+        if myIcon.contains("01") && herIcon.contains("01")   { return "Clear skies and clearer hearts" }
+        if diff < 4                                           { return "Almost the same weather today" }
+        if myWeather.current.temp > herWeather.current.temp  { return "\(myName) sends warmth your way" }
+        return "\(partnerName) is the warmer one today"
     }
 
     var body: some View {
-        let myIcon  = myWeather.current.weather.first?.icon ?? "01d"
+        let atm    = atmosphere
+        let myIcon = myWeather.current.weather.first?.icon ?? "01d"
         let herIcon = herWeather.current.weather.first?.icon ?? "01d"
-        let bg      = cardBackground
+        let isNight  = myIcon.hasSuffix("n")
+        let isRain   = myIcon.contains("09") || myIcon.contains("10")
+        let isSnow   = myIcon.contains("13")
+        let isThunder = myIcon.contains("11")
+        let isClear  = myIcon.contains("01")
+        let isCloudy = myIcon.contains("02") || myIcon.contains("03") || myIcon.contains("04")
+        let isFog    = myIcon.contains("50")
 
         ZStack {
-            // ── BACKGROUND ──────────────────────────────────────────────
-            LinearGradient(colors: [bg[0], bg[1]], startPoint: .topLeading, endPoint: .bottomTrailing)
+            // ── BASE GRADIENT ─────────────────────────────────────────
+            LinearGradient(colors: atm, startPoint: .top, endPoint: .bottom)
 
-            // Glow orbs
-            Circle()
-                .fill(Color(red:0.25,green:0.45,blue:1.0).opacity(0.18))
-                .frame(width: 260, height: 260).blur(radius: 70)
-                .offset(x: -110, y: -80)
-            Circle()
-                .fill(Color(red:1.0,green:0.35,blue:0.65).opacity(0.14))
-                .frame(width: 220, height: 220).blur(radius: 65)
-                .offset(x: 110, y: 90)
+            // ── WEATHER CONDITION VISUALS ─────────────────────────────
 
-            // Subtle grid lines for texture
-            VStack(spacing: 0) {
-                ForEach(0..<8, id: \.self) { _ in
-                    Rectangle().fill(Color.white.opacity(0.018)).frame(height: 1)
-                    Spacer()
+            // Clear day — sun rays fanning from top centre
+            if isClear {
+                ForEach(0..<12, id: \.self) { i in
+                    let angle = Double(i) * 30.0
+                    Rectangle()
+                        .fill(LinearGradient(
+                            colors: [Color(red:1.0,green:0.92,blue:0.5).opacity(0.18), .clear],
+                            startPoint: .top, endPoint: .bottom))
+                        .frame(width: 80, height: 380)
+                        .rotationEffect(.degrees(angle), anchor: .top)
+                        .offset(y: -10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+                Circle()
+                    .fill(Color(red:1.0,green:0.88,blue:0.4).opacity(0.30))
+                    .frame(width: 260, height: 260)
+                    .blur(radius: 60)
+                    .offset(y: -220)
+            }
+
+            // Night — stars scattered across full card
+            if isNight {
+                ForEach(0..<28, id: \.self) { i in
+                    let px = CGFloat((i * 97 + 13) % 380)
+                    let py = CGFloat((i * 61 + 7)  % 660)
+                    let sz = CGFloat([1.5, 2.0, 2.5, 1.5][i % 4])
+                    Circle()
+                        .fill(Color.white.opacity(Double([0.5,0.7,0.9,0.6][i % 4])))
+                        .frame(width: sz, height: sz)
+                        .position(x: px, y: py)
+                }
+                Circle()
+                    .fill(Color(red:0.9,green:0.9,blue:0.75).opacity(0.22))
+                    .frame(width: 220, height: 220)
+                    .blur(radius: 50)
+                    .offset(x: 120, y: -200)
+            }
+
+            // Rain — diagonal streaks
+            if isRain {
+                ForEach(0..<22, id: \.self) { i in
+                    let x = CGFloat((i * 23 + 5) % 420) - 20
+                    let y = CGFloat((i * 41 + 10) % 700)
+                    Capsule()
+                        .fill(Color(red:0.55,green:0.78,blue:1.0).opacity(0.18 + Double(i % 3) * 0.06))
+                        .frame(width: 1.5, height: CGFloat(25 + (i % 4) * 12))
+                        .rotationEffect(.degrees(15))
+                        .position(x: x, y: y)
                 }
             }
 
-            // ── CONTENT ──────────────────────────────────────────────────
+            // Snow — soft dot clusters
+            if isSnow {
+                ForEach(0..<28, id: \.self) { i in
+                    let x = CGFloat((i * 19 + 8) % 380)
+                    let y = CGFloat((i * 37 + 15) % 680)
+                    Circle()
+                        .fill(Color.white.opacity(0.15 + Double(i % 3) * 0.10))
+                        .frame(width: CGFloat([4,6,5,7,4][i % 5]))
+                        .position(x: x, y: y)
+                        .blur(radius: 1.5)
+                }
+            }
+
+            // Thunder — lightning bolt mid-card
+            if isThunder {
+                Path { p in
+                    p.move(to:    CGPoint(x: 210, y: 180))
+                    p.addLine(to: CGPoint(x: 182, y: 310))
+                    p.addLine(to: CGPoint(x: 205, y: 310))
+                    p.addLine(to: CGPoint(x: 172, y: 460))
+                    p.addLine(to: CGPoint(x: 210, y: 300))
+                    p.addLine(to: CGPoint(x: 188, y: 300))
+                    p.closeSubpath()
+                }
+                .fill(Color(red:1.0,green:0.95,blue:0.4).opacity(0.18))
+                .blur(radius: 2)
+                // Glow around bolt
+                Path { p in
+                    p.move(to:    CGPoint(x: 210, y: 180))
+                    p.addLine(to: CGPoint(x: 182, y: 310))
+                    p.addLine(to: CGPoint(x: 205, y: 310))
+                    p.addLine(to: CGPoint(x: 172, y: 460))
+                    p.addLine(to: CGPoint(x: 210, y: 300))
+                    p.addLine(to: CGPoint(x: 188, y: 300))
+                    p.closeSubpath()
+                }
+                .fill(Color(red:1.0,green:0.95,blue:0.4).opacity(0.08))
+                .blur(radius: 12)
+            }
+
+            // Fog — horizontal blur bands
+            if isFog {
+                ForEach(0..<6, id: \.self) { i in
+                    Capsule()
+                        .fill(Color.white.opacity(0.10 + Double(i % 2) * 0.05))
+                        .frame(width: 500, height: CGFloat(18 + i * 5))
+                        .blur(radius: 10)
+                        .offset(y: CGFloat(-180 + i * 100))
+                }
+            }
+
+            // Cloudy — large soft cloud silhouettes
+            if isCloudy {
+                // Big cloud mass top
+                Ellipse()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(width: 300, height: 120)
+                    .blur(radius: 25)
+                    .offset(x: -30, y: -220)
+                // Secondary cloud
+                Ellipse()
+                    .fill(Color.white.opacity(0.07))
+                    .frame(width: 250, height: 90)
+                    .blur(radius: 20)
+                    .offset(x: 60, y: -140)
+                // Bottom cloud wisp
+                Ellipse()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(width: 320, height: 100)
+                    .blur(radius: 22)
+                    .offset(x: -20, y: 180)
+            }
+
+            // Atmospheric glows — my side blue, her side rose
+            Circle()
+                .fill(Color(red:0.20,green:0.45,blue:1.0).opacity(0.20))
+                .frame(width: 320, height: 320).blur(radius: 85)
+                .offset(x: -110, y: -160)
+            Circle()
+                .fill(Color(red:1.0,green:0.30,blue:0.60).opacity(0.16))
+                .frame(width: 280, height: 280).blur(radius: 75)
+                .offset(x: 120, y: 200)
+
+            // ── FROSTED GLASS OVERLAY ─────────────────────────────────
+            // Mimics .ultraThinMaterial without using it (ImageRenderer can't render materials)
+            Rectangle()
+                .fill(Color.white.opacity(0.03))
+            // Noise grain texture
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(0.04),
+                    Color.clear,
+                    Color.white.opacity(0.02),
+                    Color.clear,
+                    Color.white.opacity(0.03)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // ── CONTENT ───────────────────────────────────────────────
             VStack(spacing: 0) {
 
-                // TOP: city labels
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(myName.uppercased())
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundColor(Color(red:0.55,green:0.82,blue:1.0))
-                            .tracking(3)
-                        Text(myCity.isEmpty ? "My City" : myCity)
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.75))
+                // APP HEADER
+                HStack {
+                    HStack(spacing: 6) {
+                        Image(systemName: "cloud.sun.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.45))
+                        Text("OurSky")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white.opacity(0.45))
+                            .tracking(0.5)
                     }
                     Spacer()
-                    // Heart badge centre top
-                    ZStack {
-                        Circle()
-                            .fill(Color(red:1.0,green:0.4,blue:0.65).opacity(0.20))
-                            .frame(width: 36, height: 36).blur(radius: 8)
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 14))
-                            .foregroundColor(Color(red:1.0,green:0.60,blue:0.78))
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text(partnerName.uppercased())
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundColor(Color(red:1.0,green:0.65,blue:0.80))
-                            .tracking(3)
-                        Text(herCity.isEmpty ? "Their City" : herCity)
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.75))
-                    }
+                    Text(Date(), format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.30))
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 26)
+                .padding(.horizontal, 28)
+                .padding(.top, 32)
 
                 Spacer()
 
-                // MIDDLE: the two weather panels side by side
-                HStack(spacing: 14) {
-                    // My panel
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(.white.opacity(0.07))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .stroke(
-                                        LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.04)],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        lineWidth: 1)
-                            )
-                        VStack(spacing: 6) {
-                            Image(systemName: getWeatherIcon(for: myIcon))
-                                .font(.system(size: 34))
-                                .symbolRenderingMode(.multicolor)
-                                .shadow(color: .white.opacity(0.25), radius: 10)
-                            Text(temp(myWeather.current.temp))
-                                .font(.system(size: 46, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
-                            Text(feels(myWeather.current.feels_like))
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.42))
-                            Text(myWeather.current.weather.first?.description.capitalized ?? "")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.55))
-                        }
-                        .padding(.vertical, 18)
-                    }
-                    .frame(maxWidth: .infinity)
+                // MAIN WEATHER
+                VStack(spacing: 0) {
 
-                    // Her panel
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(.white.opacity(0.07))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .stroke(
-                                        LinearGradient(colors: [.white.opacity(0.04), .white.opacity(0.18)],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        lineWidth: 1)
-                            )
-                        VStack(spacing: 6) {
-                            Image(systemName: getWeatherIcon(for: herIcon))
-                                .font(.system(size: 34))
-                                .symbolRenderingMode(.multicolor)
-                                .shadow(color: .white.opacity(0.25), radius: 10)
-                            Text(temp(herWeather.current.temp))
-                                .font(.system(size: 46, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
-                            Text(feels(herWeather.current.feels_like))
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.42))
-                            Text(herWeather.current.weather.first?.description.capitalized ?? "")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.55))
-                        }
-                        .padding(.vertical, 18)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .padding(.horizontal, 20)
-
-                Spacer()
-
-                // BOTTOM: romantic line + date + watermark
-                VStack(spacing: 6) {
-                    // Thin separator line
-                    Rectangle()
-                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.12), .clear],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .frame(height: 1)
-                        .padding(.horizontal, 30)
-
-                    HStack {
-                        Text(romanticLine)
+                    // MY CITY
+                    VStack(spacing: 4) {
+                        Text((myCity.isEmpty ? "My City" : myCity).uppercased())
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.40))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Spacer()
-                        HStack(spacing: 3) {
-                            Text(Date(), format: .dateTime.month(.abbreviated).day().year())
-                                .font(.system(size: 10, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.22))
-                        }
-                    }
-                    .padding(.horizontal, 24)
+                            .foregroundColor(Color(red:0.55,green:0.82,blue:1.0).opacity(0.9))
+                            .tracking(3)
+                        Text(myName)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.50))
 
-                    HStack {
-                        Spacer()
-                        HStack(spacing: 3) {
-                            Image(systemName: "cloud.sun.fill")
-                                .font(.system(size: 8))
-                            Text("OurSky")
-                                .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .tracking(1)
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(temp(myWeather.current.temp))
+                                .font(.system(size: 86, weight: .thin, design: .rounded))
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                            Image(systemName: getWeatherIcon(for: myIcon))
+                                .font(.system(size: 26))
+                                .symbolRenderingMode(.multicolor)
+                                .shadow(color: .white.opacity(0.3), radius: 6)
+                                .padding(.top, 22)
                         }
-                        .foregroundColor(.white.opacity(0.18))
-                        .padding(.trailing, 24)
+                        .padding(.vertical, -8)
+
+                        Text(myWeather.current.weather.first?.description.capitalized ?? "")
+                            .font(.system(size: 17, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.72))
+                        Text(feels(myWeather.current.feels_like))
+                            .font(.system(size: 13, weight: .regular, design: .rounded))
+                            .foregroundColor(.white.opacity(0.38))
+                    }
+
+                    // DIVIDER with heart
+                    HStack(spacing: 12) {
+                        Rectangle()
+                            .fill(LinearGradient(colors: [.clear, .white.opacity(0.12)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(height: 0.5)
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(red:1.0,green:0.55,blue:0.75))
+                        Rectangle()
+                            .fill(LinearGradient(colors: [.white.opacity(0.12), .clear],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(height: 0.5)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 24)
+
+                    // HER CITY
+                    VStack(spacing: 4) {
+                        Text((herCity.isEmpty ? "Their City" : herCity).uppercased())
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundColor(Color(red:1.0,green:0.65,blue:0.80).opacity(0.9))
+                            .tracking(3)
+                        Text(partnerName)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.50))
+
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(temp(herWeather.current.temp))
+                                .font(.system(size: 86, weight: .thin, design: .rounded))
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                            Image(systemName: getWeatherIcon(for: herIcon))
+                                .font(.system(size: 26))
+                                .symbolRenderingMode(.multicolor)
+                                .shadow(color: .white.opacity(0.3), radius: 6)
+                                .padding(.top, 22)
+                        }
+                        .padding(.vertical, -8)
+
+                        Text(herWeather.current.weather.first?.description.capitalized ?? "")
+                            .font(.system(size: 17, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.72))
+                        Text(feels(herWeather.current.feels_like))
+                            .font(.system(size: 13, weight: .regular, design: .rounded))
+                            .foregroundColor(.white.opacity(0.38))
                     }
                 }
-                .padding(.bottom, 16)
+
+                Spacer()
+
+                // FOOTER
+                VStack(spacing: 12) {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.10), .clear],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 0.5)
+                        .padding(.horizontal, 40)
+                    Text(romanticLine)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.32))
+                        .multilineTextAlignment(.center)
+                        .italic()
+                }
+                .padding(.bottom, 36)
             }
         }
-        .frame(width: 380, height: 380)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: .black.opacity(0.5), radius: 30, y: 10)
+        .frame(width: 390, height: 680)
+    }
+}
+
+// MARK: - NEXT HOUR RAIN BANNER
+struct NextHourBanner: View {
+    let myMinutes:    [MinuteWeather]?
+    let herMinutes:   [MinuteWeather]?
+    let myHourly:     [HourlyWeather]
+    let herHourly:    [HourlyWeather]
+    let myCity:       String
+    let herCity:      String
+    let partnerName:  String
+
+    // Analyse a minute array → smart message
+    // Returns nil if nothing notable in the next hour
+    private func analyse(_ minutes: [MinuteWeather]?, city: String, isPartner: Bool) -> (message: String, icon: String, urgent: Bool)? {
+        guard let mins = minutes, !mins.isEmpty else { return nil }
+
+        let now = Date()
+        let future = mins.filter { $0.date >= now }
+        guard !future.isEmpty else { return nil }
+
+        let chanceThreshold = 0.30  // 30% chance = worth mentioning
+
+        func isWet(_ m: MinuteWeather) -> Bool {
+            m.precipitationChance >= chanceThreshold
+        }
+
+        let isRainingNow = isWet(future.first!)
+
+        if isRainingNow {
+            // Find when it stops
+            if let stopIdx = future.firstIndex(where: { !isWet($0) }) {
+                let minsUntilStop = Calendar.current.dateComponents([.minute], from: now, to: future[stopIdx].date).minute ?? 0
+                if minsUntilStop > 0 {
+                    return ("Rain stopping in \(minsUntilStop) min in \(city)", "cloud.drizzle.fill", false)
+                }
+            }
+            return ("It's raining now in \(city)", "cloud.rain.fill", false)
+        } else {
+            // Find when it starts
+            if let startIdx = future.firstIndex(where: { isWet($0) }) {
+                let minsUntilStart = Calendar.current.dateComponents([.minute], from: now, to: future[startIdx].date).minute ?? 0
+                if minsUntilStart <= 60 && minsUntilStart > 0 {
+                    let urgency = minsUntilStart <= 10
+                    if isPartner {
+                        return ("Rain in \(minsUntilStart) min in \(city) — heads up for \(partnerName)!", "cloud.rain.fill", urgency)
+                    } else {
+                        return ("Rain starting in \(minsUntilStart) min where you are", "cloud.rain.fill", urgency)
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    // Analyse hourly data — rain coming in next 3 hours
+    private func analyseHourly(_ hourly: [HourlyWeather], city: String, isPartner: Bool) -> (message: String, icon: String, urgent: Bool)? {
+        let now = Date().timeIntervalSince1970
+        let next3hrs = hourly.filter { $0.dt >= now && $0.dt <= now + 10800 }
+        guard !next3hrs.isEmpty else { return nil }
+
+        // Find first hour with >50% rain chance
+        guard let rainyHour = next3hrs.first(where: { ($0.pop ?? 0) >= 0.50 }) else { return nil }
+
+        let minsAway  = Int((rainyHour.dt - now) / 60)
+        let hoursAway = minsAway / 60
+        let minsRem   = minsAway % 60
+        let label: String
+        if hoursAway >= 1 && minsRem > 0 {
+            label = "~\(hoursAway)h \(minsRem)m"
+        } else if hoursAway >= 1 {
+            label = "~\(hoursAway)h"
+        } else {
+            label = "\(minsAway) min"
+        }
+
+        let urgent = minsAway <= 15
+        if isPartner {
+            return ("Rain in \(label) in \(city) — heads up for \(partnerName)!", "cloud.rain.fill", urgent)
+        } else {
+            return ("Rain in \(label) where you are", "cloud.rain.fill", urgent)
+        }
+    }
+
+    var body: some View {
+        // Minute forecast — precise next 60 mins
+        let myMinInfo  = analyse(myMinutes,  city: myCity,  isPartner: false)
+        let herMinInfo = analyse(herMinutes, city: herCity, isPartner: true)
+        // Hourly fallback — next 3 hours if minute says clear
+        let myHrInfo  = myMinInfo  == nil ? analyseHourly(myHourly,  city: myCity,  isPartner: false) : nil
+        let herHrInfo = herMinInfo == nil ? analyseHourly(herHourly, city: herCity, isPartner: true)  : nil
+
+        let myInfo  = myMinInfo  ?? myHrInfo
+        let herInfo = herMinInfo ?? herHrInfo
+
+        VStack(spacing: 8) {
+            if let info = herInfo {
+                rainRow(message: info.message, icon: info.icon, urgent: info.urgent, accent: Color.roseLight)
+            }
+            if let info = myInfo {
+                rainRow(message: info.message, icon: info.icon, urgent: info.urgent, accent: Color.skyBlue)
+            }
+        }
+        .frame(height: (myInfo == nil && herInfo == nil) ? 0 : nil)
+        .clipped()
+    }
+
+    @ViewBuilder
+    private func rainRow(message: String, icon: String, urgent: Bool, accent: Color) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(accent)
+                .frame(width: 24)
+            Text(message)
+                .font(.system(size: 13, weight: urgent ? .bold : .medium, design: .rounded))
+                .foregroundColor(.white.opacity(urgent ? 1.0 : 0.85))
+                .lineLimit(2)
+            Spacer()
+            if urgent {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundColor(accent.opacity(0.8))
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(accent.opacity(urgent ? 0.18 : 0.10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(accent.opacity(urgent ? 0.5 : 0.25), lineWidth: 1)
+                )
+        )
     }
 }
 
