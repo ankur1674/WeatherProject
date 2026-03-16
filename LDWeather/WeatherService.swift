@@ -3,7 +3,8 @@ import SwiftUI
 import MapKit
 import Combine
 import ActivityKit
-import UserNotifications
+import WeatherKit
+@preconcurrency import UserNotifications
 import CoreLocation
 import WidgetKit // ⬅️ NEW: Required to trigger the home screen widget refresh!
 
@@ -45,6 +46,7 @@ struct HourlyWeather: Codable, Identifiable {
     let feels_like: Double
     let pop: Double?
     let wind_speed: Double
+    let wind_deg: Double?
     let weather: [WeatherDescription]
 }
 
@@ -80,13 +82,216 @@ struct AQIResponse: Codable { let list: [AQIData] }
 struct AQIData: Codable { let main: AQIMain; let components: [String: Double]; let dt: TimeInterval }
 struct AQIMain: Codable { let aqi: Int }
 
+// MARK: - OPEN-METEO MODELS + MAPPER
+private struct OpenMeteoResponse: Decodable {
+    let latitude:           Double
+    let longitude:          Double
+    let timezone:           String
+    let utc_offset_seconds: Int
+    let current:            OMCurrent
+    let hourly:             OMHourly
+    let daily:              OMDaily?   // optional — HRRR call doesn't request daily
+
+    // Map WMO weather code + is_day flag → OpenWeather icon string
+    static func wmoIcon(_ code: Int, isDay: Bool) -> String {
+        let d = isDay ? "d" : "n"
+        switch code {
+        case 0, 1:        return "01\(d)"
+        case 2:           return "02\(d)"
+        case 3:           return "03\(d)"
+        case 45, 48:      return "50\(d)"
+        case 51, 53, 55:  return "09\(d)"
+        case 56, 57:      return "09\(d)"
+        case 61, 63, 65:  return "10\(d)"
+        case 66, 67:      return "13\(d)"
+        case 71, 73, 75, 77: return "13\(d)"
+        case 80, 81, 82:  return "09\(d)"
+        case 85, 86:      return "13\(d)"
+        case 95:          return "11\(d)"
+        case 96, 99:      return "11\(d)"
+        default:          return "03\(d)"
+        }
+    }
+
+    static func wmoDescription(_ code: Int) -> String {
+        switch code {
+        case 0:        return "clear sky"
+        case 1:        return "mainly clear"
+        case 2:        return "partly cloudy"
+        case 3:        return "overcast"
+        case 45, 48:   return "fog"
+        case 51, 53:   return "light drizzle"
+        case 55:       return "drizzle"
+        case 61, 63:   return "rain"
+        case 65:       return "heavy rain"
+        case 71, 73:   return "snow"
+        case 75:       return "heavy snow"
+        case 77:       return "snow grains"
+        case 80, 81:   return "rain showers"
+        case 82:       return "heavy showers"
+        case 85, 86:   return "snow showers"
+        case 95:       return "thunderstorm"
+        case 96, 99:   return "thunderstorm with hail"
+        default:       return "unknown"
+        }
+    }
+
+    // ISO8601 date string → Unix TimeInterval
+    // Parse Open-Meteo local-time strings (no timezone suffix) using the response's utc_offset_seconds
+    static func iso(_ s: String, utcOffset: Int = 0) -> TimeInterval {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        // Try datetime format first e.g. "2026-03-13T18:00"
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        if let d = f.date(from: s) {
+            // String is local time — subtract offset to get UTC
+            return d.timeIntervalSince1970 - Double(utcOffset)
+        }
+        // Date-only e.g. "2026-03-13"
+        f.dateFormat = "yyyy-MM-dd"
+        return (f.date(from: s)?.timeIntervalSince1970 ?? 0) - Double(utcOffset)
+    }
+
+    func toOneCallResponse(dailyOverride: OMDaily? = nil) -> OneCallResponse {
+        let isDay  = current.is_day == 1
+        let offset = utc_offset_seconds
+        // Sunrise/sunset: prefer dailyOverride (GFS) since HRRR call has no daily
+        let srSrc  = dailyOverride ?? daily
+        let currentWeather = CurrentWeather(
+            dt:         Date().timeIntervalSince1970,
+            sunrise:    srSrc?.sunrise.first.map { Self.iso($0, utcOffset: offset) } ?? nil,
+            sunset:     srSrc?.sunset.first.map  { Self.iso($0, utcOffset: offset) } ?? nil,
+            temp:       current.temperature_2m,
+            feels_like: current.apparent_temperature,
+            wind_speed: current.wind_speed_10m,
+            weather:    [WeatherDescription(
+                description: Self.wmoDescription(current.weather_code),
+                icon:        Self.wmoIcon(current.weather_code, isDay: isDay)
+            )]
+        )
+
+        // Build hourly from HRRR (capped at 48hrs)
+        // Filter to only future hours from now
+        let now = Date().timeIntervalSince1970
+        let allHourly: [HourlyWeather] = hourly.time.indices.compactMap { i in
+            let ts = Self.iso(hourly.time[i], utcOffset: offset)
+            guard ts >= now - 3600 else { return nil } // skip past hours
+            let code = hourly.weather_code[i]
+            let hr = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: ts))
+            let dayHour = hr >= 6 && hr < 21
+            return HourlyWeather(
+                dt:         ts,
+                temp:       hourly.temperature_2m[i],
+                feels_like: hourly.apparent_temperature[i],
+                pop:        Double(hourly.precipitation_probability[i]) / 100.0,
+                wind_speed: hourly.wind_speed_10m[i],
+                wind_deg:   Double(hourly.wind_direction_10m[i]),
+                weather:    [WeatherDescription(
+                    description: Self.wmoDescription(code),
+                    icon:        Self.wmoIcon(code, isDay: dayHour)
+                )]
+            )
+        }
+        let hourlyWeather = Array(allHourly.prefix(48))
+
+        // Build daily — use GFS override if provided, else fall back to self.daily
+        guard let src = dailyOverride ?? daily else {
+            // No daily data at all — return with empty daily
+            return OneCallResponse(lat: latitude, lon: longitude, timezone: timezone,
+                                   timezone_offset: utc_offset_seconds, current: currentWeather,
+                                   hourly: hourlyWeather, daily: [], alerts: nil)
+        }
+        let dayCount = min(src.time.count, 7)
+        let dailyWeather: [DailyWeather] = (0..<dayCount).map { i in
+            let code = src.weather_code[i]
+            return DailyWeather(
+                dt:         Self.iso(src.time[i],    utcOffset: offset),
+                sunrise:    Self.iso(src.sunrise[i], utcOffset: offset),
+                sunset:     Self.iso(src.sunset[i],  utcOffset: offset),
+                temp:       DailyTemp(
+                    min: src.temperature_2m_min[i],
+                    max: src.temperature_2m_max[i],
+                    day: src.temperature_2m_mean[i]
+                ),
+                pop:        Double(src.precipitation_probability_max[i]) / 100.0,
+                wind_speed: src.wind_speed_10m_max[i],
+                uvi:        src.uv_index_max[i],
+                humidity:   src.relative_humidity_2m_mean[i],
+                moon_phase: nil,   // filled in by mergeOWMData
+                moonrise:   nil,
+                moonset:    nil,
+                weather:    [WeatherDescription(
+                    description: Self.wmoDescription(code),
+                    icon:        Self.wmoIcon(code, isDay: true)
+                )]
+            )
+        }
+
+        return OneCallResponse(
+            lat:             latitude,
+            lon:             longitude,
+            timezone:        timezone,
+            timezone_offset: utc_offset_seconds,
+            current:         currentWeather,
+            hourly:          hourlyWeather,
+            daily:           dailyWeather,
+            alerts:          nil
+        )
+    }
+}
+
+// Lightweight response for GFS daily-only call (no current/hourly fields)
+private struct OpenMeteoDailyResponse: Decodable {
+    let daily: OMDaily
+}
+
+private struct OMCurrent: Decodable {
+    let temperature_2m:      Double
+    let apparent_temperature: Double
+    let relative_humidity_2m: Int
+    let wind_speed_10m:      Double
+    let wind_direction_10m:  Int
+    let weather_code:        Int
+    let is_day:              Int
+}
+
+private struct OMHourly: Decodable {
+    let time:                     [String]
+    let temperature_2m:           [Double]
+    let apparent_temperature:     [Double]
+    let precipitation_probability:[Int]
+    let wind_speed_10m:           [Double]
+    let wind_direction_10m:       [Int]
+    let weather_code:             [Int]
+}
+
+private struct OMDaily: Decodable {
+    let time:                          [String]
+    let weather_code:                  [Int]
+    let temperature_2m_max:            [Double]
+    let temperature_2m_min:            [Double]
+    let temperature_2m_mean:           [Double]
+    let precipitation_probability_max: [Int]
+    let wind_speed_10m_max:            [Double]
+    let uv_index_max:                  [Double]
+    let relative_humidity_2m_mean:     [Int]
+    let sunrise:                       [String]
+    let sunset:                        [String]
+    let precipitation_sum:             [Double]
+}
+
 // MARK: - Network Engine
+@MainActor
 class WeatherService: ObservableObject {
     @Published var myWeather: OneCallResponse?
     @Published var herWeather: OneCallResponse?
     
     @Published var myAQIForecast: [AQIData] = []
     @Published var herAQIForecast: [AQIData] = []
+
+    // Minute-by-minute precipitation — WeatherKit only, nil for other sources
+    @Published var myMinuteForecast:  [MinuteWeather]? = nil
+    @Published var herMinuteForecast: [MinuteWeather]? = nil
 
     // Human-readable city names — kept in sync with geocoding, used in notifications
     @Published var myCity:  String = UserDefaults.standard.string(forKey: "lastMyCity")      ?? "Mississauga"
@@ -108,48 +313,326 @@ class WeatherService: ObservableObject {
     private var herLon = -87.6298
 
     func fetchAllData() async {
+        // Capture coords on MainActor before leaving
+        let lat1 = myLat, lon1 = myLon
+        let lat2 = herLat, lon2 = herLon
+
         do {
-            async let myData = fetchOneCall(lat: myLat, lon: myLon)
-            async let herData = fetchOneCall(lat: herLat, lon: herLon)
-            
-            async let myAQIData = fetchAQI(lat: myLat, lon: myLon)
-            async let herAQIData = fetchAQI(lat: herLat, lon: herLon)
-            
-            let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await (myData, herData, myAQIData, herAQIData)
-            
-            DispatchQueue.main.async {
-                self.myWeather = myNewWeather
-                self.herWeather = herNewWeather
-                self.myAQIForecast = myNewAQI.list
-                self.herAQIForecast = herNewAQI.list
-                self.updateLiveActivity()
-                self.scheduleMorningReports()
-                
-                if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
-                    sharedDefaults.set(self.myCity,  forKey: "myCity")
-                    sharedDefaults.set(self.herCity, forKey: "herCity")
-                    
-                    sharedDefaults.set(Int(myNewWeather.current.temp),       forKey: "myTemp")
-                    sharedDefaults.set(Int(herNewWeather.current.temp),      forKey: "herTemp")
-                    sharedDefaults.set(Int(myNewWeather.current.feels_like), forKey: "myFeelsLike")
-                    sharedDefaults.set(Int(herNewWeather.current.feels_like),forKey: "herFeelsLike")
-                    
-                    let myPop  = Int((myNewWeather.hourly.first?.pop  ?? 0) * 100)
-                    let herPop = Int((herNewWeather.hourly.first?.pop ?? 0) * 100)
-                    sharedDefaults.set(myPop,  forKey: "myPop")
-                    sharedDefaults.set(herPop, forKey: "herPop")
-                    
-                    sharedDefaults.set(Int(myNewWeather.current.wind_speed),  forKey: "myWind")
-                    sharedDefaults.set(Int(herNewWeather.current.wind_speed), forKey: "herWind")
-                    
-                    sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
-                    sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
-                    
-                    WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
+            let owmKey     = "bf23645eac54adfe68a946cddcbee547"
+            let sourceRaw  = UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
+
+            let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await Task.detached(priority: .userInitiated) {
+                // AQI always from OpenWeather
+                async let aqiA = WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)
+                async let aqiB = WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: owmKey)
+
+                if sourceRaw == "weather_kit" {
+                    // WeatherKit for weather, OWM for moon + AQI
+                    async let wkA  = WeatherService.staticFetchWeatherKit(lat: lat1, lon: lon1)
+                    async let wkB  = WeatherService.staticFetchWeatherKit(lat: lat2, lon: lon2)
+                    async let owmA = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: owmKey)
+                    async let owmB = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: owmKey)
+                    let (a, b, c, d, e, f) = try await (wkA, wkB, owmA, owmB, aqiA, aqiB)
+                    let merged1 = await WeatherService.mergeOWMData(base: a, owm: c)
+                    let merged2 = await WeatherService.mergeOWMData(base: b, owm: d)
+                    return (merged1, merged2, e, f)
+                } else if sourceRaw == "open_meteo" {
+                    // Open-Meteo for weather, OWM for moon + alerts
+                    async let omA  = WeatherService.staticFetchOpenMeteo(lat: lat1, lon: lon1)
+                    async let omB  = WeatherService.staticFetchOpenMeteo(lat: lat2, lon: lon2)
+                    async let owmA = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: owmKey)
+                    async let owmB = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: owmKey)
+                    let (a, b, c, d, e, f) = try await (omA, omB, owmA, owmB, aqiA, aqiB)
+                    let merged1 = await WeatherService.mergeOWMData(base: a, owm: c)
+                    let merged2 = await WeatherService.mergeOWMData(base: b, owm: d)
+                    return (merged1, merged2, e, f)
+                } else {
+                    // Pure OpenWeather
+                    async let owmA = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: owmKey)
+                    async let owmB = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: owmKey)
+                    let (a, b, c, d) = try await (owmA, owmB, aqiA, aqiB)
+                    return (a, b, c, d)
                 }
+            }.value
+
+            // Back on MainActor — update published properties
+            myWeather      = myNewWeather
+            herWeather     = herNewWeather
+            myAQIForecast  = myNewAQI.list
+            herAQIForecast = herNewAQI.list
+
+            // Fetch minute forecast for both locations — WeatherKit only
+            if sourceRaw == "weather_kit" {
+                async let mineMin = WeatherService.staticFetchMinuteForecast(lat: lat1, lon: lon1)
+                async let hersMin = WeatherService.staticFetchMinuteForecast(lat: lat2, lon: lon2)
+                let (myMin, herMin) = await (mineMin, hersMin)
+                myMinuteForecast  = myMin
+                herMinuteForecast = herMin
+            } else {
+                myMinuteForecast  = nil
+                herMinuteForecast = nil
             }
-            
-        } catch { print("API 3.0 Fetch Failed: \(error.localizedDescription)") }
+            updateLiveActivity()
+            scheduleMorningReports()
+
+            if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
+                sharedDefaults.set(myCity,  forKey: "myCity")
+                sharedDefaults.set(herCity, forKey: "herCity")
+                sharedDefaults.set(Int(myNewWeather.current.temp),        forKey: "myTemp")
+                sharedDefaults.set(Int(herNewWeather.current.temp),       forKey: "herTemp")
+                sharedDefaults.set(Int(myNewWeather.current.feels_like),  forKey: "myFeelsLike")
+                sharedDefaults.set(Int(herNewWeather.current.feels_like), forKey: "herFeelsLike")
+                let myPop  = Int((myNewWeather.hourly.first?.pop  ?? 0) * 100)
+                let herPop = Int((herNewWeather.hourly.first?.pop ?? 0) * 100)
+                sharedDefaults.set(myPop,  forKey: "myPop")
+                sharedDefaults.set(herPop, forKey: "herPop")
+                sharedDefaults.set(Int(myNewWeather.current.wind_speed),  forKey: "myWind")
+                sharedDefaults.set(Int(herNewWeather.current.wind_speed), forKey: "herWind")
+                sharedDefaults.set(myNewAQI.list.first?.main.aqi  ?? 1, forKey: "myAQI")
+                sharedDefaults.set(herNewAQI.list.first?.main.aqi ?? 1, forKey: "herAQI")
+                sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
+                sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
+                WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
+            }
+        } catch {
+            print("API 3.0 Fetch Failed: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - WeatherKit Fetch + Mapper
+    // Uses Apple's native WeatherKit framework — no API key needed, 500k calls/month free
+    // Moon phase not available in WeatherKit — merged from OpenWeather after
+    static func staticFetchWeatherKit(lat: Double, lon: Double) async throws -> OneCallResponse {
+        let location  = CLLocation(latitude: lat, longitude: lon)
+        // Use WeatherKit.WeatherService() instance — avoid clash with our class name
+        let wkService = WeatherKit.WeatherService()
+
+        // Single call returning a tuple — order matches the including: parameters
+        let weather = try await wkService.weather(
+            for: location,
+            including: .current, .daily, .hourly
+        )
+        let cur    = weather.0                          // CurrentWeather
+        let daily  = weather.1                          // Forecast<DayWeather>
+        let hourly = weather.2                          // Forecast<HourWeather>
+
+        // Map WeatherCondition → OpenWeather icon code
+        func wkIcon(_ condition: WeatherCondition, isDaytime: Bool) -> String {
+            let d = isDaytime ? "d" : "n"
+            switch condition {
+            case .clear, .mostlyClear:                       return "01\(d)"
+            case .partlyCloudy:                              return "02\(d)"
+            case .mostlyCloudy, .cloudy:                     return "03\(d)"
+            case .foggy, .haze, .smoky, .blowingDust:        return "50\(d)"
+            case .breezy, .windy:                            return "03\(d)"
+            case .drizzle, .freezingDrizzle:                 return "09\(d)"
+            case .rain, .heavyRain, .sunShowers:             return "10\(d)"
+            case .freezingRain, .sleet, .wintryMix:          return "13\(d)"
+            case .snow, .heavySnow, .blizzard,
+                 .flurries, .sunFlurries, .blowingSnow:      return "13\(d)"
+            case .isolatedThunderstorms, .scatteredThunderstorms,
+                 .thunderstorms, .strongStorms:              return "11\(d)"
+            case .hurricane, .tropicalStorm:                 return "11\(d)"
+            default:                                         return "03\(d)"
+            }
+        }
+
+        // Build CurrentWeather — WeatherKit temp is already a Measurement<UnitTemperature>
+        // .value gives the value in the default unit (Celsius on metric devices)
+        // To guarantee Celsius we convert explicitly
+        let currentWeather = CurrentWeather(
+            dt:         Date().timeIntervalSince1970,
+            sunrise:    daily.forecast.first?.sun.sunrise?.timeIntervalSince1970,
+            sunset:     daily.forecast.first?.sun.sunset?.timeIntervalSince1970,
+            temp:       cur.temperature.converted(to: .celsius).value,
+            feels_like: cur.apparentTemperature.converted(to: .celsius).value,
+            wind_speed: cur.wind.speed.converted(to: .kilometersPerHour).value,
+            weather:    [WeatherDescription(
+                description: cur.condition.description,
+                icon:        wkIcon(cur.condition, isDaytime: cur.isDaylight)
+            )]
+        )
+
+        // Build hourly — cap at 48 hours from now
+        let now = Date()
+        let hourlyWeather: [HourlyWeather] = hourly.forecast
+            .filter { $0.date >= now }
+            .prefix(48)
+            .map { h in
+                HourlyWeather(
+                    dt:         h.date.timeIntervalSince1970,
+                    temp:       h.temperature.converted(to: .celsius).value,
+                    feels_like: h.apparentTemperature.converted(to: .celsius).value,
+                    pop:        h.precipitationChance,
+                    wind_speed: h.wind.speed.converted(to: .kilometersPerHour).value,
+                    wind_deg:   h.wind.direction.converted(to: .degrees).value,
+                    weather:    [WeatherDescription(
+                        description: h.condition.description,
+                        icon:        wkIcon(h.condition, isDaytime: h.isDaylight)
+                    )]
+                )
+            }
+
+        // Build daily — cap at 7 days
+        let dailyWeather: [DailyWeather] = daily.forecast.prefix(7).map { d in
+            DailyWeather(
+                dt:         d.date.timeIntervalSince1970,
+                sunrise:    d.sun.sunrise?.timeIntervalSince1970,
+                sunset:     d.sun.sunset?.timeIntervalSince1970,
+                temp:       DailyTemp(
+                    min: d.lowTemperature.converted(to: .celsius).value,
+                    max: d.highTemperature.converted(to: .celsius).value,
+                    day: d.highTemperature.converted(to: .celsius).value
+                ),
+                pop:        d.precipitationChance,
+                wind_speed: d.wind.speed.converted(to: .kilometersPerHour).value,
+                uvi:        Double(d.uvIndex.value),
+                humidity:   Int(cur.humidity * 100),
+                moon_phase: nil,   // not in WeatherKit — merged from OWM
+                moonrise:   nil,
+                moonset:    nil,
+                weather:    [WeatherDescription(
+                    description: d.condition.description,
+                    icon:        wkIcon(d.condition, isDaytime: true)
+                )]
+            )
+        }
+
+        // Get the correct timezone for the requested location using CLGeocoder
+        var locationTimezone = TimeZone.current
+        let geocoder = CLGeocoder()
+        if let placemarks = try? await geocoder.reverseGeocodeLocation(location),
+           let tz = placemarks.first?.timeZone {
+            locationTimezone = tz
+        }
+
+        // Skip mapping WeatherKit alerts — alerts are merged from OpenWeather via mergeOWMData
+        // WeatherKit alert Swift API properties vary by SDK version and alerts require countryCode
+
+        return OneCallResponse(
+            lat:             lat,
+            lon:             lon,
+            timezone:        locationTimezone.identifier,
+            timezone_offset: locationTimezone.secondsFromGMT(),
+            current:         currentWeather,
+            hourly:          hourlyWeather,
+            daily:           dailyWeather,
+            alerts:          nil  // merged from OWM via mergeOWMData
+        )
+    }
+
+    // Minute-by-minute precipitation for next ~60 mins — WeatherKit only
+    // Returns nil silently if unavailable for the region
+    static func staticFetchMinuteForecast(lat: Double, lon: Double) async -> [MinuteWeather]? {
+        let location  = CLLocation(latitude: lat, longitude: lon)
+        let wkService = WeatherKit.WeatherService()
+        do {
+            let forecast = try await wkService.weather(for: location, including: .minute)
+            return forecast?.forecast.map { $0 }
+        } catch {
+            // Minute forecast unavailable in this region — fail silently
+            return nil
+        }
+    }
+
+    // Static helpers so Task.detached closure can call them without capturing self (which is MainActor)
+    private static func staticFetchOneCall(lat: Double, lon: Double, key: String) async throws -> OneCallResponse {
+        let urlString = "https://api.openweathermap.org/data/3.0/onecall?lat=\(lat)&lon=\(lon)&units=metric&exclude=minutely&appid=\(key)"
+        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(OneCallResponse.self, from: data)
+    }
+
+    private static func staticFetchAQI(lat: Double, lon: Double, key: String) async throws -> AQIResponse {
+        let urlString = "https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=\(lat)&lon=\(lon)&appid=\(key)"
+        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(AQIResponse.self, from: data)
+    }
+
+    // MARK: - Open-Meteo Fetch + Mapper
+    // Fetches from Open-Meteo and maps into OneCallResponse so all UI code stays unchanged.
+    // Uses HRRR (1hr updates, 3km resolution) for current + hourly (best for N.America short-term)
+    // Uses GFS for daily forecast (HRRR only covers 48hrs, GFS covers 7 days)
+    // moon_phase, alerts kept from OpenWeather and merged in after.
+    static func staticFetchOpenMeteo(lat: Double, lon: Double) async throws -> OneCallResponse {
+        // ── HRRR call: current + hourly (48hrs, high resolution) ──────────────
+        var hrrrComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        hrrrComps.queryItems = [
+            .init(name: "latitude",        value: "\(lat)"),
+            .init(name: "longitude",       value: "\(lon)"),
+            .init(name: "timezone",        value: "auto"),
+            .init(name: "models",          value: "gfs_hrrr"),          // HRRR model
+            .init(name: "forecast_days",   value: "2"),                 // HRRR covers 48hrs
+            .init(name: "current",         value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
+            .init(name: "hourly",          value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
+            .init(name: "wind_speed_unit", value: "kmh"),
+        ]
+
+        // ── GFS call: daily 7-day forecast ────────────────────────────────────
+        var gfsComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        gfsComps.queryItems = [
+            .init(name: "latitude",        value: "\(lat)"),
+            .init(name: "longitude",       value: "\(lon)"),
+            .init(name: "timezone",        value: "auto"),
+            .init(name: "models",          value: "gfs_seamless"),      // GFS for 7-day
+            .init(name: "forecast_days",   value: "7"),
+            .init(name: "daily",           value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
+            .init(name: "wind_speed_unit", value: "kmh"),
+        ]
+
+        guard let hrrrURL = hrrrComps.url, let gfsURL = gfsComps.url else { throw URLError(.badURL) }
+
+        let hrrrReq: URLRequest = { var r = URLRequest(url: hrrrURL); r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
+        let gfsReq:  URLRequest = { var r = URLRequest(url: gfsURL);  r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
+
+        // Fetch both in parallel
+        async let hrrrFetch = URLSession.shared.data(for: hrrrReq)
+        async let gfsFetch  = URLSession.shared.data(for: gfsReq)
+        let (hrrrData, _) = try await hrrrFetch
+        let (gfsData, _)  = try await gfsFetch
+
+        let hrrrRaw = try JSONDecoder().decode(OpenMeteoResponse.self, from: hrrrData)
+        let gfsRaw  = try JSONDecoder().decode(OpenMeteoDailyResponse.self, from: gfsData)
+
+        return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily)
+    }
+
+    // Merge moon_phase + alerts from OpenWeather into an Open-Meteo OneCallResponse
+    static func mergeOWMData(base: OneCallResponse, owm: OneCallResponse) async -> OneCallResponse {
+        // Rebuild daily array with moon data from OWM
+        let merged = zip(base.daily, owm.daily).map { (omDay, owmDay) -> DailyWeather in
+            DailyWeather(
+                dt:         omDay.dt,
+                sunrise:    omDay.sunrise,
+                sunset:     omDay.sunset,
+                temp:       omDay.temp,
+                pop:        omDay.pop,
+                wind_speed: omDay.wind_speed,
+                uvi:        omDay.uvi,
+                humidity:   omDay.humidity,
+                moon_phase: owmDay.moon_phase,
+                moonrise:   owmDay.moonrise,
+                moonset:    owmDay.moonset,
+                weather:    omDay.weather
+            )
+        }
+        return OneCallResponse(
+            lat:             base.lat,
+            lon:             base.lon,
+            timezone:        base.timezone,
+            timezone_offset: base.timezone_offset,
+            current:         base.current,
+            hourly:          base.hourly,
+            daily:           merged,
+            alerts:          owm.alerts
+        )
     }
     
     private func fetchOneCall(lat: Double, lon: Double) async throws -> OneCallResponse {
@@ -292,14 +775,12 @@ class WeatherService: ObservableObject {
 
                 // Persist the clean display name (use locality if available, else the query)
                 let displayName = mapItem.placemark.locality ?? cityName
-                DispatchQueue.main.async {
-                    if isMe {
-                        self.myCity = displayName
-                        UserDefaults.standard.set(displayName, forKey: "lastMyCity")
-                    } else {
-                        self.herCity = displayName
-                        UserDefaults.standard.set(displayName, forKey: "lastHerCity")
-                    }
+                if isMe {
+                    self.myCity = displayName
+                    UserDefaults.standard.set(displayName, forKey: "lastMyCity")
+                } else {
+                    self.herCity = displayName
+                    UserDefaults.standard.set(displayName, forKey: "lastHerCity")
                 }
 
                 await fetchAllData()
