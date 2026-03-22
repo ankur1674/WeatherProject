@@ -304,12 +304,84 @@ class WeatherService: ObservableObject {
         didSet { UserDefaults.standard.set(favoriteLocations, forKey: "favoriteLocations") }
     }
     
+    // MARK: - GPS Engine
+    let locationManager = LocationManager()
+    private var locationCancellable: AnyCancellable?
+    @Published var locationDenied: Bool = false
+    @Published var isLocating: Bool = false
+    @Published var lastGPSUpdate: Date = .distantPast   // lets UI react to every fix
+
+    init() {
+        // Restore saved coords so we don't start at hardcoded defaults
+        if UserDefaults.standard.object(forKey: "lastMyLat") != nil {
+            myLat = UserDefaults.standard.double(forKey: "lastMyLat")
+            myLon = UserDefaults.standard.double(forKey: "lastMyLon")
+        }
+        if UserDefaults.standard.object(forKey: "lastHerLat") != nil {
+            herLat = UserDefaults.standard.double(forKey: "lastHerLat")
+            herLon = UserDefaults.standard.double(forKey: "lastHerLon")
+        }
+
+        // Subscribe to GPS updates → reverse geocode → update myLat/myLon → fetch weather
+        locationCancellable = locationManager.$location
+            .compactMap { $0 }                       // ignore nil
+            .sink { [weak self] newLocation in
+                guard let self else { return }
+                let coord = newLocation.coordinate
+                self.myLat = coord.latitude
+                self.myLon = coord.longitude
+                self.isLocating = false
+                self.lastGPSUpdate = Date()
+
+                // Persist raw coords so next cold-launch has them
+                UserDefaults.standard.set(coord.latitude,  forKey: "lastMyLat")
+                UserDefaults.standard.set(coord.longitude, forKey: "lastMyLon")
+
+                // Reverse geocode → city name
+                CLGeocoder().reverseGeocodeLocation(newLocation) { placemarks, _ in
+                    if let city = placemarks?.first?.locality {
+                        DispatchQueue.main.async {
+                            self.myCity = city
+                            UserDefaults.standard.set(city, forKey: "lastMyCity")
+                        }
+                    }
+                }
+
+                // Kick off weather fetch
+                Task { @MainActor in
+                    await self.fetchAllData()
+                }
+            }
+
+        // ⚠️ Do NOT call locationManager.requestLocation() here!
+        // requestWhenInUseAuthorization() gets silently ignored if called before
+        // the app's first window is visible. Call requestLocationPermission()
+        // from .onAppear or .task in the UI instead.
+
+        // Mirror authorization status → locationDenied
+        locationManager.$authorizationStatus
+            .map { $0 == .denied || $0 == .restricted }
+            .assign(to: &$locationDenied)
+    }
+
+    /// Convenience wrapper so UI code doesn't need to reach into locationManager
+    func requestLocationPermission() {
+        isLocating = true
+        locationManager.requestLocation()
+    }
+
+    /// Alias used by LocatingCard / CityActionSheet
+    func detectMyLocation() {
+        isLocating = true
+        locationManager.requestLocation()
+    }
+    
     // ⚠️ IMPORTANT: Paste your actual OpenWeather API key here
     private let apiKey = "bf23645eac54adfe68a946cddcbee547"
     
-    private var myLat = 43.5890       // Mississauga
+    private var myLat = 43.5890       // Mississauga (fallback)
     private var myLon = -79.6441
-    private var herLat = 41.8781      // Chicago
+    private var herLat = 41.8781      // Chicago (fallback)
     private var herLon = -87.6298
 
     func fetchAllData() async {
@@ -819,4 +891,44 @@ func haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double) -> Int 
     let a = sin(dLat/2) * sin(dLat/2) + cos(lat1 * .pi / 180.0) * cos(lat2 * .pi / 180.0) * sin(dLon/2) * sin(dLon/2)
     let c = 2 * atan2(sqrt(a), sqrt(1-a))
     return Int(r * c)
+}
+
+// MARK: - CORE LOCATION MANAGER
+class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+    let manager = CLLocationManager()
+    
+    @Published var location: CLLocation?
+    @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
+    
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer // Saves battery
+        self.authorizationStatus = manager.authorizationStatus
+    }
+    
+    func requestLocation() {
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization() // ⬅️ THIS TRIGGERS THE PROMPT!
+        }
+        manager.requestLocation()
+    }
+    
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        DispatchQueue.main.async {
+            self.authorizationStatus = manager.authorizationStatus
+            if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+                manager.requestLocation()
+            }
+        }
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let loc = locations.last else { return }
+        DispatchQueue.main.async { self.location = loc }
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        print("CoreLocation failed: \(error.localizedDescription)")
+    }
 }

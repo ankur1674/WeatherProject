@@ -1,4 +1,5 @@
 import SwiftUI
+import WeatherKit
 import SpriteKit
 import MapKit
 import Combine
@@ -6,7 +7,7 @@ import ActivityKit
 import LinkPresentation
 import Charts
 import UIKit
-import WeatherKit
+import CoreLocation
 
 // MARK: - CACHED FORMATTERS
 // DateFormatter is extremely expensive to create — never instantiate inline
@@ -68,14 +69,36 @@ enum Fmt {
 // MARK: - DESIGN TOKENS
 // Single source of truth for the Aurora / Frosted Glass palette
 extension Color {
-    // Sky accent — your side
+    // Sky accent — your side (default)
     static let skyBlue   = Color(red: 0.45, green: 0.78, blue: 1.00)
-    // Rose accent — partner side
+    // Rose accent — partner side (default)
     static let roseLight = Color(red: 1.00, green: 0.60, blue: 0.75)
     // Warm gold — UV / sunshine
     static let sunGold   = Color(red: 1.00, green: 0.85, blue: 0.40)
     // Mint — humidity
     static let auroMint  = Color(red: 0.40, green: 0.95, blue: 0.80)
+
+    // MARK: Hex support for accent color persistence
+    init(hex: String) {
+        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6, let val = UInt64(h, radix: 16) else {
+            self = .white; return
+        }
+        self.init(
+            red:   Double((val >> 16) & 0xFF) / 255,
+            green: Double((val >>  8) & 0xFF) / 255,
+            blue:  Double( val        & 0xFF) / 255
+        )
+    }
+
+    func toHex() -> String {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "%02X%02X%02X",
+                      Int(r * 255), Int(g * 255), Int(b * 255))
+    }
 }
 
 // MARK: - GLOBAL ENUMS
@@ -117,8 +140,8 @@ enum ComparisonMetric: String, CaseIterable {
 // MARK: - ROUTER
 struct ContentView: View {
     @StateObject private var weatherService = WeatherService()
-    @State private var mySearchQuery  = UserDefaults.standard.string(forKey: "lastMyCity")  ?? "Mississauga"
-    @State private var herSearchQuery = UserDefaults.standard.string(forKey: "lastHerCity") ?? "Chicago"
+    @State private var mySearchQuery  = UserDefaults.standard.string(forKey: "lastMyCity")  ?? ""
+    @State private var herSearchQuery = UserDefaults.standard.string(forKey: "lastHerCity") ?? ""
     @State private var selectedTab    = 0
     @AppStorage("onboardingDone") private var onboardingDone = false
 
@@ -165,14 +188,23 @@ struct DashboardView: View {
     @Binding var mySearchQuery:  String
     @Binding var herSearchQuery: String
 
-    @AppStorage("useFahrenheit") private var useImperial = false
-    @AppStorage("myName")        private var myName      = "Me"
-    @AppStorage("partnerName")   private var partnerName = "Them"
-    @AppStorage("weatherSource") private var weatherSourceRaw = WeatherSource.openMeteo.rawValue
+    @AppStorage("useFahrenheit")      private var useImperial       = false
+    @AppStorage("myName")             private var myName            = "Me"
+    @AppStorage("partnerName")        private var partnerName       = "Them"
+    @AppStorage("weatherSource")      private var weatherSourceRaw  = WeatherSource.openMeteo.rawValue
+    @AppStorage("myAccentColorHex")   private var myAccentHex       = "73C7FF"
+    @AppStorage("partnerAccentHex")   private var partnerAccentHex  = "FF99BF"
+
+    // Cached — recomputed only when hex strings change, not on every render
+    @State private var myAccent:      Color = Color(hex: "73C7FF")
+    @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     @State private var showAQIDetails  = false
     @State private var showRainDetails = false
     @State private var showWindDetails = false
+    @State private var rainStartWithHer = false
+    @State private var windStartWithHer = false
+    @State private var showAlerts      = false
     @State private var planeRotation: Double = 0
     @State private var showMyVibe      = false
     @State private var showHerVibe     = false
@@ -180,6 +212,8 @@ struct DashboardView: View {
     @State private var activeMetric: ComparisonMetric = .temp
     @State private var showShareSheet   = false
     @State private var shareImage: UIImage? = nil
+    @State private var showLocationDenied = false
+    @State private var gpsSuccess = false
     @Namespace private var animation
 
     var body: some View {
@@ -189,8 +223,12 @@ struct DashboardView: View {
                 VStack(spacing: 14) {
                     headerSection
                     alertsSection
-                    if weatherService.myWeather == nil {
+                    if weatherService.myCity.isEmpty {
+                        LocatingCard()
+                    } else if weatherService.myWeather == nil {
                         SkeletonHeroCard()
+                    } else if weatherService.herCity.isEmpty {
+                        NoPartnerCityCard()
                     } else {
                         unifiedHeroCard
                     }
@@ -262,7 +300,8 @@ struct DashboardView: View {
                                 myForecast: weatherService.myWeather?.hourly ?? [],
                                 herForecast: weatherService.herWeather?.hourly ?? [],
                                 myOffset: weatherService.myWeather?.timezone_offset ?? 0,
-                                herOffset: weatherService.herWeather?.timezone_offset ?? 0)
+                                herOffset: weatherService.herWeather?.timezone_offset ?? 0,
+                                startWithHer: rainStartWithHer)
                     .presentationDetents([.fraction(0.6)])
             }
             .sheet(isPresented: $showWindDetails) {
@@ -270,11 +309,34 @@ struct DashboardView: View {
                                 myForecast: weatherService.myWeather?.hourly ?? [],
                                 herForecast: weatherService.herWeather?.hourly ?? [],
                                 myOffset: weatherService.myWeather?.timezone_offset ?? 0,
-                                herOffset: weatherService.herWeather?.timezone_offset ?? 0)
+                                herOffset: weatherService.herWeather?.timezone_offset ?? 0,
+                                startWithHer: windStartWithHer)
                     .presentationDetents([.fraction(0.6)])
             }
         }
         .task { await weatherService.fetchAllData() }
+        .onAppear {
+            myAccent      = Color(hex: myAccentHex)
+            partnerAccent = Color(hex: partnerAccentHex)
+        }
+        .onChange(of: myAccentHex)      { myAccent      = Color(hex: $0) }
+        .onChange(of: partnerAccentHex) { partnerAccent = Color(hex: $0) }
+        .onReceive(weatherService.$myCity) { city in
+            if !city.isEmpty { mySearchQuery = city }
+        }
+        .onReceive(weatherService.$locationDenied) { denied in
+            if denied { showLocationDenied = true }
+        }
+        .alert("Location Access Needed", isPresented: $showLocationDenied) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("OurSky needs your location to show your local weather. Please enable it in Settings.")
+        }
         .sheet(isPresented: $showShareSheet) {
             if let img = shareImage {
                 ShareSheet(image: img, title: "OurSky — \(mySearchQuery) & \(herSearchQuery)")
@@ -354,6 +416,36 @@ struct DashboardView: View {
                 .font(.system(size: 28, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
             Spacer()
+            // GPS button — tap to re-detect my location
+            Button(action: {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                weatherService.requestLocationPermission()
+            }) {
+                ZStack {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundColor(.green)
+                        .opacity(gpsSuccess ? 1 : 0)
+                        .scaleEffect(gpsSuccess ? 1 : 0.3)
+                    Image(systemName: weatherService.isLocating ? "circle.dotted" : "location.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(myAccent)
+                        .opacity(gpsSuccess ? 0 : 1)
+                        .rotationEffect(.degrees(weatherService.isLocating ? 360 : 0))
+                        .animation(weatherService.isLocating ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: weatherService.isLocating)
+                }
+                .frame(width: 32, height: 32)
+                .background(.ultraThinMaterial)
+                .clipShape(Circle())
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: gpsSuccess)
+            }
+            .onReceive(weatherService.$lastGPSUpdate) { date in
+                guard date != .distantPast else { return }
+                gpsSuccess = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    withAnimation { gpsSuccess = false }
+                }
+            }
             if let badge = connectionBadge {
                 HStack(spacing: 5) {
                     Image(systemName: badge.icon).foregroundColor(badge.color).font(.system(size: 11))
@@ -398,20 +490,56 @@ struct DashboardView: View {
     @ViewBuilder var alertsSection: some View {
         let myAlerts  = weatherService.myWeather?.alerts  ?? []
         let herAlerts = weatherService.herWeather?.alerts ?? []
-        let allAlerts: [(alert: AlertWeather, city: String, accentColor: Color)] =
-            myAlerts.map  { ($0, weatherService.myCity,  .skyBlue)  } +
-            herAlerts.map { ($0, weatherService.herCity, .roseLight) }
+        let allAlerts: [(alert: AlertWeather, city: String, accentColor: Color, isMine: Bool)] =
+            myAlerts.map  { ($0, weatherService.myCity,  myAccent,      true)  } +
+            herAlerts.map { ($0, weatherService.herCity, partnerAccent, false) }
 
         if !allAlerts.isEmpty {
-            VStack(spacing: 8) {
-                ForEach(allAlerts, id: \.alert.id) { item in
-                    WeatherAlertBanner(alert: item.alert, cityName: item.city, accentColor: item.accentColor,
-                                       timezoneOffset: item.accentColor == .skyBlue
-                                           ? (weatherService.myWeather?.timezone_offset ?? 0)
-                                           : (weatherService.herWeather?.timezone_offset ?? 0))
+            VStack(spacing: 6) {
+                // Collapsed pill — always visible when alerts exist
+                Button(action: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        showAlerts.toggle()
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.yellow)
+                        Text("\(allAlerts.count) weather alert\(allAlerts.count > 1 ? "s" : "")")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.85))
+                        Spacer()
+                        Image(systemName: showAlerts ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white.opacity(0.4))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Color.yellow.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.yellow.opacity(0.25), lineWidth: 1))
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                // Expanded alert banners
+                if showAlerts {
+                    VStack(spacing: 8) {
+                        ForEach(allAlerts, id: \.alert.id) { item in
+                            WeatherAlertBanner(
+                                alert: item.alert,
+                                cityName: item.city,
+                                accentColor: item.accentColor,
+                                timezoneOffset: item.isMine
+                                    ? (weatherService.myWeather?.timezone_offset ?? 0)
+                                    : (weatherService.herWeather?.timezone_offset ?? 0)
+                            )
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
 
@@ -422,7 +550,8 @@ struct DashboardView: View {
                                 weather: weatherService.myWeather,
                                 showVibe: $showMyVibe,
                                 myName: myName, partnerName: partnerName,
-                                useImperial: useImperial, showFeelsLike: showFeelsLike)
+                                useImperial: useImperial, showFeelsLike: showFeelsLike,
+                                myAccent: myAccent, partnerAccent: partnerAccent)
 
                 // Distance divider
                 HStack(spacing: 8) {
@@ -450,7 +579,8 @@ struct DashboardView: View {
                                 weather: weatherService.herWeather,
                                 showVibe: $showHerVibe,
                                 myName: myName, partnerName: partnerName,
-                                useImperial: useImperial, showFeelsLike: showFeelsLike)
+                                useImperial: useImperial, showFeelsLike: showFeelsLike,
+                                myAccent: myAccent, partnerAccent: partnerAccent)
 
                 // Debug source label
                 let sourceName = weatherSourceRaw == "weather_kit" ? "Apple WeatherKit"
@@ -485,7 +615,7 @@ struct DashboardView: View {
                 .padding(16)
                 .background(
                     LinearGradient(
-                        colors: [Color.roseLight.opacity(0.45), Color.skyBlue.opacity(0.35)],
+                        colors: [partnerAccent.opacity(0.45), myAccent.opacity(0.35)],
                         startPoint: .leading, endPoint: .trailing
                     )
                 )
@@ -500,7 +630,7 @@ struct DashboardView: View {
     var sunArcsSection: some View {
         HStack(spacing: 0) {
             SunArcView(title: "\(myName.uppercased())'S SKY",
-                       accentColor: .skyBlue,
+                       accentColor: myAccent,
                        sunrise:  weatherService.myWeather?.current.sunrise ?? 0,
                        sunset:   weatherService.myWeather?.current.sunset  ?? 0,
                        timezoneOffset: weatherService.myWeather?.timezone_offset ?? 0,
@@ -510,7 +640,7 @@ struct DashboardView: View {
                        nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
             Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 12)
             SunArcView(title: "\(partnerName.uppercased())'S SKY",
-                       accentColor: .roseLight,
+                       accentColor: partnerAccent,
                        sunrise:  weatherService.herWeather?.current.sunrise ?? 0,
                        sunset:   weatherService.herWeather?.current.sunset  ?? 0,
                        timezoneOffset: weatherService.herWeather?.timezone_offset ?? 0,
@@ -535,20 +665,20 @@ struct DashboardView: View {
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
-                Button(action: { showRainDetails.toggle() }) {
+                Button(action: { rainStartWithHer = herPop > myPop; showRainDetails.toggle() }) {
                     GlassSquareView(
                         icon: "drop.fill", title: "RAIN",
                         myValue:  "\(Int(myPop * 100))%",
                         herValue: "\(Int(herPop * 100))%",
                         myCity:   mySearchQuery,
                         herCity:  herSearchQuery,
-                        accentColor: .skyBlue,
+                        accentColor: myAccent,
                         myDetail:    rainBarData,
                         herDetail:   herRainBarData,
                         showHerFirst: herPop > myPop
                     )
                 }.buttonStyle(PlainButtonStyle())
-                Button(action: { showWindDetails.toggle() }) {
+                Button(action: { windStartWithHer = herWind > myWind; showWindDetails.toggle() }) {
                     GlassSquareView(
                         icon: "wind", title: "WIND",
                         myValue:  formatWind(myWind),
@@ -611,7 +741,8 @@ struct DashboardView: View {
             herHourly: weatherService.herWeather?.hourly ?? [],
             myOffset: weatherService.myWeather?.timezone_offset ?? 0,
             herOffset: weatherService.herWeather?.timezone_offset ?? 0,
-            showFeelsLike: showFeelsLike, useImperial: useImperial
+            showFeelsLike: showFeelsLike, useImperial: useImperial,
+            myAccent: myAccent, partnerAccent: partnerAccent
         )
     }
 
@@ -627,7 +758,8 @@ struct DashboardView: View {
                 offset: weatherService.myWeather?.timezone_offset ?? 0,
                 activeMetric: $activeMetric, useImperial: useImperial,
                 sharedWeatherMatch: sharedWeatherMatch,
-                animation: animation
+                animation: animation,
+                myAccent: myAccent, partnerAccent: partnerAccent
             )
         }
     }
@@ -639,7 +771,8 @@ struct DashboardView: View {
         if weatherService.myWeather != nil {
             MoonPhaseCard(myPhase: myPhase, herPhase: herPhase,
                           myName: myName, partnerName: partnerName,
-                          myCity: mySearchQuery, herCity: herSearchQuery)
+                          myCity: mySearchQuery, herCity: herSearchQuery,
+                          myAccent: myAccent, partnerAccent: partnerAccent)
         }
     }
 
@@ -695,7 +828,7 @@ struct DashboardView: View {
     }
 
     func formatWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371)) mph" : "\(Int(s)) km/h" }
-    func formatTemp(_ t: Double) -> String { useImperial ? "\((Int(t) * 9/5) + 32)°" : "\(Int(t))°" }
+    func formatTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
 }
 
 // MARK: - HOURLY SECTION
@@ -705,6 +838,7 @@ struct HourlySectionView: View {
     let myHourly: [HourlyWeather]; let herHourly: [HourlyWeather]
     let myOffset: Int; let herOffset: Int
     let showFeelsLike: Bool; let useImperial: Bool
+    let myAccent: Color; let partnerAccent: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -718,10 +852,10 @@ struct HourlySectionView: View {
             .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 14)
 
             VStack(spacing: 14) {
-                personHourlyRow(name: myName, city: myCity, color: .skyBlue,
+                personHourlyRow(name: myName, city: myCity, color: myAccent,
                                 forecast: myHourly, tz: myOffset)
                 Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 20)
-                personHourlyRow(name: partnerName, city: herCity, color: .roseLight,
+                personHourlyRow(name: partnerName, city: herCity, color: partnerAccent,
                                 forecast: herHourly, tz: herOffset)
             }
             .padding(.bottom, 20)
@@ -761,6 +895,7 @@ struct FiveDaySectionView: View {
     let useImperial: Bool
     let sharedWeatherMatch: String?
     var animation: Namespace.ID
+    let myAccent: Color; let partnerAccent: Color
 
     private var count: Int { min(myDaily.count, herDaily.count) }
 
@@ -809,12 +944,12 @@ struct FiveDaySectionView: View {
     private var nameRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(myName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(.skyBlue)
+                Text(myName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(myAccent)
                 Text(myCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 1) {
-                Text(partnerName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(.roseLight)
+                Text(partnerName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(partnerAccent)
                 Text(herCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
             }
         }
@@ -895,6 +1030,8 @@ struct HeroLocationRow: View {
     let partnerName: String
     let useImperial: Bool
     let showFeelsLike: Bool
+    let myAccent:      Color
+    let partnerAccent: Color
 
     @State private var vibeVisible = false   // separate state to decouple from parent
 
@@ -907,7 +1044,7 @@ struct HeroLocationRow: View {
     private var low:  Double { Array((weather?.hourly ?? []).prefix(24)).map(\.temp).min() ?? temp }
     private var localTime: String  { Fmt.localTime(tz: weather?.timezone_offset ?? 0) }
     private var displayName: String { isMe ? myName : partnerName }
-    private var nameColor: Color    { isMe ? .skyBlue : .roseLight }
+    private var nameColor: Color    { isMe ? myAccent : partnerAccent }
     private var hAlign: HorizontalAlignment { isMe ? .leading : .trailing }
     private var textAlign: TextAlignment    { isMe ? .leading : .trailing }
 
@@ -924,7 +1061,8 @@ struct HeroLocationRow: View {
                 if vibeVisible {
                     VibeCheckView(isMe: isMe, temp: temp, desc: desc,
                                   city: query.uppercased(), weather: weather,
-                                  myName: myName, partnerName: partnerName)
+                                  myName: myName, partnerName: partnerName,
+                                  nameColor: nameColor)
                         .frame(maxWidth: 210, alignment: isMe ? .leading : .trailing)
                         .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: isMe ? .leading : .trailing)))
                 }
@@ -955,6 +1093,11 @@ struct HeroLocationRow: View {
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
                     .foregroundColor(nameColor)
                 Text("·").foregroundColor(.white.opacity(0.2))
+                if isMe {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(nameColor.opacity(0.7))
+                }
                 Text("\(query.uppercased()) · \(localTime)")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundColor(.white.opacity(0.5)).tracking(0.5)
@@ -1010,6 +1153,7 @@ struct VibeCheckView: View {
     let weather:     OneCallResponse?
     let myName:      String
     let partnerName: String
+    let nameColor:   Color
 
     private var humidity:   Int    { weather?.daily.first?.humidity ?? 0 }
     private var uvi:        Double { weather?.daily.first?.uvi ?? 0 }
@@ -1047,7 +1191,7 @@ struct VibeCheckView: View {
         VStack(alignment: hAlign, spacing: 8) {
             Text("VIBE CHECK")
                 .font(.system(size: 9, weight: .heavy, design: .rounded))
-                .foregroundColor(.roseLight).tracking(1)
+                .foregroundColor(nameColor).tracking(1)
             Text(vibe.text)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundColor(.white).lineSpacing(2)
@@ -1055,7 +1199,7 @@ struct VibeCheckView: View {
             HStack(spacing: 5) {
                 pill(icon: "humidity",     val: "\(humidity)%",    color: .auroMint)
                 pill(icon: "sun.max.fill", val: "UV \(uviLabel)",  color: uviColor)
-                pill(icon: "drop.fill",    val: "\(rainChance)%",  color: .skyBlue)
+                pill(icon: "drop.fill",    val: "\(rainChance)%",  color: nameColor)
             }
             HStack(spacing: 4) {
                 Image(systemName: "tshirt.fill").font(.system(size: 9))
@@ -1147,6 +1291,12 @@ struct GlassSquareView: View {
     private var activeCity:   String  { showingHer ? herCity   : myCity   }
     private var activeDetail: [(value: Double, label: String)] { showingHer ? herDetail : myDetail }
     private var maxVal: Double { max(activeDetail.map(\.value).max() ?? 1, 1) }
+    // For rain (values 0-100), scale against 100 so bars reflect true magnitude
+    private var absMax: Double {
+        let m = activeDetail.map(\.value).max() ?? 0
+        // If looks like rain % data (0-100 range), use 100 as ceiling
+        return m <= 100 ? 100 : maxVal
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1178,8 +1328,8 @@ struct GlassSquareView: View {
             // Bars
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(Array(activeDetail.enumerated()), id: \.offset) { idx, item in
-                    let frac  = CGFloat(item.value / maxVal)
-                    let barH  = CGFloat(max(3, frac * 44))
+                    let frac  = CGFloat(item.value / absMax)
+                    let barH  = CGFloat(max(2, frac * 44))
                     let isNow = idx == 0
                     let barCol: Color = isNow ? accentColor : accentColor.opacity(0.5)
                     VStack(spacing: 3) {
@@ -1810,8 +1960,12 @@ struct AQIDetailSheet: View {
     let myCity: String; let herCity: String
     let myAQIForecast: [AQIData]; let herAQIForecast: [AQIData]
     let myOffset: Int; let herOffset: Int
-    @AppStorage("myName")      private var myName      = "Me"
-    @AppStorage("partnerName") private var partnerName = "Them"
+    @AppStorage("myName")           private var myName        = "Me"
+    @AppStorage("partnerName")      private var partnerName   = "Them"
+    @AppStorage("myAccentColorHex") private var myAccentHex   = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var myAccent:      Color { Color(hex: myAccentHex) }
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
     var body: some View {
         ZStack {
@@ -1820,9 +1974,9 @@ struct AQIDetailSheet: View {
                 HStack { Image(systemName:"aqi.low").foregroundColor(.auroMint); Text("Air Quality").font(.headline).foregroundColor(.white); Spacer() }
                 ScrollView(showsIndicators:false) {
                     VStack(spacing:25) {
-                        aqiBlock(name:myName, city:myCity, data:myAQIForecast, offset:myOffset, color:.skyBlue)
+                        aqiBlock(name:myName, city:myCity, data:myAQIForecast, offset:myOffset, color:myAccent)
                         Divider().background(Color.white.opacity(0.1))
-                        aqiBlock(name:partnerName, city:herCity, data:herAQIForecast, offset:herOffset, color:.roseLight)
+                        aqiBlock(name:partnerName, city:herCity, data:herAQIForecast, offset:herOffset, color:partnerAccent)
                     }
                 }
             }.padding(28)
@@ -2044,18 +2198,22 @@ struct RainDetailSheet: View {
     let myCity: String; let herCity: String
     let myForecast: [HourlyWeather]; let herForecast: [HourlyWeather]
     let myOffset: Int; let herOffset: Int
-    @AppStorage("myName")      private var myName      = "Me"
-    @AppStorage("partnerName") private var partnerName = "Them"
+    let startWithHer: Bool
+    @AppStorage("myName")           private var myName        = "Me"
+    @AppStorage("partnerName")      private var partnerName   = "Them"
+    @AppStorage("myAccentColorHex") private var myAccentHex   = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var myAccent:      Color { Color(hex: myAccentHex) }
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
     var body: some View {
         ZStack {
             Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 24) {
-                    // Header
                     HStack(spacing: 8) {
                         Image(systemName: "drop.fill")
-                            .foregroundColor(.skyBlue)
+                            .foregroundColor(myAccent)
                             .font(.system(size: 16, weight: .bold))
                         Text("Rain Forecast")
                             .font(.system(size: 18, weight: .heavy, design: .rounded))
@@ -2064,10 +2222,17 @@ struct RainDetailSheet: View {
                     }
                     .padding(.top, 4)
 
-                    RainDetailBlock(name: myName, city: myCity,
-                                    forecast: myForecast, offset: myOffset, color: .skyBlue)
-                    RainDetailBlock(name: partnerName, city: herCity,
-                                    forecast: herForecast, offset: herOffset, color: .roseLight)
+                    if startWithHer {
+                        RainDetailBlock(name: partnerName, city: herCity,
+                                        forecast: herForecast, offset: herOffset, color: partnerAccent)
+                        RainDetailBlock(name: myName, city: myCity,
+                                        forecast: myForecast, offset: myOffset, color: myAccent)
+                    } else {
+                        RainDetailBlock(name: myName, city: myCity,
+                                        forecast: myForecast, offset: myOffset, color: myAccent)
+                        RainDetailBlock(name: partnerName, city: herCity,
+                                        forecast: herForecast, offset: herOffset, color: partnerAccent)
+                    }
                 }
                 .padding(24)
             }
@@ -2203,9 +2368,14 @@ struct WindDetailSheet: View {
     let myCity: String; let herCity: String
     let myForecast: [HourlyWeather]; let herForecast: [HourlyWeather]
     let myOffset: Int; let herOffset: Int
-    @AppStorage("myName")      private var myName      = "Me"
-    @AppStorage("partnerName") private var partnerName = "Them"
-    @AppStorage("useFahrenheit") private var useImperial = false
+    let startWithHer: Bool
+    @AppStorage("myName")           private var myName        = "Me"
+    @AppStorage("partnerName")      private var partnerName   = "Them"
+    @AppStorage("useFahrenheit")    private var useImperial   = false
+    @AppStorage("myAccentColorHex") private var myAccentHex   = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var myAccent:      Color { Color(hex: myAccentHex) }
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
     var body: some View {
         ZStack {
@@ -2226,12 +2396,21 @@ struct WindDetailSheet: View {
                     }
                     .padding(.top, 4)
 
-                    WindDetailBlock(name: myName, city: myCity,
-                                    forecast: myForecast, offset: myOffset,
-                                    color: .sunGold, useImperial: useImperial)
-                    WindDetailBlock(name: partnerName, city: herCity,
-                                    forecast: herForecast, offset: herOffset,
-                                    color: .roseLight, useImperial: useImperial)
+                    if startWithHer {
+                        WindDetailBlock(name: partnerName, city: herCity,
+                                        forecast: herForecast, offset: herOffset,
+                                        color: partnerAccent, useImperial: useImperial)
+                        WindDetailBlock(name: myName, city: myCity,
+                                        forecast: myForecast, offset: myOffset,
+                                        color: myAccent, useImperial: useImperial)
+                    } else {
+                        WindDetailBlock(name: myName, city: myCity,
+                                        forecast: myForecast, offset: myOffset,
+                                        color: myAccent, useImperial: useImperial)
+                        WindDetailBlock(name: partnerName, city: herCity,
+                                        forecast: herForecast, offset: herOffset,
+                                        color: partnerAccent, useImperial: useImperial)
+                    }
                 }
                 .padding(24)
             }
@@ -2305,107 +2484,61 @@ struct WindDetailBlock: View {
 struct WindCompassCell: View {
     let speedVal: Int
     let unit: String
-    let deg: Double       // meteorological wind direction 0-360
+    let deg: Double
     let windLabel: String
     let label: String
     let isNow: Bool
     let color: Color
 
-    // Cardinal label from degrees
     private var cardinal: String {
-        let dirs = ["N","NE","E","SE","S","SW","W","NW","N"]
+        let dirs = ["N","NE","E","SE","S","SW","W","NW"]
         return dirs[Int((deg + 22.5) / 45) % 8]
     }
 
+    // Arrow rotation: wind FROM deg means arrow points TO deg+180
+    private var arrowRotation: Double { deg + 180.0 }
+
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             ZStack {
-                // Outer ring
+                // Background circle
                 Circle()
-                    .stroke(Color.white.opacity(isNow ? 0.15 : 0.07), lineWidth: 1)
-                    .frame(width: 54, height: 54)
+                    .fill(isNow ? color.opacity(0.10) : Color.white.opacity(0.04))
+                    .frame(width: 52, height: 52)
+                Circle()
+                    .stroke(isNow ? color.opacity(0.30) : Color.white.opacity(0.08), lineWidth: 1)
+                    .frame(width: 52, height: 52)
 
-                // Cardinal tick marks N/E/S/W
-                ForEach([0.0, 90.0, 180.0, 270.0], id: \.self) { angle in
-                    Capsule()
-                        .fill(Color.white.opacity(0.15))
-                        .frame(width: 1.5, height: 5)
-                        .offset(y: -24)
-                        .rotationEffect(.degrees(angle))
-                }
+                // Direction arrow using SF Symbol rotated
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(isNow ? color : .white.opacity(0.5))
+                    .rotationEffect(.degrees(arrowRotation))
 
-                // N label
-                Text("N")
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundColor(.white.opacity(0.3))
-                    .offset(y: -18)
-
-                // Needle — points in wind direction
-                // Wind comes FROM deg, so arrow points TO deg + 180
-                let arrowDeg: Double = deg + 180.0
-                ZStack {
-                    // Tail (dim)
-                    Capsule()
-                        .fill(Color.white.opacity(0.2))
-                        .frame(width: 2, height: 12)
-                        .offset(y: 7)
-                    // Head (bright, coloured)
-                    Capsule()
-                        .fill(color)
-                        .frame(width: 2.5, height: 14)
-                        .offset(y: -7)
-                    // Arrowhead
-                    Triangle()
-                        .fill(color)
-                        .frame(width: 7, height: 6)
-                        .offset(y: -15)
-                }
-                .rotationEffect(.degrees(arrowDeg))
-
-                // Speed in center
+                // Speed overlay — bottom of circle
                 Text("\(speedVal)")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundColor(isNow ? color : .white.opacity(0.85))
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundColor(isNow ? color : .white.opacity(0.6))
+                    .offset(y: 16)
             }
+            .frame(width: 52, height: 52)
 
-            // Cardinal + unit
-            HStack(spacing: 2) {
-                Text(cardinal)
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundColor(color)
-                Text(unit)
-                    .font(.system(size: 8))
-                    .foregroundColor(.white.opacity(0.35))
-            }
+            // Cardinal direction
+            Text(cardinal)
+                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .foregroundColor(isNow ? color : .white.opacity(0.5))
 
+            // Wind strength label
             Text(windLabel)
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundColor(.white.opacity(0.4))
+                .font(.system(size: 8, weight: .medium, design: .rounded))
+                .foregroundColor(.white.opacity(0.35))
 
+            // Time label
             Text(label)
                 .font(.system(size: 9, weight: isNow ? .heavy : .regular, design: .rounded))
                 .foregroundColor(isNow ? .white : .white.opacity(0.4))
         }
-        .padding(.vertical, 8)
         .padding(.horizontal, 5)
-        .background(isNow ? color.opacity(0.12) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isNow ? color.opacity(0.3) : Color.clear, lineWidth: 1)
-        )
-    }
-}
-
-// Simple triangle shape for arrowhead
-private struct Triangle: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.closeSubpath()
-        return p
     }
 }
 
@@ -2452,8 +2585,22 @@ struct SettingsView: View {
     @AppStorage("myName")              private var storedMyName          = "Me"
     @AppStorage("partnerName")         private var storedPartnerName     = "Them"
     @AppStorage("weatherSource")       private var weatherSourceRaw      = WeatherSource.openMeteo.rawValue
+    @AppStorage("myAccentColorHex")    private var myAccentHex           = "73C7FF"
+    @AppStorage("partnerAccentHex")    private var partnerAccentHex      = "FF99BF"
+
     @State private var myDraft      = ""
     @State private var partnerDraft = ""
+    @State private var myPickerColor:      Color = Color(hex: "73C7FF")
+    @State private var partnerPickerColor: Color = Color(hex: "FF99BF")
+
+    private let swatches: [(label: String, hex: String)] = [
+        ("Blue",   "73C7FF"),
+        ("Rose",   "FF99BF"),
+        ("Mint",   "66F2CC"),
+        ("Gold",   "FFD966"),
+        ("Lilac",  "C9A0FF"),
+        ("Coral",  "FF8066"),
+    ]
 
     private var selectedSource: WeatherSource {
         WeatherSource(rawValue: weatherSourceRaw) ?? .openMeteo
@@ -2467,17 +2614,40 @@ struct SettingsView: View {
                         Label("Your Name", systemImage: "person.fill")
                         Spacer()
                         TextField("Your name", text: $myDraft)
-                            .multilineTextAlignment(.trailing).foregroundColor(.skyBlue).frame(width:130)
+                            .multilineTextAlignment(.trailing)
+                            .foregroundColor(Color(hex: myAccentHex))
+                            .frame(width: 130)
                             .onSubmit { commit() }
                     }
                     HStack {
                         Label("Partner's Name", systemImage: "heart.fill")
                         Spacer()
                         TextField("Their name", text: $partnerDraft)
-                            .multilineTextAlignment(.trailing).foregroundColor(.roseLight).frame(width:130)
+                            .multilineTextAlignment(.trailing)
+                            .foregroundColor(Color(hex: partnerAccentHex))
+                            .frame(width: 130)
                             .onSubmit { commit() }
                     }
                 }
+
+                Section("Appearance") {
+                    // My accent color
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Your Color", systemImage: "circle.fill")
+                            .foregroundColor(Color(hex: myAccentHex))
+                        swatchRow(selectedHex: $myAccentHex, pickerColor: $myPickerColor)
+                    }
+                    .padding(.vertical, 4)
+
+                    // Partner accent color
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Partner's Color", systemImage: "circle.fill")
+                            .foregroundColor(Color(hex: partnerAccentHex))
+                        swatchRow(selectedHex: $partnerAccentHex, pickerColor: $partnerPickerColor)
+                    }
+                    .padding(.vertical, 4)
+                }
+
                 Section("Preferences") {
                     Toggle(isOn: $useImperial) {
                         Label(useImperial ? "Imperial (°F, mph)" : "Metric (°C, km/h)", systemImage:"thermometer.medium")
@@ -2500,7 +2670,7 @@ struct SettingsView: View {
                             HStack(spacing: 14) {
                                 Image(systemName: source.icon)
                                     .font(.system(size: 18))
-                                    .foregroundColor(source == selectedSource ? .skyBlue : .gray)
+                                    .foregroundColor(source == selectedSource ? Color(hex: myAccentHex) : .gray)
                                     .frame(width: 28)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(source.displayName)
@@ -2513,7 +2683,7 @@ struct SettingsView: View {
                                 Spacer()
                                 if source == selectedSource {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.skyBlue)
+                                        .foregroundColor(Color(hex: myAccentHex))
                                 }
                             }
                         }
@@ -2535,10 +2705,55 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .onAppear { myDraft = storedMyName; partnerDraft = storedPartnerName }
+            .onAppear {
+                myDraft = storedMyName
+                partnerDraft = storedPartnerName
+                myPickerColor = Color(hex: myAccentHex)
+                partnerPickerColor = Color(hex: partnerAccentHex)
+            }
             .onDisappear { commit() }
         }
     }
+
+    @ViewBuilder
+    private func swatchRow(selectedHex: Binding<String>, pickerColor: Binding<Color>) -> some View {
+        HStack(spacing: 12) {
+            // Selected color preview circle
+            Circle()
+                .fill(Color(hex: selectedHex.wrappedValue))
+                .frame(width: 36, height: 36)
+                .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1.5))
+
+            // Swatches
+            HStack(spacing: 8) {
+                ForEach(swatches, id: \.hex) { swatch in
+                    Button(action: {
+                        selectedHex.wrappedValue = swatch.hex
+                        pickerColor.wrappedValue = Color(hex: swatch.hex)
+                    }) {
+                        Circle()
+                            .fill(Color(hex: swatch.hex))
+                            .frame(width: 26, height: 26)
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.white, lineWidth: selectedHex.wrappedValue.uppercased() == swatch.hex ? 2 : 0)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Spacer()
+
+            // Custom picker
+            ColorPicker("", selection: pickerColor, supportsOpacity: false)
+                .labelsHidden()
+                .onChange(of: pickerColor.wrappedValue) { newColor in
+                    selectedHex.wrappedValue = newColor.toHex()
+                }
+        }
+    }
+
     private func commit() {
         let a = myDraft.trimmingCharacters(in:.whitespaces)
         let b = partnerDraft.trimmingCharacters(in:.whitespaces)
@@ -2558,6 +2773,10 @@ struct SearchView: View {
     @State private var pendingCity      = ""
     @State private var fullSearch       = ""
     @FocusState private var focused:    Bool
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var myAccent:      Color { Color(hex: myAccentHex) }
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -2585,7 +2804,7 @@ struct SearchView: View {
                         Section(header:HStack {
                             Text("RECENT").font(.caption).bold().foregroundColor(.white.opacity(0.4))
                             Spacer()
-                            Button("Clear") { weatherService.clearRecentSearches() }.font(.caption).bold().foregroundColor(.roseLight)
+                            Button("Clear") { weatherService.clearRecentSearches() }.font(.caption).bold().foregroundColor(partnerAccent)
                         }) {
                             ForEach(weatherService.recentSearches, id:\.self) { cityRow($0) }
                                 .onDelete { weatherService.recentSearches.remove(atOffsets:$0) }
@@ -2613,7 +2832,7 @@ struct SearchView: View {
                 completer.searchQuery=""
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to:nil, from:nil, for:nil)
             }
-            .presentationDetents([.height(300)]).presentationDragIndicator(.hidden)
+            .presentationDetents([.height(340)]).presentationDragIndicator(.hidden)
         }
     }
 
@@ -2637,35 +2856,148 @@ struct CityActionSheet: View {
     @Binding var tab:Int; @Binding var shown:Bool
     @ObservedObject var service:WeatherService
     let onSet:()->Void
-    @AppStorage("myName")      private var myName      = "Me"
-    @AppStorage("partnerName") private var partnerName = "Them"
+    @AppStorage("myName")           private var myName           = "Me"
+    @AppStorage("partnerName")      private var partnerName      = "Them"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var myAccent:      Color { Color(hex: myAccentHex) }
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
     var body: some View {
-        VStack(spacing:20) {
-            Capsule().fill(Color.white.opacity(0.2)).frame(width:36,height:4).padding(.top,12)
-            Text(city).font(.system(size:22,weight:.heavy,design:.rounded)).foregroundColor(.white)
-            VStack(spacing:10) {
-                btn("\(myName)'s City","person.fill",.skyBlue) { myQ=city; Task { await service.updateCity(cityName:full,isMe:true) }; onSet(); tab=0; shown=false }
-                btn("\(partnerName)'s City","heart.fill",.roseLight) { herQ=city; Task { await service.updateCity(cityName:full,isMe:false) }; onSet(); tab=0; shown=false }
-                if !service.favoriteLocations.contains(full) {
-                    btn("Save to Favorites","star.fill",.sunGold) { service.toggleFavorite(full); shown=false }
-                }
-            }.padding(.horizontal,20)
-            Spacer()
-        }.background(Color(red:0.06,green:0.07,blue:0.12).ignoresSafeArea())
-    }
+        let svc = service
+        VStack(spacing: 0) {
+            // Handle
+            Capsule()
+                .fill(Color.white.opacity(0.2))
+                .frame(width: 36, height: 4)
+                .padding(.top, 14)
+                .padding(.bottom, 20)
 
-    @ViewBuilder func btn(_ t:String,_ i:String,_ c:Color,_ a:@escaping()->Void) -> some View {
-        Button(action:a) {
-            HStack(spacing:14) {
-                Image(systemName:i).font(.system(size:16)).foregroundColor(c).frame(width:22)
-                Text(t).font(.system(size:15,weight:.bold,design:.rounded)).foregroundColor(.white)
-                Spacer()
-                Image(systemName:"chevron.right").font(.system(size:12,weight:.bold)).foregroundColor(.white.opacity(0.25))
+            // City name
+            Text(city)
+                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .padding(.bottom, 24)
+
+            // Two main cards
+            HStack(spacing: 12) {
+                // My city card
+                Button(action: {
+                    myQ = city
+                    Task { await svc.updateCity(cityName: full, isMe: true) }
+                    onSet(); tab = 0; shown = false
+                }) {
+                    VStack(spacing: 10) {
+                        Circle()
+                            .fill(myAccent.opacity(0.2))
+                            .frame(width: 48, height: 48)
+                            .overlay(
+                                Image(systemName: "person.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundColor(myAccent)
+                            )
+                        VStack(spacing: 3) {
+                            Text(myName.uppercased())
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                .foregroundColor(myAccent)
+                                .lineLimit(1)
+                            Text("My City")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.7))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                    .background(myAccent.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(myAccent.opacity(0.3), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                // Partner city card
+                Button(action: {
+                    herQ = city
+                    Task { await svc.updateCity(cityName: full, isMe: false) }
+                    onSet(); tab = 0; shown = false
+                }) {
+                    VStack(spacing: 10) {
+                        Circle()
+                            .fill(partnerAccent.opacity(0.2))
+                            .frame(width: 48, height: 48)
+                            .overlay(
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundColor(partnerAccent)
+                            )
+                        VStack(spacing: 3) {
+                            Text(partnerName.uppercased())
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                .foregroundColor(partnerAccent)
+                                .lineLimit(1)
+                            Text("Their City")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.7))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                    .background(partnerAccent.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(partnerAccent.opacity(0.3), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
             }
-            .padding(16).background(Color.white.opacity(0.06)).cornerRadius(18)
-            .overlay(RoundedRectangle(cornerRadius:18).stroke(c.opacity(0.2),lineWidth:1))
+            .padding(.horizontal, 24)
+
+            // Secondary actions row
+            HStack(spacing: 12) {
+                // GPS
+                Button(action: {
+                    Task { @MainActor in svc.detectMyLocation() }
+                    onSet(); tab = 0; shown = false
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Use My GPS")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundColor(.white.opacity(0.7))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.white.opacity(0.07))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                // Favorites
+                Button(action: {
+                    svc.toggleFavorite(full)
+                    shown = false
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: svc.favoriteLocations.contains(full) ? "star.fill" : "star")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.sunGold)
+                        Text(svc.favoriteLocations.contains(full) ? "Saved" : "Favorite")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.white.opacity(0.07))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+
+            Spacer()
         }
+        .background(Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea())
     }
 }
 
@@ -2794,18 +3126,298 @@ struct OnboardingView: View {
     @Binding var herSearchQuery: String
     let onDone: () -> Void
 
-    @AppStorage("myName")      private var myName      = "Me"
-    @AppStorage("partnerName") private var partnerName = "Them"
+    @AppStorage("myName")           private var myName           = "Me"
+    @AppStorage("partnerName")      private var partnerName      = "Them"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
 
-    @State private var step        = 0   // 0 = welcome, 1 = your info, 2 = partner info, 3 = done
-    @State private var nameDraft   = ""
-    @State private var cityDraft   = ""
-    @State private var isLoading   = false
+    @State private var step = 0  // 0=welcome, 1=location, 2=your info, 3=partner info, 4=done
+
+    var body: some View {
+        ZStack {
+            OnboardingBackground(step: step, myAccentHex: myAccentHex, partnerAccentHex: partnerAccentHex)
+
+            VStack(spacing: 0) {
+                Spacer()
+                stepContent
+                Spacer()
+                // Step dots
+                HStack(spacing: 8) {
+                    ForEach(0..<5, id: \.self) { i in
+                        Circle()
+                            .fill(i == step ? Color.white : Color.white.opacity(0.2))
+                            .frame(width: i == step ? 8 : 5, height: i == step ? 8 : 5)
+                            .animation(.spring(response: 0.3), value: step)
+                    }
+                }
+                .padding(.bottom, 50)
+            }
+            .padding(.horizontal, 32)
+        }
+    }
+
+    @ViewBuilder var stepContent: some View {
+        switch step {
+        case 0:
+            OnboardingWelcomeStep(myAccentHex: myAccentHex, onNext: { step = 1 })
+        case 1:
+            OnboardingLocationStep(
+                myAccentHex: myAccentHex,
+                weatherService: weatherService,
+                onNext: { step = 2 }
+            )
+        case 2:
+            OnboardingInfoStep(
+                isMe: true,
+                myAccentHex: $myAccentHex,
+                partnerAccentHex: $partnerAccentHex,
+                weatherService: weatherService,
+                searchQuery: $mySearchQuery,
+                onNext: { name in myName = name; step = 3 }
+            )
+        case 3:
+            OnboardingInfoStep(
+                isMe: false,
+                myAccentHex: $myAccentHex,
+                partnerAccentHex: $partnerAccentHex,
+                weatherService: weatherService,
+                searchQuery: $herSearchQuery,
+                onNext: { name in partnerName = name; step = 4 }
+            )
+        default:
+            OnboardingReadyStep(
+                myName: myName,
+                partnerName: partnerName,
+                myAccentHex: myAccentHex,
+                partnerAccentHex: partnerAccentHex,
+                onDone: { withAnimation(.easeOut(duration: 0.5)) { onDone() } }
+            )
+        }
+    }
+}
+
+// MARK: - ONBOARDING STEP VIEWS (each fully isolated — no shared state = no re-render cascade)
+
+struct OnboardingWelcomeStep: View {
+    let myAccentHex: String
+    let onNext: () -> Void
+    var body: some View {
+        VStack(spacing: 28) {
+            Text("🌙").font(.system(size: 72))
+                .shadow(color: Color(hex: myAccentHex).opacity(0.4), radius: 20)
+            VStack(spacing: 12) {
+                Text("OurSky")
+                    .font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                Text("One sky. Two cities.\nOne love.")
+                    .font(.system(size: 18, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.6)).multilineTextAlignment(.center).lineSpacing(4)
+            }
+            OnboardingNextButton(label: "Let's set it up →", accent: Color(hex: myAccentHex), action: onNext)
+        }
+    }
+}
+
+struct OnboardingLocationStep: View {
+    let myAccentHex: String
+    @ObservedObject var weatherService: WeatherService
+    let onNext: () -> Void
+    var body: some View {
+        VStack(spacing: 28) {
+            Text("📍").font(.system(size: 72))
+                .shadow(color: Color(hex: myAccentHex).opacity(0.4), radius: 20)
+            VStack(spacing: 12) {
+                Text("Your location")
+                    .font(.system(size: 32, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                Text("OurSky needs your location to show your local weather alongside your partner's.")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.6)).multilineTextAlignment(.center).lineSpacing(4)
+                    .padding(.horizontal, 8)
+            }
+            VStack(spacing: 12) {
+                OnboardingNextButton(label: "Allow Location Access", accent: Color(hex: myAccentHex)) {
+                    weatherService.requestLocationPermission()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onNext() }
+                }
+                Button("Skip for now") { onNext() }
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+        }
+    }
+}
+
+struct OnboardingInfoStep: View {
+    let isMe: Bool
+    @Binding var myAccentHex: String
+    @Binding var partnerAccentHex: String
+    @ObservedObject var weatherService: WeatherService
+    @Binding var searchQuery: String
+    let onNext: (String) -> Void
+
+    @State private var nameDraft = ""
+    @State private var cityDraft = ""
+    @State private var selectedFullCity = ""
+    @State private var isLoading = false
+    @State private var myPickerColor:      Color = Color(hex: "73C7FF")
+    @State private var partnerPickerColor: Color = Color(hex: "FF99BF")
+
+    private let swatches = [
+        ("73C7FF", "Blue"), ("FF99BF", "Rose"), ("C9A0FF", "Lilac"),
+        ("66F2CC", "Mint"), ("FFD966", "Gold"), ("FF8066", "Coral"),
+    ]
+
+    private var accentHex: String { isMe ? myAccentHex : partnerAccentHex }
+    private var accent: Color { Color(hex: accentHex) }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text(isMe ? "🏠" : "💛").font(.system(size: 56))
+
+            VStack(spacing: 8) {
+                Text(isMe ? "Your side of the sky" : "Their side of the sky")
+                    .font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                Text(isMe ? "So we know who's who." : "So you always feel close.")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(.white.opacity(0.5)).multilineTextAlignment(.center)
+            }
+
+            // Name field — completely isolated text field
+            HStack(spacing: 12) {
+                Image(systemName: "person.fill").foregroundColor(accent).frame(width: 20)
+                TextField(isMe ? "Your first name" : "Their first name", text: $nameDraft)
+                    .foregroundColor(.white)
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.words)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(accent.opacity(0.3), lineWidth: 1))
+
+            // City search — isolated subview
+            OnboardingCitySearch(accent: accent, cityDraft: $cityDraft, selectedFullCity: $selectedFullCity)
+
+            // Color swatches
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Pick a color")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.5))
+                HStack(spacing: 10) {
+                    ForEach(swatches, id: \.0) { hex, _ in
+                        Button(action: {
+                            if isMe { myAccentHex = hex; myPickerColor = Color(hex: hex) }
+                            else { partnerAccentHex = hex; partnerPickerColor = Color(hex: hex) }
+                        }) {
+                            ZStack {
+                                Circle().fill(Color(hex: hex)).frame(width: 34, height: 34)
+                                if accentHex.uppercased() == hex {
+                                    Circle().stroke(Color.white, lineWidth: 2).frame(width: 34, height: 34)
+                                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundColor(.white)
+                                }
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    ColorPicker("", selection: isMe ? $myPickerColor : $partnerPickerColor, supportsOpacity: false)
+                        .labelsHidden().frame(width: 34, height: 34)
+                        .onChange(of: myPickerColor)      { if isMe  { myAccentHex      = $0.toHex() } }
+                        .onChange(of: partnerPickerColor) { if !isMe { partnerAccentHex = $0.toHex() } }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+
+            OnboardingNextButton(
+                label: isMe ? "Next →" : "Almost there →",
+                loading: isLoading,
+                accent: accent
+            ) {
+                guard !nameDraft.trimmingCharacters(in: .whitespaces).isEmpty,
+                      !cityDraft.isEmpty else { return }
+                isLoading = true
+                let name = nameDraft.trimmingCharacters(in: .whitespaces)
+                let full = selectedFullCity.isEmpty ? cityDraft : selectedFullCity
+                searchQuery = cityDraft
+                Task {
+                    await weatherService.updateCity(cityName: full, isMe: isMe)
+                    await MainActor.run {
+                        isLoading = false
+                        onNext(name)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            nameDraft = ""; cityDraft = ""
+            myPickerColor      = Color(hex: myAccentHex)
+            partnerPickerColor = Color(hex: partnerAccentHex)
+        }
+    }
+}
+
+struct OnboardingReadyStep: View {
+    let myName: String
+    let partnerName: String
+    let myAccentHex: String
+    let partnerAccentHex: String
+    let onDone: () -> Void
+    var body: some View {
+        VStack(spacing: 28) {
+            Text("☁️✨").font(.system(size: 64))
+            VStack(spacing: 12) {
+                Text("You're all set")
+                    .font(.system(size: 32, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                Text("\(myName) & \(partnerName) —\nnow sharing the same sky.")
+                    .font(.system(size: 17, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.6)).multilineTextAlignment(.center).lineSpacing(4)
+            }
+            HStack(spacing: 16) {
+                HStack(spacing: 6) {
+                    Circle().fill(Color(hex: myAccentHex)).frame(width: 10, height: 10)
+                    Text(myName).font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundColor(Color(hex: myAccentHex))
+                }
+                Text("&").font(.system(size: 13)).foregroundColor(.white.opacity(0.4))
+                HStack(spacing: 6) {
+                    Circle().fill(Color(hex: partnerAccentHex)).frame(width: 10, height: 10)
+                    Text(partnerName).font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundColor(Color(hex: partnerAccentHex))
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(Color.white.opacity(0.07)).clipShape(Capsule())
+            OnboardingNextButton(label: "Open OurSky ☀️", accent: Color(hex: myAccentHex), action: onDone)
+        }
+    }
+}
+
+struct OnboardingNextButton: View {
+    let label: String
+    var loading: Bool = false
+    let accent: Color
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if loading { ProgressView().tint(.black) }
+                else { Text(label).font(.system(size: 17, weight: .bold, design: .rounded)) }
+            }
+            .frame(maxWidth: .infinity).frame(height: 54)
+            .background(accent).foregroundColor(.black)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }.disabled(loading)
+    }
+}
+
+// MARK: - ONBOARDING BACKGROUND (isolated so animation never causes text field re-renders)
+struct OnboardingBackground: View {
+    let step: Int
+    let myAccentHex: String
+    let partnerAccentHex: String
     @State private var starOffset: CGFloat = 0
 
     var body: some View {
         ZStack {
-            // Deep space background
             LinearGradient(colors: [
                 Color(red: 0.04, green: 0.04, blue: 0.14),
                 Color(red: 0.10, green: 0.05, blue: 0.18),
@@ -2813,7 +3425,6 @@ struct OnboardingView: View {
             ], startPoint: .topLeading, endPoint: .bottomTrailing)
             .ignoresSafeArea()
 
-            // Floating stars
             Canvas { ctx, size in
                 let positions: [(CGFloat, CGFloat, CGFloat)] = [
                     (0.12,0.08,1.5),(0.88,0.12,1.0),(0.25,0.22,1.2),(0.70,0.18,0.8),
@@ -2835,177 +3446,112 @@ struct OnboardingView: View {
                 }
             }
 
-            // Moon glow
             Circle()
-                .fill(RadialGradient(colors: [Color.roseLight.opacity(0.15), .clear],
-                                     center: .center, startRadius: 0, endRadius: 200))
+                .fill(RadialGradient(
+                    colors: [Color(hex: step >= 3 ? partnerAccentHex : myAccentHex).opacity(0.15), .clear],
+                    center: .center, startRadius: 0, endRadius: 200))
                 .frame(width: 400, height: 400)
                 .offset(x: 80, y: -250)
                 .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                Spacer()
-                stepContent
-                Spacer()
-                stepDots
-                    .padding(.bottom, 50)
-            }
-            .padding(.horizontal, 32)
+                .animation(.easeInOut(duration: 0.5), value: step)
         }
     }
+}
 
-    @ViewBuilder var stepContent: some View {
-        switch step {
-        case 0: welcomeStep
-        case 1: infoStep(isMe: true)
-        case 2: infoStep(isMe: false)
-        default: readyStep
-        }
-    }
+// MARK: - ONBOARDING CITY SEARCH (isolated to prevent parent re-render freeze)
+struct OnboardingCitySearch: View {
+    let accent: Color
+    @Binding var cityDraft: String
+    @Binding var selectedFullCity: String
+    @StateObject private var completer = LocationSearchCompleter()
+    @State private var isConfirmed = false
 
-    var welcomeStep: some View {
-        VStack(spacing: 28) {
-            Text("🌙")
-                .font(.system(size: 72))
-                .shadow(color: .roseLight.opacity(0.4), radius: 20)
-
-            VStack(spacing: 12) {
-                Text("OurSky")
-                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+    var body: some View {
+        VStack(spacing: 0) {
+            // Search field
+            HStack(spacing: 12) {
+                Image(systemName: isConfirmed ? "checkmark.circle.fill" : "location.fill")
+                    .foregroundColor(isConfirmed ? .green : accent)
+                    .frame(width: 20)
+                TextField("Search your city…", text: $completer.searchQuery)
                     .foregroundColor(.white)
-                Text("One sky. Two cities.\nOne love.")
-                    .font(.system(size: 18, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-            }
-
-            nextButton(label: "Let's set it up →") { step = 1 }
-        }
-    }
-
-    func infoStep(isMe: Bool) -> some View {
-        let accent: Color = isMe ? .skyBlue : .roseLight
-        let emoji  = isMe ? "🏠" : "💛"
-        let title  = isMe ? "Your side of the sky" : "\(myName.isEmpty ? "Your partner's" : myName + "'s") side"
-        let namePH = isMe ? "Your first name" : "Their first name"
-        let cityPH = isMe ? "Your city" : "Their city"
-
-        return VStack(spacing: 28) {
-            Text(emoji).font(.system(size: 56))
-            VStack(spacing: 8) {
-                Text(title)
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
-                Text(isMe ? "So we know who's who." : "So you always feel close.")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(.white.opacity(0.5))
-                    .multilineTextAlignment(.center)
-            }
-
-            VStack(spacing: 14) {
-                onboardingField(placeholder: namePH, text: $nameDraft,
-                                icon: "person.fill", accent: accent)
-                onboardingField(placeholder: cityPH, text: $cityDraft,
-                                icon: "location.fill", accent: accent)
-            }
-
-            nextButton(label: isMe ? "Next →" : "Almost there →", loading: isLoading) {
-                guard !nameDraft.trimmingCharacters(in: .whitespaces).isEmpty,
-                      !cityDraft.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                isLoading = true
-                let name = nameDraft.trimmingCharacters(in: .whitespaces)
-                let city = cityDraft.trimmingCharacters(in: .whitespaces)
-                if isMe {
-                    myName       = name
-                    mySearchQuery = city
-                } else {
-                    partnerName   = name
-                    herSearchQuery = city
-                }
-                Task {
-                    await weatherService.updateCity(cityName: city, isMe: isMe)
-                    await MainActor.run {
-                        isLoading  = false
-                        nameDraft  = ""
-                        cityDraft  = ""
-                        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { step += 1 }
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.words)
+                    .onChange(of: completer.searchQuery) { _ in
+                        if !isConfirmed {
+                            cityDraft = ""
+                            selectedFullCity = ""
+                        }
+                    }
+                if !completer.searchQuery.isEmpty {
+                    Button {
+                        completer.searchQuery = ""
+                        completer.completions = []
+                        cityDraft = ""
+                        selectedFullCity = ""
+                        isConfirmed = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.white.opacity(0.4))
                     }
                 }
             }
-        }
-        .onAppear { nameDraft = ""; cityDraft = "" }
-    }
-
-    var readyStep: some View {
-        VStack(spacing: 28) {
-            Text("☁️✨")
-                .font(.system(size: 64))
-
-            VStack(spacing: 12) {
-                Text("You're all set")
-                    .font(.system(size: 32, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
-                Text("\(myName) & \(partnerName) —\nnow sharing the same sky.")
-                    .font(.system(size: 17, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-            }
-
-            nextButton(label: "Open OurSky ☀️") {
-                withAnimation(.easeOut(duration: 0.5)) { onDone() }
-            }
-        }
-    }
-
-    var stepDots: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<4, id: \.self) { i in
-                Circle()
-                    .fill(i == step ? Color.white : Color.white.opacity(0.2))
-                    .frame(width: i == step ? 8 : 5, height: i == step ? 8 : 5)
-                    .animation(.spring(response: 0.3), value: step)
-            }
-        }
-    }
-
-    func onboardingField(placeholder: String, text: Binding<String>,
-                         icon: String, accent: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .foregroundColor(accent)
-                .frame(width: 20)
-            TextField(placeholder, text: text)
-                .foregroundColor(.white)
-                .font(.system(size: 16, weight: .medium, design: .rounded))
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.words)
-        }
-        .padding(.horizontal, 18).padding(.vertical, 16)
-        .background(Color.white.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .stroke(accent.opacity(0.3), lineWidth: 1))
-    }
-
-    func nextButton(label: String, loading: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                if loading {
-                    ProgressView().tint(.black)
-                } else {
-                    Text(label)
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(Color.white)
-            .foregroundColor(.black)
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(isConfirmed ? Color.green.opacity(0.5) : accent.opacity(0.3), lineWidth: 1))
+
+            // Dropdown
+            if !completer.completions.isEmpty && !isConfirmed {
+                VStack(spacing: 0) {
+                    ForEach(completer.completions.prefix(4), id: \.title) { result in
+                        Button(action: {
+                            isConfirmed       = true
+                            cityDraft         = result.title
+                            selectedFullCity  = "\(result.title), \(result.subtitle)"
+                            // Set query without triggering the onChange clear
+                            DispatchQueue.main.async {
+                                completer.searchQuery = result.title
+                                completer.completions = []
+                            }
+                        }) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mappin.circle.fill")
+                                    .foregroundColor(accent.opacity(0.7))
+                                    .font(.system(size: 14))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(result.title)
+                                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                        .foregroundColor(.white)
+                                    if !result.subtitle.isEmpty {
+                                        Text(result.subtitle)
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.white.opacity(0.45))
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                        }
+                        .buttonStyle(.plain)
+                        if result.title != completer.completions.prefix(4).last?.title {
+                            Divider().background(Color.white.opacity(0.08)).padding(.horizontal, 16)
+                        }
+                    }
+                }
+                .background(Color(red: 0.1, green: 0.11, blue: 0.2))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(accent.opacity(0.2), lineWidth: 1))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
-        .disabled(loading)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: completer.completions.count)
+        .animation(.easeInOut(duration: 0.2), value: isConfirmed)
+        .onAppear { completer.searchQuery = ""; isConfirmed = false }
     }
 }
 
@@ -3017,6 +3563,8 @@ struct MoonPhaseCard: View {
     let partnerName: String
     let myCity:      String
     let herCity:     String
+    let myAccent:      Color
+    let partnerAccent: Color
 
     private func phaseName(_ p: Double) -> String {
         switch p {
@@ -3101,10 +3649,10 @@ struct MoonPhaseCard: View {
             // Animated moons side by side
             HStack(spacing: 0) {
                 VStack(spacing: 10) {
-                    MoonIllustration(phase: myPhase, size: 72, color: .skyBlue)
+                    MoonIllustration(phase: myPhase, size: 72, color: myAccent)
                     Text(phaseName(myPhase))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(.skyBlue)
+                        .foregroundColor(myAccent)
                     Text(myCity.uppercased())
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(.white.opacity(0.35))
@@ -3115,11 +3663,11 @@ struct MoonPhaseCard: View {
                 VStack(spacing: 6) {
                     if isSameMoon {
                         Image(systemName: "heart.fill")
-                            .foregroundColor(.roseLight)
+                            .foregroundColor(partnerAccent)
                             .font(.system(size: 16))
                         Text("same moon")
                             .font(.system(size: 9, weight: .heavy, design: .rounded))
-                            .foregroundColor(.roseLight.opacity(0.8))
+                            .foregroundColor(partnerAccent.opacity(0.8))
                             .multilineTextAlignment(.center)
                     } else {
                         Image(systemName: "arrow.left.arrow.right")
@@ -3130,10 +3678,10 @@ struct MoonPhaseCard: View {
                 .frame(width: 56)
 
                 VStack(spacing: 10) {
-                    MoonIllustration(phase: herPhase, size: 72, color: .roseLight)
+                    MoonIllustration(phase: herPhase, size: 72, color: partnerAccent)
                     Text(phaseName(herPhase))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(.roseLight)
+                        .foregroundColor(partnerAccent)
                     Text(herCity.uppercased())
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(.white.opacity(0.35))
@@ -3702,6 +4250,10 @@ struct NextHourBanner: View {
     let myCity:       String
     let herCity:      String
     let partnerName:  String
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var myAccent:      Color { Color(hex: myAccentHex) }
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
     // Analyse a minute array → smart message
     // Returns nil if nothing notable in the next hour
@@ -3788,10 +4340,10 @@ struct NextHourBanner: View {
 
         VStack(spacing: 8) {
             if let info = herInfo {
-                rainRow(message: info.message, icon: info.icon, urgent: info.urgent, accent: Color.roseLight)
+                rainRow(message: info.message, icon: info.icon, urgent: info.urgent, accent: partnerAccent)
             }
             if let info = myInfo {
-                rainRow(message: info.message, icon: info.icon, urgent: info.urgent, accent: Color.skyBlue)
+                rainRow(message: info.message, icon: info.icon, urgent: info.urgent, accent: myAccent)
             }
         }
         .frame(height: (myInfo == nil && herInfo == nil) ? 0 : nil)
@@ -3833,18 +4385,24 @@ struct DistancePill: View {
     let label: String
     let onTap: () -> Void
     @State private var pulse = false
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var heartColor: Color {
+        // Blend the two accent colors for the connecting heartbeat
+        Color(hex: partnerAccentHex)
+    }
 
     var body: some View {
         HStack(spacing: 6) {
             // Pulsing heartbeat dot
             ZStack {
                 Circle()
-                    .fill(Color.roseLight.opacity(0.3))
+                    .fill(heartColor.opacity(0.3))
                     .frame(width: 14, height: 14)
                     .scaleEffect(pulse ? 1.6 : 1)
                     .opacity(pulse ? 0 : 0.6)
                 Circle()
-                    .fill(Color.roseLight)
+                    .fill(heartColor)
                     .frame(width: 6, height: 6)
             }
             .onAppear {
@@ -3869,6 +4427,88 @@ struct DistancePill: View {
 }
 
 // MARK: - SKELETON LOADING
+struct LocatingCard: View {
+    @State private var pulse = false
+    @AppStorage("myAccentColorHex") private var myAccentHex = "73C7FF"
+    private var myAccent: Color { Color(hex: myAccentHex) }
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "location.fill")
+                .font(.system(size: 36, weight: .thin))
+                .foregroundColor(myAccent.opacity(pulse ? 1.0 : 0.4))
+                .animation(.easeInOut(duration: 1.0).repeatForever(), value: pulse)
+                .onAppear { pulse = true }
+            VStack(spacing: 6) {
+                Text("Finding your location…")
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                Text("Please allow location access when prompted.")
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                    .foregroundColor(.white.opacity(0.45))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+            // CLLocationButton — guaranteed to show system prompt on tap
+            LocationPermissionButton()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 36)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .stroke(myAccent.opacity(0.15), lineWidth: 1))
+    }
+}
+
+import CoreLocationUI
+struct LocationPermissionButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> CLLocationButton {
+        let button = CLLocationButton()
+        button.label = .currentLocation
+        button.icon = .arrowFilled
+        button.cornerRadius = 12
+        button.fontSize = 16
+        button.addTarget(context.coordinator, action: #selector(Coordinator.tapped), for: .touchUpInside)
+        return button
+    }
+    func updateUIView(_ uiView: CLLocationButton, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    class Coordinator: NSObject {
+        @objc func tapped() {
+            // CLLocationButton automatically requests permission when tapped
+            // No additional code needed — iOS shows the prompt automatically
+        }
+    }
+}
+
+struct NoPartnerCityCard: View {
+    @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    private var partnerAccent: Color { Color(hex: partnerAccentHex) }
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "location.magnifyingglass")
+                .font(.system(size: 36, weight: .thin))
+                .foregroundColor(partnerAccent.opacity(0.7))
+            VStack(spacing: 6) {
+                Text("Where's your person?")
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                Text("Search for their city to see their weather alongside yours.")
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                    .foregroundColor(.white.opacity(0.45))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 36)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .stroke(partnerAccent.opacity(0.15), lineWidth: 1))
+    }
+}
+
 struct SkeletonHeroCard: View {
     @State private var shimmer = false
 
