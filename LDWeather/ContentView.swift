@@ -2691,7 +2691,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("About") {
-                    HStack { Text("Version"); Spacer(); Text("1.2").foregroundColor(.gray) }
+                    HStack { Text("Version"); Spacer(); Text("1.3").foregroundColor(.gray) }
                     if selectedSource == .weatherKit {
                         HStack(spacing: 6) {
                             Image(systemName: "apple.logo")
