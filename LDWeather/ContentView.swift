@@ -651,28 +651,47 @@ struct DashboardView: View {
 
     // MARK: Sun Arcs
     var sunArcsSection: some View {
-        HStack(spacing: 0) {
-            SunArcView(title: "\(myName.uppercased())'S SKY",
-                       accentColor: myAccent,
-                       sunrise:  weatherService.myWeather?.current.sunrise ?? 0,
-                       sunset:   weatherService.myWeather?.current.sunset  ?? 0,
-                       timezoneOffset: weatherService.myWeather?.timezone_offset ?? 0,
-                       moonrise:    weatherService.myWeather?.daily.first?.moonrise   ?? 0,
-                       moonset:     weatherService.myWeather?.daily.first?.moonset    ?? 0,
-                       moonPhase:   weatherService.myWeather?.daily.first?.moon_phase ?? 0,
-                       nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
-            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 12)
-            SunArcView(title: "\(partnerName.uppercased())'S SKY",
-                       accentColor: partnerAccent,
-                       sunrise:  weatherService.herWeather?.current.sunrise ?? 0,
-                       sunset:   weatherService.herWeather?.current.sunset  ?? 0,
-                       timezoneOffset: weatherService.herWeather?.timezone_offset ?? 0,
-                       moonrise:    weatherService.herWeather?.daily.first?.moonrise   ?? 0,
-                       moonset:     weatherService.herWeather?.daily.first?.moonset    ?? 0,
-                       moonPhase:   weatherService.herWeather?.daily.first?.moon_phase ?? 0,
-                       nextSunrise: weatherService.herWeather?.daily.dropFirst().first?.sunrise ?? 0)
+        let mySR  = weatherService.myWeather?.current.sunrise ?? 0
+        let mySS  = weatherService.myWeather?.current.sunset  ?? 0
+        let herSR = weatherService.herWeather?.current.sunrise ?? 0
+        let herSS = weatherService.herWeather?.current.sunset  ?? 0
+        let myTZ  = weatherService.myWeather?.timezone_offset ?? 0
+        let herTZ = weatherService.herWeather?.timezone_offset ?? 0
+
+        return VStack(spacing: 0) {
+            // Existing arcs
+            HStack(spacing: 0) {
+                SunArcView(title: "\(myName.uppercased())'S SKY",
+                           accentColor: myAccent,
+                           sunrise: mySR, sunset: mySS,
+                           timezoneOffset: myTZ,
+                           moonrise:    weatherService.myWeather?.daily.first?.moonrise   ?? 0,
+                           moonset:     weatherService.myWeather?.daily.first?.moonset    ?? 0,
+                           moonPhase:   weatherService.myWeather?.daily.first?.moon_phase ?? 0,
+                           nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
+                Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 12)
+                SunArcView(title: "\(partnerName.uppercased())'S SKY",
+                           accentColor: partnerAccent,
+                           sunrise: herSR, sunset: herSS,
+                           timezoneOffset: herTZ,
+                           moonrise:    weatherService.herWeather?.daily.first?.moonrise   ?? 0,
+                           moonset:     weatherService.herWeather?.daily.first?.moonset    ?? 0,
+                           moonPhase:   weatherService.herWeather?.daily.first?.moon_phase ?? 0,
+                           nextSunrise: weatherService.herWeather?.daily.dropFirst().first?.sunrise ?? 0)
+            }
+            .padding(.vertical, 16)
+
+            // Sync timeline bar + message (merged)
+            if mySR > 0 && herSR > 0 {
+                SunriseSyncBar(
+                    mySunrise: mySR, mySunset: mySS,
+                    herSunrise: herSR, herSunset: herSS,
+                    myOffset: myTZ, herOffset: herTZ,
+                    myName: myName, partnerName: partnerName,
+                    myAccent: myAccent, partnerAccent: partnerAccent
+                )
+            }
         }
-        .padding(.vertical, 16)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -1032,7 +1051,9 @@ struct HourlyCell: View {
             Text(timeStr)
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundColor(.white.opacity(0.85))
-            AnimatedWeatherIcon(code: item.weather.first?.icon ?? "01d", size: 32)
+            Image(systemName: getWeatherIcon(for: item.weather.first?.icon ?? "01d"))
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: 22))
                 .frame(width: 32, height: 32)
             Text(tempStr)
                 .font(.system(size: 13, weight: .heavy, design: .rounded))
@@ -1684,6 +1705,157 @@ struct DayCardView: View {
     }
 }
 
+// MARK: - SUNRISE SYNC BAR (merged into sun arc section)
+struct SunriseSyncBar: View {
+    let mySunrise: TimeInterval
+    let mySunset: TimeInterval
+    let herSunrise: TimeInterval
+    let herSunset: TimeInterval
+    let myOffset: Int
+    let herOffset: Int
+    let myName: String
+    let partnerName: String
+    let myAccent: Color
+    let partnerAccent: Color
+
+    private func localHour(_ unix: TimeInterval, tz: Int) -> Double {
+        let localUnix = unix + Double(tz)
+        let secondsInDay = localUnix.truncatingRemainder(dividingBy: 86400)
+        return max(0, secondsInDay / 3600)
+    }
+
+    private var myRiseH:  Double { localHour(mySunrise, tz: myOffset) }
+    private var mySetH:   Double { localHour(mySunset,  tz: myOffset) }
+    private var herRiseH: Double { localHour(herSunrise, tz: herOffset) }
+    private var herSetH:  Double { localHour(herSunset,  tz: herOffset) }
+
+    private var now: TimeInterval { Date().timeIntervalSince1970 }
+    private var myInDaylight:  Bool { now >= mySunrise && now < mySunset }
+    private var herInDaylight: Bool { now >= herSunrise && now < herSunset }
+
+    private var sunsetDiffMins: Int { Int(abs(mySetH - herSetH) * 60) }
+
+    private var syncMessage: String {
+        if myInDaylight && herInDaylight {
+            if sunsetDiffMins <= 15 { return "Watching the same sunset" }
+            return "Both under the sun right now"
+        }
+        if !myInDaylight && !herInDaylight {
+            return "Both under the stars tonight"
+        }
+        if myInDaylight {
+            return "\(partnerName)'s stars, your sunshine"
+        }
+        return "Your stars, \(partnerName)'s sunshine"
+    }
+
+    private var syncIcon: String {
+        if myInDaylight && herInDaylight {
+            return sunsetDiffMins <= 15 ? "sunset.fill" : "sun.max.fill"
+        }
+        if !myInDaylight && !herInDaylight { return "moon.stars.fill" }
+        return "circle.lefthalf.filled"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Divider
+            Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5)
+                .padding(.horizontal, 20)
+
+            // Timeline bar
+            GeometryReader { geo in
+                let w = geo.size.width - 40
+                let x0: CGFloat = 20
+
+                ZStack(alignment: .leading) {
+                    // 24hr track
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.white.opacity(0.05))
+                        .frame(width: w, height: 22)
+                        .offset(x: x0)
+
+                    // My daylight
+                    let myStart = w * CGFloat(myRiseH / 24)
+                    let myWidth = w * CGFloat((mySetH - myRiseH) / 24)
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(myAccent.opacity(0.3))
+                        .frame(width: max(4, myWidth), height: 8)
+                        .offset(x: x0 + myStart, y: -4)
+
+                    // Partner daylight
+                    let herStart = w * CGFloat(herRiseH / 24)
+                    let herWidth = w * CGFloat((herSetH - herRiseH) / 24)
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(partnerAccent.opacity(0.3))
+                        .frame(width: max(4, herWidth), height: 8)
+                        .offset(x: x0 + herStart, y: 4)
+
+                    // Shared daylight overlap glow
+                    let overlapStart = max(myRiseH, herRiseH)
+                    let overlapEnd   = min(mySetH, herSetH)
+                    if overlapEnd > overlapStart {
+                        let oStart = w * CGFloat(overlapStart / 24)
+                        let oWidth = w * CGFloat((overlapEnd - overlapStart) / 24)
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(Color.sunGold.opacity(0.15))
+                            .frame(width: max(4, oWidth), height: 22)
+                            .offset(x: x0 + oStart)
+                    }
+
+                    // Hour ticks
+                    ForEach([0, 6, 12, 18, 24], id: \.self) { h in
+                        Rectangle()
+                            .fill(Color.white.opacity(0.12))
+                            .frame(width: 0.5, height: 28)
+                            .offset(x: x0 + w * CGFloat(h) / 24, y: -3)
+                    }
+                }
+                .frame(height: 22)
+            }
+            .frame(height: 28)
+            .padding(.top, 10)
+
+            // Hour labels + legend row
+            HStack(spacing: 0) {
+                Text("12a").foregroundColor(.white.opacity(0.2))
+                Spacer()
+                Text("6a").foregroundColor(.white.opacity(0.2))
+                Spacer()
+                // Center: legend dots
+                HStack(spacing: 8) {
+                    HStack(spacing: 3) {
+                        Circle().fill(myAccent.opacity(0.5)).frame(width: 5, height: 5)
+                        Text(myName).foregroundColor(myAccent.opacity(0.7))
+                    }
+                    HStack(spacing: 3) {
+                        Circle().fill(partnerAccent.opacity(0.5)).frame(width: 5, height: 5)
+                        Text(partnerName).foregroundColor(partnerAccent.opacity(0.7))
+                    }
+                }
+                Spacer()
+                Text("6p").foregroundColor(.white.opacity(0.2))
+                Spacer()
+                Text("12a").foregroundColor(.white.opacity(0.2))
+            }
+            .font(.system(size: 8, weight: .bold, design: .rounded))
+            .padding(.horizontal, 20).padding(.top, 4)
+
+            // Sync message
+            HStack(spacing: 5) {
+                Image(systemName: syncIcon)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.sunGold.opacity(0.7))
+                Text(syncMessage)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+                    .italic()
+            }
+            .padding(.top, 8).padding(.bottom, 14)
+        }
+    }
+}
+
 // MARK: - SUN ARC
 // SkyArcView: shows sun arc during the day, moon arc at night — animated crossfade at transition
 struct SunArcView: View {
@@ -2045,20 +2217,45 @@ struct AQIDetailSheet: View {
     private var myAccent:      Color { Color(hex: myAccentHex) }
     private var partnerAccent: Color { Color(hex: partnerAccentHex) }
 
+    private var dominantAQI: Int {
+        max(myAQIForecast.first?.main.aqi ?? 1, herAQIForecast.first?.main.aqi ?? 1)
+    }
+
+    private var bgGradient: [Color] {
+        let c = getAQIColor(dominantAQI)
+        return [c.opacity(0.15), Color(red: 0.04, green: 0.05, blue: 0.12)]
+    }
+
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.06, green: 0.08, blue: 0.18), Color(red: 0.04, green: 0.04, blue: 0.10)],
-                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            LinearGradient(colors: bgGradient, startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            // Subtle radial glow at the top
+            RadialGradient(
+                colors: [getAQIColor(dominantAQI).opacity(0.12), .clear],
+                center: .top, startRadius: 0, endRadius: 400
+            ).ignoresSafeArea()
+
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     // Header
                     HStack(spacing: 10) {
-                        Image(systemName: "aqi.low")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.auroMint)
-                        Text("Air Quality")
-                            .font(.system(size: 22, weight: .heavy, design: .rounded))
-                            .foregroundColor(.white)
+                        ZStack {
+                            Circle()
+                                .fill(getAQIColor(dominantAQI).opacity(0.15))
+                                .frame(width: 40, height: 40)
+                            Image(systemName: "aqi.low")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(getAQIColor(dominantAQI))
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Air Quality")
+                                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(getAQIText(dominantAQI).uppercased())
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(getAQIColor(dominantAQI))
+                                .tracking(0.5)
+                        }
                         Spacer()
                     }
                     .padding(.top, 8)
@@ -2307,42 +2504,68 @@ struct AQIQualityBar: View {
 }
 
 struct AQIChart: View {
-    let data:[AQIData]; let offset:Int
-    var chartData:[AQIData] { Array(data.prefix(12)) }
-    var xVals:[Date] { chartData.enumerated().compactMap { i,item in i%3==0 ? shiftedDate(unix:item.dt,offset:offset):nil } }
+    let data: [AQIData]; let offset: Int
+    var chartData: [AQIData] { Array(data.prefix(12)) }
+    var xVals: [Date] { chartData.enumerated().compactMap { i, item in i % 3 == 0 ? shiftedDate(unix: item.dt, offset: offset) : nil } }
+
+    private func aqiLabel(_ v: Int) -> String {
+        switch v { case 1: return "Good"; case 2: return "Fair"; case 3: return "Mod"; case 4: return "Poor"; case 5: return "V.Poor"; default: return "" }
+    }
+
     var body: some View {
         if chartData.isEmpty {
-            Text("No data").font(.system(size:11)).foregroundColor(.white.opacity(0.3))
-                .frame(maxWidth:.infinity).frame(height:90)
+            Text("No forecast data").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.3))
+                .frame(maxWidth: .infinity).frame(height: 100)
         } else {
-            Chart(chartData, id:\.dt) { item in
-                let d = shiftedDate(unix:item.dt, offset:offset)
-                let a = item.main.aqi
-                let c = getAQIColor(a)
-                AreaMark(x:.value("T",d), y:.value("AQI", Double(a)))
-                    .foregroundStyle(LinearGradient(colors:[c.opacity(0.40),.clear], startPoint:.top, endPoint:.bottom))
-                    .interpolationMethod(.monotone)
-                LineMark(x:.value("T",d), y:.value("AQI", Double(a)))
-                    .foregroundStyle(c)
-                    .lineStyle(StrokeStyle(lineWidth:2.5, lineCap:.round))
-                    .interpolationMethod(.monotone)
-                PointMark(x:.value("T",d), y:.value("AQI", Double(a)))
-                    .foregroundStyle(c)
-                    .symbolSize(20)
-            }
-            .frame(height:90).chartYScale(domain:0...6)
-            .chartPlotStyle { $0.background(Color.white.opacity(0.02)).cornerRadius(8) }
-            .chartYAxis { AxisMarks(values:[1,2,3,4,5]) { v in
-                AxisGridLine(stroke:StrokeStyle(lineWidth:0.5,dash:[3])).foregroundStyle(Color.white.opacity(0.07))
-                AxisValueLabel { if let n=v.as(Int.self) { Text("\(n)").font(.system(size:9)).foregroundColor(.white.opacity(0.4)) } }
-            }}
-            .chartXAxis { AxisMarks(values:xVals) { v in
-                if let d=v.as(Date.self) {
-                    AxisValueLabel(anchor:.top) {
-                        Text(getChartTime(d)).font(.system(size:9,weight:.bold)).foregroundStyle(.white.opacity(0.5)).fixedSize()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("12-HOUR FORECAST")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+                    .tracking(1)
+
+                Chart(chartData, id: \.dt) { item in
+                    let d = shiftedDate(unix: item.dt, offset: offset)
+                    let a = item.main.aqi
+                    let c = getAQIColor(a)
+                    AreaMark(x: .value("T", d), y: .value("AQI", Double(a)))
+                        .foregroundStyle(LinearGradient(colors: [c.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
+                    LineMark(x: .value("T", d), y: .value("AQI", Double(a)))
+                        .foregroundStyle(c)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .interpolationMethod(.monotone)
+                    PointMark(x: .value("T", d), y: .value("AQI", Double(a)))
+                        .foregroundStyle(c)
+                        .symbolSize(24)
+                }
+                .frame(height: 100)
+                .chartYScale(domain: 0...6)
+                .chartPlotStyle { $0.background(Color.white.opacity(0.02)).cornerRadius(8) }
+                .chartYAxis {
+                    AxisMarks(values: [1, 3, 5]) { v in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3])).foregroundStyle(Color.white.opacity(0.06))
+                        AxisValueLabel {
+                            if let n = v.as(Int.self) {
+                                Text(aqiLabel(n))
+                                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.35))
+                            }
+                        }
                     }
                 }
-            }}
+                .chartXAxis {
+                    AxisMarks(values: xVals) { v in
+                        if let d = v.as(Date.self) {
+                            AxisValueLabel(anchor: .top) {
+                                Text(getChartTime(d))
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.45))
+                                    .fixedSize()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -3551,7 +3774,7 @@ struct OnboardingView: View {
     @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
 
-    @State private var step = 0  // 0=welcome, 1=location, 2=your info, 3=partner info, 4=done
+    @State private var step = 0  // 0=welcome, 1=your info, 2=partner info, 3=done
 
     var body: some View {
         ZStack {
@@ -3563,7 +3786,7 @@ struct OnboardingView: View {
                 Spacer()
                 // Step dots
                 HStack(spacing: 8) {
-                    ForEach(0..<5, id: \.self) { i in
+                    ForEach(0..<4, id: \.self) { i in
                         Circle()
                             .fill(i == step ? Color.white : Color.white.opacity(0.2))
                             .frame(width: i == step ? 8 : 5, height: i == step ? 8 : 5)
@@ -3581,28 +3804,22 @@ struct OnboardingView: View {
         case 0:
             OnboardingWelcomeStep(myAccentHex: myAccentHex, onNext: { step = 1 })
         case 1:
-            OnboardingLocationStep(
-                myAccentHex: myAccentHex,
-                weatherService: weatherService,
-                onNext: { step = 2 }
-            )
-        case 2:
             OnboardingInfoStep(
                 isMe: true,
                 myAccentHex: $myAccentHex,
                 partnerAccentHex: $partnerAccentHex,
                 weatherService: weatherService,
                 searchQuery: $mySearchQuery,
-                onNext: { name in myName = name; step = 3 }
+                onNext: { name in myName = name; step = 2 }
             )
-        case 3:
+        case 2:
             OnboardingInfoStep(
                 isMe: false,
                 myAccentHex: $myAccentHex,
                 partnerAccentHex: $partnerAccentHex,
                 weatherService: weatherService,
                 searchQuery: $herSearchQuery,
-                onNext: { name in partnerName = name; step = 4 }
+                onNext: { name in partnerName = name; step = 3 }
             )
         default:
             OnboardingReadyStep(

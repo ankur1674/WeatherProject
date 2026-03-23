@@ -752,11 +752,32 @@ class WeatherService: ObservableObject {
             
             let attributes = SharedWeatherAttributes(myCity: myCity.uppercased(), herCity: herCity.uppercased())
             let dist = haversineKm(lat1: myLat, lon1: myLon, lat2: herLat, lon2: herLon)
+
+            // Compute connection badge
+            let myIconStr  = getWeatherIcon(for: myW.current.weather.first?.icon ?? "01d")
+            let herIconStr = getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d")
+            let diff = abs(myW.current.temp - herW.current.temp)
+            let sameIcon = myIconStr == herIconStr
+            let stormy = { (i: String) in i.contains("rain") || i.contains("snow") || i.contains("bolt") }
+
+            let (badge, badgeIcon): (String, String) = {
+                if sameIcon && diff <= 1  { return ("Perfect Match", "sparkles") }
+                if diff <= 2              { return ("Thermal Twins", "thermometer.sun.fill") }
+                if stormy(myIconStr) && stormy(herIconStr) { return ("Same Storm", "cloud.bolt.rain.fill") }
+                if sameIcon               { return ("Sharing the Sky", "heart.fill") }
+                return ("Under One Sky", "moon.stars.fill")
+            }()
+
             let contentState = SharedWeatherAttributes.ContentState(
-                myTemp: Int(myW.current.temp), herTemp: Int(herW.current.temp),
-                myIcon: getWeatherIcon(for: myW.current.weather.first?.icon ?? "01d"),
-                herIcon: getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d"),
-                distanceKm: dist
+                myTemp: Int(myW.current.temp),
+                herTemp: Int(herW.current.temp),
+                myFeelsLike: Int(myW.current.feels_like),
+                herFeelsLike: Int(herW.current.feels_like),
+                myIcon: myIconStr,
+                herIcon: herIconStr,
+                distanceKm: dist,
+                connectionBadge: badge,
+                badgeIcon: badgeIcon
             )
             
             Task {
