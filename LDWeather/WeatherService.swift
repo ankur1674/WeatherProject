@@ -309,7 +309,11 @@ class WeatherService: ObservableObject {
     private var locationCancellable: AnyCancellable?
     @Published var locationDenied: Bool = false
     @Published var isLocating: Bool = false
-    @Published var lastGPSUpdate: Date = .distantPast   // lets UI react to every fix
+    @Published var lastGPSUpdate: Date = .distantPast
+    @Published var weatherSourceNote: String? = nil   // shows fallback info to user
+    @Published var myWeatherSource: String = UserDefaults.standard.string(forKey: "myWeatherSource") ?? UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
+    @Published var herWeatherSource: String = UserDefaults.standard.string(forKey: "herWeatherSource") ?? UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
+    @Published var pendingSourcePicker: (isMe: Bool, cityName: String, lat: Double, lon: Double)? = nil
 
     init() {
         // Restore saved coords so we don't start at hardcoded defaults
@@ -384,66 +388,63 @@ class WeatherService: ObservableObject {
     private var herLat = 41.8781      // Chicago (fallback)
     private var herLon = -87.6298
 
+    static func isOutsideHRRR(lat: Double, lon: Double) -> Bool {
+        !(lat >= 15 && lat <= 60 && lon >= -170 && lon <= -50)
+    }
+
     func fetchAllData() async {
-        // Capture coords on MainActor before leaving
         let lat1 = myLat, lon1 = myLon
         let lat2 = herLat, lon2 = herLon
 
         do {
-            let owmKey     = "bf23645eac54adfe68a946cddcbee547"
-            let sourceRaw  = UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
+            let owmKey  = "bf23645eac54adfe68a946cddcbee547"
+            let srcMe   = myWeatherSource
+            let srcHer  = herWeatherSource
+
+            func fetchOne(lat: Double, lon: Double, source: String) async throws -> OneCallResponse {
+                switch source {
+                case "weather_kit":
+                    let base = try await WeatherService.staticFetchWeatherKit(lat: lat, lon: lon)
+                    let owm  = try await WeatherService.staticFetchOneCall(lat: lat, lon: lon, key: owmKey)
+                    return await WeatherService.mergeOWMData(base: base, owm: owm)
+                case "open_meteo":
+                    let skip = WeatherService.isOutsideHRRR(lat: lat, lon: lon)
+                    let base = try await WeatherService.staticFetchOpenMeteo(lat: lat, lon: lon, skipHRRR: skip)
+                    let owm  = try await WeatherService.staticFetchOneCall(lat: lat, lon: lon, key: owmKey)
+                    return await WeatherService.mergeOWMData(base: base, owm: owm)
+                default: // open_weather
+                    return try await WeatherService.staticFetchOneCall(lat: lat, lon: lon, key: owmKey)
+                }
+            }
 
             let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await Task.detached(priority: .userInitiated) {
-                // AQI always from OpenWeather
-                async let aqiA = WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)
-                async let aqiB = WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: owmKey)
-
-                if sourceRaw == "weather_kit" {
-                    // WeatherKit for weather, OWM for moon + AQI
-                    async let wkA  = WeatherService.staticFetchWeatherKit(lat: lat1, lon: lon1)
-                    async let wkB  = WeatherService.staticFetchWeatherKit(lat: lat2, lon: lon2)
-                    async let owmA = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: owmKey)
-                    async let owmB = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: owmKey)
-                    let (a, b, c, d, e, f) = try await (wkA, wkB, owmA, owmB, aqiA, aqiB)
-                    let merged1 = await WeatherService.mergeOWMData(base: a, owm: c)
-                    let merged2 = await WeatherService.mergeOWMData(base: b, owm: d)
-                    return (merged1, merged2, e, f)
-                } else if sourceRaw == "open_meteo" {
-                    // Open-Meteo for weather, OWM for moon + alerts
-                    async let omA  = WeatherService.staticFetchOpenMeteo(lat: lat1, lon: lon1)
-                    async let omB  = WeatherService.staticFetchOpenMeteo(lat: lat2, lon: lon2)
-                    async let owmA = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: owmKey)
-                    async let owmB = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: owmKey)
-                    let (a, b, c, d, e, f) = try await (omA, omB, owmA, owmB, aqiA, aqiB)
-                    let merged1 = await WeatherService.mergeOWMData(base: a, owm: c)
-                    let merged2 = await WeatherService.mergeOWMData(base: b, owm: d)
-                    return (merged1, merged2, e, f)
-                } else {
-                    // Pure OpenWeather
-                    async let owmA = WeatherService.staticFetchOneCall(lat: lat1, lon: lon1, key: owmKey)
-                    async let owmB = WeatherService.staticFetchOneCall(lat: lat2, lon: lon2, key: owmKey)
-                    let (a, b, c, d) = try await (owmA, owmB, aqiA, aqiB)
-                    return (a, b, c, d)
-                }
+                async let weatherA = fetchOne(lat: lat1, lon: lon1, source: srcMe)
+                async let weatherB = fetchOne(lat: lat2, lon: lon2, source: srcHer)
+                async let aqiA     = WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)
+                async let aqiB     = WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: owmKey)
+                return try await (weatherA, weatherB, aqiA, aqiB)
             }.value
 
-            // Back on MainActor — update published properties
             myWeather      = myNewWeather
             herWeather     = herNewWeather
             myAQIForecast  = myNewAQI.list
             herAQIForecast = herNewAQI.list
 
-            // Fetch minute forecast for both locations — WeatherKit only
-            if sourceRaw == "weather_kit" {
-                async let mineMin = WeatherService.staticFetchMinuteForecast(lat: lat1, lon: lon1)
-                async let hersMin = WeatherService.staticFetchMinuteForecast(lat: lat2, lon: lon2)
-                let (myMin, herMin) = await (mineMin, hersMin)
-                myMinuteForecast  = myMin
-                herMinuteForecast = herMin
+            // weatherSourceNote cleared — user now explicitly chose their source
+            weatherSourceNote = nil
+
+            // Minute forecast — WeatherKit only, per person
+            if srcMe == "weather_kit" {
+                myMinuteForecast = await WeatherService.staticFetchMinuteForecast(lat: lat1, lon: lon1)
             } else {
-                myMinuteForecast  = nil
+                myMinuteForecast = nil
+            }
+            if srcHer == "weather_kit" {
+                herMinuteForecast = await WeatherService.staticFetchMinuteForecast(lat: lat2, lon: lon2)
+            } else {
                 herMinuteForecast = nil
             }
+
             updateLiveActivity()
             scheduleMorningReports()
 
@@ -632,48 +633,76 @@ class WeatherService: ObservableObject {
     // Fetches from Open-Meteo and maps into OneCallResponse so all UI code stays unchanged.
     // Uses HRRR (1hr updates, 3km resolution) for current + hourly (best for N.America short-term)
     // Uses GFS for daily forecast (HRRR only covers 48hrs, GFS covers 7 days)
+    // Falls back to GFS-only if HRRR fails (non-North American locations)
     // moon_phase, alerts kept from OpenWeather and merged in after.
-    static func staticFetchOpenMeteo(lat: Double, lon: Double) async throws -> OneCallResponse {
-        // ── HRRR call: current + hourly (48hrs, high resolution) ──────────────
-        var hrrrComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
-        hrrrComps.queryItems = [
-            .init(name: "latitude",        value: "\(lat)"),
-            .init(name: "longitude",       value: "\(lon)"),
-            .init(name: "timezone",        value: "auto"),
-            .init(name: "models",          value: "gfs_hrrr"),          // HRRR model
-            .init(name: "forecast_days",   value: "2"),                 // HRRR covers 48hrs
-            .init(name: "current",         value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
-            .init(name: "hourly",          value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
-            .init(name: "wind_speed_unit", value: "kmh"),
-        ]
-
-        // ── GFS call: daily 7-day forecast ────────────────────────────────────
+    static func staticFetchOpenMeteo(lat: Double, lon: Double, skipHRRR: Bool = false) async throws -> OneCallResponse {
+        // ── GFS call: daily 7-day forecast (always needed) ────────────────────
         var gfsComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         gfsComps.queryItems = [
             .init(name: "latitude",        value: "\(lat)"),
             .init(name: "longitude",       value: "\(lon)"),
             .init(name: "timezone",        value: "auto"),
-            .init(name: "models",          value: "gfs_seamless"),      // GFS for 7-day
+            .init(name: "models",          value: "gfs_seamless"),
             .init(name: "forecast_days",   value: "7"),
             .init(name: "daily",           value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh"),
         ]
 
-        guard let hrrrURL = hrrrComps.url, let gfsURL = gfsComps.url else { throw URLError(.badURL) }
+        // ── Try HRRR for current + hourly (high-res, N.America only) ──────────
+        var hrrrComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        hrrrComps.queryItems = [
+            .init(name: "latitude",        value: "\(lat)"),
+            .init(name: "longitude",       value: "\(lon)"),
+            .init(name: "timezone",        value: "auto"),
+            .init(name: "models",          value: "gfs_hrrr"),
+            .init(name: "forecast_days",   value: "2"),
+            .init(name: "current",         value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
+            .init(name: "hourly",          value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
+            .init(name: "wind_speed_unit", value: "kmh"),
+        ]
 
-        let hrrrReq: URLRequest = { var r = URLRequest(url: hrrrURL); r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
-        let gfsReq:  URLRequest = { var r = URLRequest(url: gfsURL);  r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
+        guard let gfsURL = gfsComps.url else { throw URLError(.badURL) }
+        let gfsReq: URLRequest = { var r = URLRequest(url: gfsURL); r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
 
-        // Fetch both in parallel
-        async let hrrrFetch = URLSession.shared.data(for: hrrrReq)
-        async let gfsFetch  = URLSession.shared.data(for: gfsReq)
-        let (hrrrData, _) = try await hrrrFetch
-        let (gfsData, _)  = try await gfsFetch
+        // Try HRRR first — only for North America, skip entirely if caller flagged it
+        if !skipHRRR, let hrrrURL = hrrrComps.url {
+            let hrrrReq: URLRequest = { var r = URLRequest(url: hrrrURL); r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
+            do {
+                async let hrrrFetch = URLSession.shared.data(for: hrrrReq)
+                async let gfsFetch  = URLSession.shared.data(for: gfsReq)
+                let (hrrrData, _) = try await hrrrFetch
+                let (gfsData, _)  = try await gfsFetch
 
-        let hrrrRaw = try JSONDecoder().decode(OpenMeteoResponse.self, from: hrrrData)
-        let gfsRaw  = try JSONDecoder().decode(OpenMeteoDailyResponse.self, from: gfsData)
+                let hrrrRaw = try JSONDecoder().decode(OpenMeteoResponse.self, from: hrrrData)
+                let gfsRaw  = try JSONDecoder().decode(OpenMeteoDailyResponse.self, from: gfsData)
 
-        return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily)
+                return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily)
+            } catch {
+                // HRRR failed — fall through to GFS-only
+                print("HRRR unavailable for \(lat),\(lon) — falling back to GFS: \(error.localizedDescription)")
+            }
+        }
+
+        // ── GFS fallback: current + hourly + daily all from GFS ───────────────
+        var gfsFullComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        gfsFullComps.queryItems = [
+            .init(name: "latitude",        value: "\(lat)"),
+            .init(name: "longitude",       value: "\(lon)"),
+            .init(name: "timezone",        value: "auto"),
+            .init(name: "models",          value: "gfs_seamless"),
+            .init(name: "forecast_days",   value: "7"),
+            .init(name: "current",         value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
+            .init(name: "hourly",          value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
+            .init(name: "daily",           value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
+            .init(name: "wind_speed_unit", value: "kmh"),
+        ]
+
+        guard let gfsFullURL = gfsFullComps.url else { throw URLError(.badURL) }
+        let gfsFullReq: URLRequest = { var r = URLRequest(url: gfsFullURL); r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
+        let (gfsFullData, _) = try await URLSession.shared.data(for: gfsFullReq)
+        let gfsFullRaw = try JSONDecoder().decode(OpenMeteoResponse.self, from: gfsFullData)
+
+        return gfsFullRaw.toOneCallResponse()
     }
 
     // Merge moon_phase + alerts from OpenWeather into an Open-Meteo OneCallResponse
@@ -848,25 +877,24 @@ class WeatherService: ObservableObject {
     }
     
     // MARK: - GEOCODING (Text to Coordinates)
-        func updateCity(cityName: String, isMe: Bool) async {
+        func updateCity(cityName: String, isMe: Bool, suppressPicker: Bool = false) async {
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = cityName
             let search = MKLocalSearch(request: request)
-            
+
             do {
                 let response = try await search.start()
                 guard let mapItem = response.mapItems.first else { return }
                 let coordinate = mapItem.location.coordinate
-                
+                let lat = coordinate.latitude
+                let lon = coordinate.longitude
+
                 if isMe {
-                    self.myLat  = coordinate.latitude
-                    self.myLon  = coordinate.longitude
+                    self.myLat = lat; self.myLon = lon
                 } else {
-                    self.herLat = coordinate.latitude
-                    self.herLon = coordinate.longitude
+                    self.herLat = lat; self.herLon = lon
                 }
 
-                // Persist the clean display name (use locality if available, else the query)
                 let displayName = mapItem.placemark.locality ?? cityName
                 if isMe {
                     self.myCity = displayName
@@ -876,11 +904,31 @@ class WeatherService: ObservableObject {
                     UserDefaults.standard.set(displayName, forKey: "lastHerCity")
                 }
 
+                // If this person's source is Open-Meteo and location is outside HRRR,
+                // pause and let the user pick a source before fetching
+                let currentSource = isMe ? myWeatherSource : herWeatherSource
+                if !suppressPicker && currentSource == "open_meteo" && WeatherService.isOutsideHRRR(lat: lat, lon: lon) {
+                    pendingSourcePicker = (isMe: isMe, cityName: displayName, lat: lat, lon: lon)
+                    return  // ContentView calls fetchAllData() after user picks
+                }
+
                 await fetchAllData()
-                
+
             } catch {
                 print("Failed to find coordinates for \(cityName): \(error.localizedDescription)")
             }
+        }
+
+        /// Called by ContentView after the user picks a source from the sheet
+        func confirmSourceAndFetch(isMe: Bool, source: String) async {
+            if isMe {
+                myWeatherSource = source
+                UserDefaults.standard.set(source, forKey: "myWeatherSource")
+            } else {
+                herWeatherSource = source
+                UserDefaults.standard.set(source, forKey: "herWeatherSource")
+            }
+            await fetchAllData()
         }
     
     // MARK: - SEARCH MEMORY MANAGEMENT

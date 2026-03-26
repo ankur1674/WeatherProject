@@ -365,6 +365,31 @@ struct DashboardView: View {
         .sheet(item: $shareImage) { img in
             ShareSheet(image: img, title: "OurSky — \(mySearchQuery) & \(herSearchQuery)")
         }
+        .sheet(item: Binding<SourcePickerItem?>(
+            get: {
+                guard let p = weatherService.pendingSourcePicker else { return nil }
+                return SourcePickerItem(isMe: p.isMe, cityName: p.cityName, lat: p.lat, lon: p.lon)
+            },
+            set: { if $0 == nil { weatherService.pendingSourcePicker = nil } }
+        )) { item in
+            SourcePickerSheet(
+                item: item,
+                myAccent: myAccent,
+                partnerAccent: partnerAccent,
+                myName: myName,
+                partnerName: partnerName,
+                onPick: { source in
+                    // Dismiss immediately by clearing pendingSourcePicker,
+                    // then confirm + fetch on next runloop tick
+                    weatherService.pendingSourcePicker = nil
+                    Task {
+                        await weatherService.confirmSourceAndFetch(isMe: item.isMe, source: source)
+                    }
+                }
+            )
+            .presentationDetents([.height(400)])
+            .presentationDragIndicator(.hidden)
+        }
     }
 
     // MARK: Share Card Generation
@@ -596,10 +621,11 @@ struct DashboardView: View {
                                 useImperial: useImperial, showFeelsLike: showFeelsLike,
                                 myAccent: myAccent, partnerAccent: partnerAccent)
 
-                // Debug source label
-                let sourceName = weatherSourceRaw == "weather_kit" ? "Apple WeatherKit"
-                               : weatherSourceRaw == "open_meteo"  ? "HRRR + GFS via Open-Meteo"
-                               : "OpenWeather 3.0"
+                // Source label — shows per-person sources if they differ
+                let sourceName = sourceLabel(weatherService.myWeatherSource, lat: weatherService.myWeather?.lat ?? 0, lon: weatherService.myWeather?.lon ?? 0) ==
+                                 sourceLabel(weatherService.herWeatherSource, lat: weatherService.herWeather?.lat ?? 0, lon: weatherService.herWeather?.lon ?? 0)
+                    ? sourceLabel(weatherService.myWeatherSource, lat: weatherService.myWeather?.lat ?? 0, lon: weatherService.myWeather?.lon ?? 0)
+                    : "\(sourceLabel(weatherService.myWeatherSource, lat: weatherService.myWeather?.lat ?? 0, lon: weatherService.myWeather?.lon ?? 0)) · \(sourceLabel(weatherService.herWeatherSource, lat: weatherService.herWeather?.lat ?? 0, lon: weatherService.herWeather?.lon ?? 0))"
                 HStack(spacing: 4) {
                     Image(systemName: "antenna.radiowaves.left.and.right")
                         .font(.system(size: 9))
@@ -880,6 +906,13 @@ struct DashboardView: View {
 
     func formatWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371)) mph" : "\(Int(s)) km/h" }
     func formatTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
+    func sourceLabel(_ source: String, lat: Double, lon: Double) -> String {
+        switch source {
+        case "weather_kit": return "WeatherKit"
+        case "open_meteo":  return WeatherService.isOutsideHRRR(lat: lat, lon: lon) ? "GFS" : "HRRR+GFS"
+        default:            return "OWM"
+        }
+    }
 }
 
 // MARK: - HOURLY SECTION
@@ -1763,83 +1796,79 @@ struct SunriseSyncBar: View {
             Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5)
                 .padding(.horizontal, 20)
 
-            // Timeline bar
+            // Section label
+            HStack(spacing: 5) {
+                Image(systemName: "sunrise.fill").font(.system(size: 9, weight: .bold)).foregroundColor(.sunGold)
+                Text("DAYLIGHT SYNC").font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.35)).tracking(1)
+                Spacer()
+            }
+            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
+
+            // Timeline bars — stacked vertically for clarity
             GeometryReader { geo in
-                let w = geo.size.width - 40
-                let x0: CGFloat = 20
+                let w = geo.size.width - 70
+                let x0: CGFloat = 50
 
-                ZStack(alignment: .leading) {
-                    // 24hr track
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.white.opacity(0.05))
-                        .frame(width: w, height: 22)
-                        .offset(x: x0)
-
-                    // My daylight
-                    let myStart = w * CGFloat(myRiseH / 24)
-                    let myWidth = w * CGFloat((mySetH - myRiseH) / 24)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(myAccent.opacity(0.3))
-                        .frame(width: max(4, myWidth), height: 8)
-                        .offset(x: x0 + myStart, y: -4)
-
-                    // Partner daylight
-                    let herStart = w * CGFloat(herRiseH / 24)
-                    let herWidth = w * CGFloat((herSetH - herRiseH) / 24)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(partnerAccent.opacity(0.3))
-                        .frame(width: max(4, herWidth), height: 8)
-                        .offset(x: x0 + herStart, y: 4)
-
-                    // Shared daylight overlap glow
-                    let overlapStart = max(myRiseH, herRiseH)
-                    let overlapEnd   = min(mySetH, herSetH)
-                    if overlapEnd > overlapStart {
-                        let oStart = w * CGFloat(overlapStart / 24)
-                        let oWidth = w * CGFloat((overlapEnd - overlapStart) / 24)
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.sunGold.opacity(0.15))
-                            .frame(width: max(4, oWidth), height: 22)
-                            .offset(x: x0 + oStart)
+                VStack(spacing: 4) {
+                    // My daylight row
+                    HStack(spacing: 0) {
+                        Text(myName)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundColor(myAccent)
+                            .frame(width: 44, alignment: .trailing)
+                            .padding(.trailing, 6)
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.white.opacity(0.04))
+                                .frame(width: w, height: 10)
+                            let start = w * CGFloat(myRiseH / 24)
+                            let width = w * CGFloat((mySetH - myRiseH) / 24)
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(myAccent.opacity(0.5))
+                                .frame(width: max(4, width), height: 10)
+                                .offset(x: start)
+                        }
                     }
 
-                    // Hour ticks
-                    ForEach([0, 6, 12, 18, 24], id: \.self) { h in
-                        Rectangle()
-                            .fill(Color.white.opacity(0.12))
-                            .frame(width: 0.5, height: 28)
-                            .offset(x: x0 + w * CGFloat(h) / 24, y: -3)
+                    // Partner daylight row
+                    HStack(spacing: 0) {
+                        Text(partnerName)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundColor(partnerAccent)
+                            .frame(width: 44, alignment: .trailing)
+                            .padding(.trailing, 6)
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.white.opacity(0.04))
+                                .frame(width: w, height: 10)
+                            let start = w * CGFloat(herRiseH / 24)
+                            let width = w * CGFloat((herSetH - herRiseH) / 24)
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(partnerAccent.opacity(0.5))
+                                .frame(width: max(4, width), height: 10)
+                                .offset(x: start)
+                        }
                     }
                 }
-                .frame(height: 22)
             }
             .frame(height: 28)
-            .padding(.top, 10)
+            .padding(.bottom, 4)
 
-            // Hour labels + legend row
-            HStack(spacing: 0) {
+            // Hour labels
+            HStack {
+                Spacer().frame(width: 50)
                 Text("12a").foregroundColor(.white.opacity(0.2))
                 Spacer()
                 Text("6a").foregroundColor(.white.opacity(0.2))
                 Spacer()
-                // Center: legend dots
-                HStack(spacing: 8) {
-                    HStack(spacing: 3) {
-                        Circle().fill(myAccent.opacity(0.5)).frame(width: 5, height: 5)
-                        Text(myName).foregroundColor(myAccent.opacity(0.7))
-                    }
-                    HStack(spacing: 3) {
-                        Circle().fill(partnerAccent.opacity(0.5)).frame(width: 5, height: 5)
-                        Text(partnerName).foregroundColor(partnerAccent.opacity(0.7))
-                    }
-                }
+                Text("noon").foregroundColor(.white.opacity(0.2))
                 Spacer()
                 Text("6p").foregroundColor(.white.opacity(0.2))
                 Spacer()
                 Text("12a").foregroundColor(.white.opacity(0.2))
             }
-            .font(.system(size: 8, weight: .bold, design: .rounded))
-            .padding(.horizontal, 20).padding(.top, 4)
+            .font(.system(size: 7, weight: .bold, design: .rounded))
+            .padding(.horizontal, 20).padding(.top, 2)
 
             // Sync message
             HStack(spacing: 5) {
@@ -1989,9 +2018,9 @@ struct SkyArcContent: View {
 
             // Labels row
             if isNight {
-                // Night: moonrise | illumination% | sunrise countdown
+                // Night: sunset (start of night) | illumination% | sunrise countdown
                 HStack {
-                    Text(fmtTime(moonrise))
+                    Text(fmtTime(sunset))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundColor(.white.opacity(0.6))
                     Spacer()
@@ -2918,6 +2947,105 @@ struct WindCompassCell: View {
     }
 }
 
+// MARK: - SOURCE PICKER (shown when a non-HRRR city is selected with Open-Meteo)
+struct SourcePickerItem: Identifiable {
+    let id = UUID()
+    let isMe: Bool
+    let cityName: String
+    let lat: Double
+    let lon: Double
+}
+
+struct SourcePickerSheet: View {
+    let item: SourcePickerItem
+    let myAccent: Color
+    let partnerAccent: Color
+    let myName: String
+    let partnerName: String
+    let onPick: (String) -> Void
+
+    private var accent: Color { item.isMe ? myAccent : partnerAccent }
+    private var personName: String { item.isMe ? myName : partnerName }
+
+    private let sources: [(id: String, name: String, icon: String, desc: String)] = [
+        ("weather_kit",  "Apple WeatherKit",  "apple.logo",                       "Most accurate, native Apple data"),
+        ("open_meteo",   "Open-Meteo (GFS)",  "antenna.radiowaves.left.and.right", "Free, global, updates every 6h"),
+        ("open_weather", "OpenWeather",        "cloud.sun.fill",                   "Good global coverage"),
+    ]
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.06, green: 0.07, blue: 0.14).ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // Handle
+                Capsule()
+                    .fill(Color.white.opacity(0.2))
+                    .frame(width: 36, height: 4)
+                    .padding(.top, 14)
+                    .padding(.bottom, 20)
+
+                // Header
+                VStack(spacing: 6) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundColor(accent)
+                    Text("Choose a source for \(item.cityName)")
+                        .font(.system(size: 17, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                    Text("HRRR radar isn't available here — \(personName) needs a different source.")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.45))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                }
+                .padding(.bottom, 24)
+
+                // Source cards
+                VStack(spacing: 10) {
+                    ForEach(sources, id: \.id) { source in
+                        Button(action: { onPick(source.id) }) {
+                            HStack(spacing: 16) {
+                                ZStack {
+                                    Circle()
+                                        .fill(accent.opacity(0.15))
+                                        .frame(width: 44, height: 44)
+                                    Image(systemName: source.icon)
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundColor(accent)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(source.name)
+                                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                        .foregroundColor(.white)
+                                    Text(source.desc)
+                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.45))
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(.white.opacity(0.25))
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 14)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(accent.opacity(0.2), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
+
+                Spacer()
+            }
+        }
+    }
+}
+
 // MARK: - SETTINGS
 enum WeatherSource: String, CaseIterable {
     case weatherKit   = "weather_kit"
@@ -3086,6 +3214,11 @@ struct SettingsView: View {
                                 Button(action: {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     weatherSourceRaw = source.rawValue
+                                    // Also update per-person sources so they stay in sync
+                                    weatherService.myWeatherSource  = source.rawValue
+                                    weatherService.herWeatherSource = source.rawValue
+                                    UserDefaults.standard.set(source.rawValue, forKey: "myWeatherSource")
+                                    UserDefaults.standard.set(source.rawValue, forKey: "herWeatherSource")
                                     Task { await weatherService.fetchAllData() }
                                 }) {
                                     HStack(spacing: 14) {
@@ -3976,7 +4109,7 @@ struct OnboardingInfoStep: View {
                 let full = selectedFullCity.isEmpty ? cityDraft : selectedFullCity
                 searchQuery = cityDraft
                 Task {
-                    await weatherService.updateCity(cityName: full, isMe: isMe)
+                    await weatherService.updateCity(cityName: full, isMe: isMe, suppressPicker: true)
                     await MainActor.run {
                         isLoading = false
                         onNext(name)
