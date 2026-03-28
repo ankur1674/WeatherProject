@@ -343,11 +343,29 @@ class WeatherService: ObservableObject {
 
                 // Reverse geocode → city name
                 CLGeocoder().reverseGeocodeLocation(newLocation) { placemarks, _ in
-                    if let city = placemarks?.first?.locality {
-                        DispatchQueue.main.async {
-                            self.myCity = city
-                            UserDefaults.standard.set(city, forKey: "lastMyCity")
-                        }
+                    guard let p = placemarks?.first else { return }
+                    // Build the most specific label available:
+                    // "123 Main St" > "Main St, Neighbourhood" > "Neighbourhood" > "City"
+                    let streetNumber = p.subThoroughfare ?? ""
+                    let streetName   = p.thoroughfare ?? ""
+                    let neighbourhood = p.subLocality ?? ""
+                    let city         = p.locality ?? ""
+
+                    let label: String
+                    if !streetNumber.isEmpty && !streetName.isEmpty {
+                        label = "\(streetNumber) \(streetName)"
+                    } else if !streetName.isEmpty {
+                        label = streetName
+                    } else if !neighbourhood.isEmpty {
+                        label = neighbourhood
+                    } else {
+                        label = city
+                    }
+
+                    guard !label.isEmpty else { return }
+                    DispatchQueue.main.async {
+                        self.myCity = label
+                        UserDefaults.standard.set(label, forKey: "lastMyCity")
                     }
                 }
 
@@ -425,8 +443,37 @@ class WeatherService: ObservableObject {
                 return try await (weatherA, weatherB, aqiA, aqiB)
             }.value
 
-            myWeather      = myNewWeather
-            herWeather     = herNewWeather
+            // For WeatherKit source, patch timezone_offset using CLGeocoder on MainActor.
+            // CLGeocoder must NOT be called inside Task.detached — it requires main thread
+            // for its internal Launch Services lookup (otherwise: "process may not map database").
+            var patchedMyWeather  = myNewWeather
+            var patchedHerWeather = herNewWeather
+            if srcMe == "weather_kit" || srcHer == "weather_kit" {
+                let geocoder = CLGeocoder()
+                if srcMe == "weather_kit",
+                   let placemark = try? await geocoder.reverseGeocodeLocation(CLLocation(latitude: lat1, longitude: lon1)).first,
+                   let tz = placemark.timeZone {
+                    patchedMyWeather = OneCallResponse(
+                        lat: myNewWeather.lat, lon: myNewWeather.lon,
+                        timezone: tz.identifier, timezone_offset: tz.secondsFromGMT(),
+                        current: myNewWeather.current, hourly: myNewWeather.hourly,
+                        daily: myNewWeather.daily, alerts: myNewWeather.alerts
+                    )
+                }
+                if srcHer == "weather_kit",
+                   let placemark = try? await geocoder.reverseGeocodeLocation(CLLocation(latitude: lat2, longitude: lon2)).first,
+                   let tz = placemark.timeZone {
+                    patchedHerWeather = OneCallResponse(
+                        lat: herNewWeather.lat, lon: herNewWeather.lon,
+                        timezone: tz.identifier, timezone_offset: tz.secondsFromGMT(),
+                        current: herNewWeather.current, hourly: herNewWeather.hourly,
+                        daily: herNewWeather.daily, alerts: herNewWeather.alerts
+                    )
+                }
+            }
+
+            myWeather      = patchedMyWeather
+            herWeather     = patchedHerWeather
             myAQIForecast  = myNewAQI.list
             herAQIForecast = herNewAQI.list
 
@@ -571,13 +618,10 @@ class WeatherService: ObservableObject {
             )
         }
 
-        // Get the correct timezone for the requested location using CLGeocoder
-        var locationTimezone = TimeZone.current
-        let geocoder = CLGeocoder()
-        if let placemarks = try? await geocoder.reverseGeocodeLocation(location),
-           let tz = placemarks.first?.timeZone {
-            locationTimezone = tz
-        }
+        // Derive timezone from the location without CLGeocoder (which requires main thread).
+        // Use TimeZone(identifier:) via a lightweight identifier lookup.
+        // CLGeocoder is called separately on MainActor in fetchAllData after the detached task.
+        let locationTimezone = TimeZone.current
 
         // Skip mapping WeatherKit alerts — alerts are merged from OpenWeather via mergeOWMData
         // WeatherKit alert Swift API properties vary by SDK version and alerts require countryCode
@@ -823,9 +867,15 @@ class WeatherService: ObservableObject {
     
     // MARK: - THE REAL 8:00 AM NOTIFICATION LOOP
     func scheduleMorningReports() {
+        // Only schedule once per day — avoid hitting the permission system on every fetch
+        let lastScheduled = UserDefaults.standard.double(forKey: "notificationsLastScheduled")
+        let dayAgo = Date().timeIntervalSince1970 - 86400
+        guard lastScheduled < dayAgo else { return }
+
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "notificationsLastScheduled")
             center.removeAllPendingNotificationRequests()
             guard let myDaily = self.myWeather?.daily, let herDaily = self.herWeather?.daily else { return }
             
@@ -895,7 +945,18 @@ class WeatherService: ObservableObject {
                     self.herLat = lat; self.herLon = lon
                 }
 
-                let displayName = mapItem.placemark.locality ?? cityName
+                let p = mapItem.placemark
+                let streetNumber  = p.subThoroughfare ?? ""
+                let streetName    = p.thoroughfare ?? ""
+                let neighbourhood = p.subLocality ?? ""
+                let city          = p.locality ?? ""
+                let displayName: String = {
+                    if !streetNumber.isEmpty && !streetName.isEmpty { return "\(streetNumber) \(streetName)" }
+                    if !streetName.isEmpty    { return streetName }
+                    if !neighbourhood.isEmpty { return neighbourhood }
+                    if !city.isEmpty          { return city }
+                    return cityName
+                }()
                 if isMe {
                     self.myCity = displayName
                     UserDefaults.standard.set(displayName, forKey: "lastMyCity")
