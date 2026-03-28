@@ -3864,6 +3864,7 @@ struct SearchView: View {
     @State private var showSheet        = false
     @State private var pendingCity      = ""
     @State private var fullSearch       = ""
+    @State private var pendingPlace:    PlaceResult? = nil
     @FocusState private var focused:    Bool
     @AppStorage("myName")              private var myName            = "Me"
     @AppStorage("partnerName")         private var partnerName       = "Them"
@@ -3955,7 +3956,19 @@ struct SearchView: View {
                             }
                             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
                             ForEach(weatherService.recentSearches, id: \.self) { city in
-                                cityRow(city)
+                                SwipeToDeleteRow(city: city, onTap: {
+                                    pendingCity  = city.components(separatedBy: ",").first ?? city
+                                    fullSearch   = city
+                                    pendingPlace = nil
+                                    showSheet    = true
+                                }, onDelete: {
+                                    withAnimation(.spring(response: 0.3)) {
+                                        weatherService.recentSearches.removeAll { $0 == city }
+                                    }
+                                }, onFavorite: {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    weatherService.toggleFavorite(city)
+                                }, isFavorite: weatherService.favoriteLocations.contains(city))
                             }
                         }
                         // Empty state
@@ -3973,11 +3986,18 @@ struct SearchView: View {
                             .padding(.top, 50)
                         }
                     } else {
-                        ForEach(completer.completions, id: \.title) { r in
+                        ForEach(completer.completions) { r in
                             Button {
-                                let full = "\(r.title), \(r.subtitle)"
-                                weatherService.addRecentSearch(full)
-                                pendingCity = r.title; fullSearch = full; showSheet = true
+                                // Retrieve coords from Mapbox then open action sheet
+                                Task {
+                                    if let resolved = await completer.retrieve(r) {
+                                        weatherService.addRecentSearch(resolved.fullName)
+                                        pendingCity  = resolved.title
+                                        fullSearch   = resolved.fullName
+                                        pendingPlace = resolved
+                                        showSheet    = true
+                                    }
+                                }
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "mappin.circle.fill")
@@ -4001,7 +4021,7 @@ struct SearchView: View {
                                 .padding(.horizontal, 20).padding(.vertical, 12)
                             }
                             .buttonStyle(.plain)
-                            if r.title != completer.completions.last?.title {
+                            if r.id != completer.completions.last?.id {
                                 Divider().background(Color.white.opacity(0.06)).padding(.horizontal, 20)
                             }
                         }
@@ -4032,12 +4052,18 @@ struct SearchView: View {
         }
         .onChange(of: myAccentHex)      { myAccent      = Color(hex: $0) }
         .onChange(of: partnerAccentHex) { partnerAccent = Color(hex: $0) }
+        // Dismiss keyboard when tapping outside the search field
+        .onTapGesture { focused = false }
+        // Also dismiss when scrolling
+        .scrollDismissesKeyboard(.immediately)
         .sheet(isPresented: $showSheet) {
             CityActionSheet(city: pendingCity, full: fullSearch,
+                            place: pendingPlace,
                             myQ: $mySearchQuery, herQ: $herSearchQuery,
                             tab: $selectedTab, shown: $showSheet,
                             service: weatherService) {
                 completer.searchQuery = ""
+                pendingPlace = nil
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             .presentationDetents([.height(340)]).presentationDragIndicator(.hidden)
@@ -4079,6 +4105,7 @@ struct SearchView: View {
             Button {
                 pendingCity = city.components(separatedBy: ",").first ?? city
                 fullSearch = city
+                pendingPlace = nil   // recents use MKLocalSearch fallback
                 showSheet = true
             } label: {
                 HStack(spacing: 10) {
@@ -4119,7 +4146,8 @@ struct SearchView: View {
 
 // MARK: - CITY ACTION SHEET
 struct CityActionSheet: View {
-    let city:String; let full:String
+    let city: String; let full: String
+    var place: PlaceResult? = nil   // if set, coords come from Mapbox retrieve — no MKLocalSearch needed
     @Binding var myQ:String; @Binding var herQ:String
     @Binding var tab:Int; @Binding var shown:Bool
     @ObservedObject var service:WeatherService
@@ -4151,7 +4179,11 @@ struct CityActionSheet: View {
             HStack(spacing: 12) {
                 // My city card
                 Button(action: {
-                    Task { await svc.updateCity(cityName: full, isMe: true) }
+                    if let p = place {
+                        Task { await svc.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: true) }
+                    } else {
+                        Task { await svc.updateCity(cityName: full, isMe: true) }
+                    }
                     onSet(); tab = 0; shown = false
                 }) {
                     VStack(spacing: 10) {
@@ -4184,7 +4216,11 @@ struct CityActionSheet: View {
 
                 // Partner city card
                 Button(action: {
-                    Task { await svc.updateCity(cityName: full, isMe: false) }
+                    if let p = place {
+                        Task { await svc.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: false) }
+                    } else {
+                        Task { await svc.updateCity(cityName: full, isMe: false) }
+                    }
                     onSet(); tab = 0; shown = false
                 }) {
                     VStack(spacing: 10) {
@@ -4274,30 +4310,205 @@ struct CityActionSheet: View {
     }
 }
 
+// MARK: - SWIPE TO DELETE ROW
+struct SwipeToDeleteRow: View {
+    let city:       String
+    let onTap:      () -> Void
+    let onDelete:   () -> Void
+    let onFavorite: () -> Void
+    let isFavorite: Bool
+
+    @State private var offset: CGFloat = 0
+    @State private var isDragging = false
+
+    private let deleteWidth: CGFloat = 72
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            // Delete button revealed underneath
+            Button(action: {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(.spring(response: 0.3)) { offset = 0 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { onDelete() }
+            }) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.red.opacity(0.85))
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: deleteWidth)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 2)
+
+            // Row content — slides left on swipe
+            HStack {
+                Button(action: onTap) {
+                    HStack(spacing: 10) {
+                        Image(systemName: isFavorite ? "mappin.circle.fill" : "mappin")
+                            .font(.system(size: 14))
+                            .foregroundColor(isFavorite ? .sunGold : .white.opacity(0.4))
+                        Text(city)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundColor(.white)
+                            .lineLimit(2)
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button(action: onFavorite) {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .foregroundColor(isFavorite ? .sunGold : .white.opacity(0.3))
+                        .font(.system(size: 14))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .background(Color.white.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 16).padding(.vertical, 2)
+            .offset(x: offset)
+            .gesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { value in
+                        // Only allow leftward swipe
+                        let drag = min(0, value.translation.width)
+                        offset = max(-deleteWidth, drag)
+                    }
+                    .onEnded { value in
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            if value.translation.width < -deleteWidth / 2 {
+                                offset = -deleteWidth   // snap open
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            } else {
+                                offset = 0              // snap closed
+                            }
+                        }
+                    }
+            )
+            // Tap anywhere on screen closes the swipe
+            .onChange(of: offset) { _ in }
+        }
+        .clipped()
+        // Snap closed when something else is tapped
+        .onTapGesture {
+            if offset != 0 {
+                withAnimation(.spring(response: 0.3)) { offset = 0 }
+            }
+        }
+    }
+}
+
 // MARK: - LOCATION COMPLETER
-class LocationSearchCompleter: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+// MARK: - PLACE RESULT
+struct PlaceResult: Identifiable {
+    let id:       String   // Mapbox suggestion_id — needed for /retrieve call
+    let title:    String   // city name
+    let subtitle: String   // "State, Country" or "Country"
+    var lat:      Double   // 0 until retrieved
+    var lon:      Double   // 0 until retrieved
+    var fullName: String { subtitle.isEmpty ? title : "\(title), \(subtitle)" }
+}
+
+// MARK: - LOCATION SEARCH (Mapbox Search API)
+class LocationSearchCompleter: ObservableObject {
     @Published var searchQuery = "" {
         didSet {
             debounceTimer?.invalidate()
-            if searchQuery.isEmpty {
+            if searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
                 completions.removeAll()
-                completer.queryFragment = ""
+                sessionToken = UUID().uuidString
                 return
             }
             debounceTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
                 guard let self else { return }
-                self.completer.queryFragment = self.searchQuery
+                Task { await self.suggest(self.searchQuery) }
             }
         }
     }
-    @Published var completions: [MKLocalSearchCompletion] = []
-    private var completer = MKLocalSearchCompleter()
+    @Published var completions: [PlaceResult] = []
     private var debounceTimer: Timer?
-    override init() { super.init(); completer.delegate = self; completer.resultTypes = .address }
-    func completerDidUpdateResults(_ c: MKLocalSearchCompleter) {
-        DispatchQueue.main.async { self.completions = c.results }
+    private var currentTask: Task<Void, Never>?
+    private var sessionToken = UUID().uuidString
+    private let accessToken = "pk.eyJ1IjoiYW5rdXJkZXNoIiwiYSI6ImNtbmF0bnlpaDBpeTQzd3EybW16cTR5bmMifQ.jGi8GArVWjSgGfZZPP23zw"
+
+    @MainActor
+    private func suggest(_ query: String) async {
+        currentTask?.cancel()
+        currentTask = Task {
+            guard !Task.isCancelled else { return }
+            let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+            let urlStr = "https://api.mapbox.com/search/searchbox/v1/suggest"
+                + "?q=\(encoded)"
+                + "&types=city,place,region,neighborhood,address,street"
+                + "&language=en"
+                + "&limit=8"
+                + "&session_token=\(self.sessionToken)"
+                + "&access_token=\(self.accessToken)"
+            guard let url = URL(string: urlStr) else { return }
+            var request = URLRequest(url: url)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            do {
+                guard !Task.isCancelled else { return }
+                let (data, _) = try await URLSession.shared.data(for: request)
+                guard !Task.isCancelled else { return }
+                let response = try JSONDecoder().decode(MapboxSuggestResponse.self, from: data)
+                let results: [PlaceResult] = response.suggestions.compactMap { s in
+                    guard !s.name.isEmpty else { return nil }
+                    let subtitle = s.place_formatted ?? s.full_address ?? ""
+                    let cleanSub = subtitle.hasPrefix(s.name + ",")
+                        ? String(subtitle.dropFirst(s.name.count + 2)).trimmingCharacters(in: .whitespaces)
+                        : subtitle
+                    return PlaceResult(id: s.mapbox_id, title: s.name,
+                                       subtitle: cleanSub, lat: 0, lon: 0)
+                }
+                var seen = Set<String>()
+                self.completions = results.filter { seen.insert("\($0.title)|\($0.subtitle)").inserted }
+            } catch {}
+        }
     }
-    func completer(_ c: MKLocalSearchCompleter, didFailWithError e: Error) {}
+
+    @MainActor
+    func retrieve(_ result: PlaceResult) async -> PlaceResult? {
+        let urlStr = "https://api.mapbox.com/search/searchbox/v1/retrieve/\(result.id)"
+            + "?session_token=\(sessionToken)"
+            + "&access_token=\(accessToken)"
+        guard let url = URL(string: urlStr) else { return nil }
+        do {
+            var retrieveRequest = URLRequest(url: url)
+            retrieveRequest.cachePolicy = .reloadIgnoringLocalCacheData
+            let (data, _) = try await URLSession.shared.data(for: retrieveRequest)
+            let response  = try JSONDecoder().decode(MapboxRetrieveResponse.self, from: data)
+            guard let feature = response.features.first,
+                  feature.geometry.coordinates.count >= 2 else { return nil }
+            sessionToken = UUID().uuidString
+            return PlaceResult(id: result.id, title: result.title, subtitle: result.subtitle,
+                               lat: feature.geometry.coordinates[1],
+                               lon: feature.geometry.coordinates[0])
+        } catch { return nil }
+    }
+}
+
+private struct MapboxSuggestResponse: Decodable {
+    let suggestions: [MapboxSuggestion]
+}
+private struct MapboxSuggestion: Decodable {
+    let mapbox_id:       String
+    let name:            String
+    let place_formatted: String?
+    let full_address:    String?
+}
+private struct MapboxRetrieveResponse: Decodable {
+    let features: [MapboxFeature]
+}
+private struct MapboxFeature: Decodable {
+    let geometry: MapboxGeometry
+}
+private struct MapboxGeometry: Decodable {
+    let coordinates: [Double]
 }
 
 // MARK: - WEATHER SCENE VIEW (SpriteKit bridge — replaces ParticleLayer)
@@ -4535,6 +4746,7 @@ struct OnboardingInfoStep: View {
     @State private var nameDraft = ""
     @State private var cityDraft = ""
     @State private var selectedFullCity = ""
+    @State private var selectedPlace: PlaceResult? = nil
     @State private var isLoading = false
     @State private var myPickerColor:      Color = Color(hex: "73C7FF")
     @State private var partnerPickerColor: Color = Color(hex: "FF99BF")
@@ -4575,7 +4787,7 @@ struct OnboardingInfoStep: View {
                 .stroke(accent.opacity(0.3), lineWidth: 1))
 
             // City search — isolated subview
-            OnboardingCitySearch(accent: accent, cityDraft: $cityDraft, selectedFullCity: $selectedFullCity)
+            OnboardingCitySearch(accent: accent, cityDraft: $cityDraft, selectedFullCity: $selectedFullCity, selectedPlace: $selectedPlace)
 
             // Color swatches
             VStack(alignment: .leading, spacing: 10) {
@@ -4617,7 +4829,11 @@ struct OnboardingInfoStep: View {
                 let full = selectedFullCity.isEmpty ? cityDraft : selectedFullCity
                 searchQuery = cityDraft
                 Task {
-                    await weatherService.updateCity(cityName: full, isMe: isMe, suppressPicker: true)
+                    if let p = selectedPlace {
+                        await weatherService.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: isMe, suppressPicker: true)
+                    } else {
+                        await weatherService.updateCity(cityName: full, isMe: isMe, suppressPicker: true)
+                    }
                     await MainActor.run {
                         isLoading = false
                         onNext(name)
@@ -4741,6 +4957,7 @@ struct OnboardingCitySearch: View {
     let accent: Color
     @Binding var cityDraft: String
     @Binding var selectedFullCity: String
+    @Binding var selectedPlace: PlaceResult?
     @StateObject private var completer = LocationSearchCompleter()
     @State private var isConfirmed = false
 
@@ -4760,6 +4977,7 @@ struct OnboardingCitySearch: View {
                         if !isConfirmed {
                             cityDraft = ""
                             selectedFullCity = ""
+                            selectedPlace = nil
                         }
                     }
                 if !completer.searchQuery.isEmpty {
@@ -4768,6 +4986,7 @@ struct OnboardingCitySearch: View {
                         completer.completions = []
                         cityDraft = ""
                         selectedFullCity = ""
+                        selectedPlace = nil
                         isConfirmed = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -4784,15 +5003,20 @@ struct OnboardingCitySearch: View {
             // Dropdown
             if !completer.completions.isEmpty && !isConfirmed {
                 VStack(spacing: 0) {
-                    ForEach(completer.completions.prefix(4), id: \.title) { result in
+                    ForEach(completer.completions.prefix(4)) { result in
                         Button(action: {
-                            isConfirmed       = true
-                            cityDraft         = result.title
-                            selectedFullCity  = "\(result.title), \(result.subtitle)"
-                            // Set query without triggering the onChange clear
-                            DispatchQueue.main.async {
-                                completer.searchQuery = result.title
-                                completer.completions = []
+                            // Retrieve exact coords from Mapbox then confirm
+                            Task {
+                                if let resolved = await completer.retrieve(result) {
+                                    await MainActor.run {
+                                        cityDraft        = resolved.title
+                                        selectedFullCity = resolved.fullName
+                                        selectedPlace    = resolved
+                                        isConfirmed      = true
+                                        completer.searchQuery = resolved.title
+                                        completer.completions = []
+                                    }
+                                }
                             }
                         }) {
                             HStack(spacing: 10) {
@@ -4815,7 +5039,7 @@ struct OnboardingCitySearch: View {
                             .padding(.vertical, 10)
                         }
                         .buttonStyle(.plain)
-                        if result.title != completer.completions.prefix(4).last?.title {
+                        if result.id != completer.completions.prefix(4).last?.id {
                             Divider().background(Color.white.opacity(0.08)).padding(.horizontal, 16)
                         }
                     }
@@ -4829,7 +5053,7 @@ struct OnboardingCitySearch: View {
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: completer.completions.count)
         .animation(.easeInOut(duration: 0.2), value: isConfirmed)
-        .onAppear { completer.searchQuery = ""; isConfirmed = false }
+        .onAppear { completer.searchQuery = ""; isConfirmed = false; selectedPlace = nil }
     }
 }
 

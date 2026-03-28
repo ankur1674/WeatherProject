@@ -927,9 +927,39 @@ class WeatherService: ObservableObject {
     }
     
     // MARK: - GEOCODING (Text to Coordinates)
+
+        /// Called when coords come from Nominatim — skips MKLocalSearch entirely
+        func updateCityDirect(cityName: String, lat: Double, lon: Double, isMe: Bool, suppressPicker: Bool = false) async {
+            if isMe {
+                self.myLat = lat; self.myLon = lon
+                self.myCity = cityName
+                UserDefaults.standard.set(cityName, forKey: "lastMyCity")
+                UserDefaults.standard.set(lat, forKey: "lastMyLat")
+                UserDefaults.standard.set(lon, forKey: "lastMyLon")
+            } else {
+                self.herLat = lat; self.herLon = lon
+                self.herCity = cityName
+                UserDefaults.standard.set(cityName, forKey: "lastHerCity")
+                UserDefaults.standard.set(lat, forKey: "lastHerLat")
+                UserDefaults.standard.set(lon, forKey: "lastHerLon")
+            }
+
+            let currentSource = isMe ? myWeatherSource : herWeatherSource
+            if !suppressPicker && currentSource == "open_meteo" && WeatherService.isOutsideHRRR(lat: lat, lon: lon) {
+                pendingSourcePicker = (isMe: isMe, cityName: cityName, lat: lat, lon: lon)
+                return
+            }
+            await fetchAllData()
+        }
+
         func updateCity(cityName: String, isMe: Bool, suppressPicker: Bool = false) async {
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = cityName
+            // Global region — prevents device location from biasing results toward nearby cities
+            request.region = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+                span:   MKCoordinateSpan(latitudeDelta: 180, longitudeDelta: 360)
+            )
             let search = MKLocalSearch(request: request)
 
             do {
