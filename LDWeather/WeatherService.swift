@@ -294,8 +294,8 @@ class WeatherService: ObservableObject {
     @Published var herMinuteForecast: [MinuteWeather]? = nil
 
     // Human-readable city names — kept in sync with geocoding, used in notifications
-    @Published var myCity:  String = UserDefaults.standard.string(forKey: "lastMyCity")      ?? "Mississauga"
-    @Published var herCity: String = UserDefaults.standard.string(forKey: "lastHerCity")     ?? "Chicago"
+    @Published var myCity:  String = UserDefaults.standard.string(forKey: "lastMyCity")  ?? ""
+    @Published var herCity: String = UserDefaults.standard.string(forKey: "lastHerCity") ?? ""
     
     @Published var recentSearches: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? [] {
         didSet { UserDefaults.standard.set(recentSearches, forKey: "recentSearches") }
@@ -401,10 +401,10 @@ class WeatherService: ObservableObject {
     // ⚠️ IMPORTANT: Paste your actual OpenWeather API key here
     private let apiKey = "bf23645eac54adfe68a946cddcbee547"
     
-    private var myLat = 43.5890       // Mississauga (fallback)
-    private var myLon = -79.6441
-    private var herLat = 41.8781      // Chicago (fallback)
-    private var herLon = -87.6298
+    private var myLat = 0.0   // set by GPS or updateCity — no hardcoded default
+    private var myLon = 0.0
+    private var herLat = 0.0  // set by updateCity — no hardcoded default
+    private var herLon = 0.0
 
     static func isOutsideHRRR(lat: Double, lon: Double) -> Bool {
         !(lat >= 15 && lat <= 60 && lon >= -170 && lon <= -50)
@@ -413,6 +413,11 @@ class WeatherService: ObservableObject {
     func fetchAllData() async {
         let lat1 = myLat, lon1 = myLon
         let lat2 = herLat, lon2 = herLon
+
+        // Don't fetch if coords haven't been set yet
+        guard lat1 != 0 || lon1 != 0 else { return }
+        // Only fetch partner weather if their city has been set
+        let herReady = lat2 != 0 || lon2 != 0
 
         do {
             let owmKey  = "bf23645eac54adfe68a946cddcbee547"
@@ -437,11 +442,15 @@ class WeatherService: ObservableObject {
 
             let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await Task.detached(priority: .userInitiated) {
                 async let weatherA = fetchOne(lat: lat1, lon: lon1, source: srcMe)
-                async let weatherB = fetchOne(lat: lat2, lon: lon2, source: srcHer)
+                async let weatherB = herReady ? fetchOne(lat: lat2, lon: lon2, source: srcHer) : fetchOne(lat: lat1, lon: lon1, source: srcMe)
                 async let aqiA     = WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)
-                async let aqiB     = WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: owmKey)
+                async let aqiB     = herReady ? WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: owmKey) : WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)
                 return try await (weatherA, weatherB, aqiA, aqiB)
             }.value
+
+            myWeather = myNewWeather
+            // Only publish partner weather if they have a city set
+            if herReady { herWeather = herNewWeather }
 
             // For WeatherKit source, patch timezone_offset using CLGeocoder on MainActor.
             // CLGeocoder must NOT be called inside Task.detached — it requires main thread
@@ -472,10 +481,10 @@ class WeatherService: ObservableObject {
                 }
             }
 
-            myWeather      = patchedMyWeather
-            herWeather     = patchedHerWeather
+            myWeather = patchedMyWeather
+            if herReady { herWeather = patchedHerWeather }
             myAQIForecast  = myNewAQI.list
-            herAQIForecast = herNewAQI.list
+            if herReady { herAQIForecast = herNewAQI.list }
 
             // weatherSourceNote cleared — user now explicitly chose their source
             weatherSourceNote = nil
@@ -486,7 +495,7 @@ class WeatherService: ObservableObject {
             } else {
                 myMinuteForecast = nil
             }
-            if srcHer == "weather_kit" {
+            if srcHer == "weather_kit" && herReady {
                 herMinuteForecast = await WeatherService.staticFetchMinuteForecast(lat: lat2, lon: lon2)
             } else {
                 herMinuteForecast = nil
