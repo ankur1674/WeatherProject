@@ -143,11 +143,14 @@ struct ContentView: View {
     @State private var mySearchQuery  = UserDefaults.standard.string(forKey: "lastMyCity")  ?? ""
     @State private var herSearchQuery = UserDefaults.standard.string(forKey: "lastHerCity") ?? ""
     @State private var selectedTab    = 0
-    @AppStorage("onboardingDone") private var onboardingDone = false
+    @AppStorage("onboardingDone")      private var onboardingDone = false
+    @AppStorage("myAccentColorHex")    private var myAccentHex   = "73C7FF"
 
     init() {
         let a = UITabBarAppearance()
         a.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+        a.stackedLayoutAppearance.selected.iconColor   = nil  // tinted via .tint()
+        a.stackedLayoutAppearance.selected.titleTextAttributes = [:]
         UITabBar.appearance().standardAppearance   = a
         UITabBar.appearance().scrollEdgeAppearance = a
     }
@@ -167,7 +170,7 @@ struct ContentView: View {
                 SettingsView(weatherService: weatherService)
                     .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(2)
             }
-            .tint(.white)
+            .tint(Color(hex: myAccentHex))
             .preferredColorScheme(.dark)
 
             if !onboardingDone {
@@ -181,6 +184,7 @@ struct ContentView: View {
         }
     }
 }
+
 
 // MARK: - DASHBOARD
 struct DashboardView: View {
@@ -222,22 +226,9 @@ struct DashboardView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     headerSection
-                    // Connection badge — shows when weather is similar
+                    // Connection badge
                     if let badge = connectionBadge {
-                        HStack(spacing: 8) {
-                            Image(systemName: badge.icon)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(badge.color)
-                            Text(badge.text)
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.85))
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(badge.color.opacity(0.12))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(badge.color.opacity(0.25), lineWidth: 1))
-                        .frame(maxWidth: .infinity)
-                        .transition(.scale.combined(with: .opacity))
+                        ConnectionBadgeView(badge: badge)
                     }
                     alertsSection
                     if weatherService.myCity.isEmpty {
@@ -951,6 +942,82 @@ struct DashboardView: View {
     }
 }
 
+// MARK: - CONNECTION BADGE
+struct ConnectionBadgeView: View {
+    let badge: (text: String, icon: String, color: Color)
+    private var isPerfectMatch: Bool { badge.text == "Perfect Match" }
+    @State private var shimmer: CGFloat = -1
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            // Pulse rings — only on Perfect Match
+            if isPerfectMatch {
+                ForEach(0..<2, id: \.self) { i in
+                    Capsule()
+                        .stroke(badge.color.opacity(pulse ? 0 : 0.5), lineWidth: 1)
+                        .scaleEffect(pulse ? 1.5 + CGFloat(i) * 0.2 : 1)
+                        .opacity(pulse ? 0 : 1)
+                        .animation(
+                            .easeOut(duration: 1.8)
+                            .repeatForever(autoreverses: false)
+                            .delay(Double(i) * 0.6),
+                            value: pulse
+                        )
+                }
+            }
+
+            // Badge pill
+            HStack(spacing: 7) {
+                Image(systemName: badge.icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(badge.color)
+                Text(badge.text)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.9))
+            }
+            .padding(.horizontal, 18).padding(.vertical, 9)
+            .background(
+                ZStack {
+                    Capsule().fill(badge.color.opacity(0.15))
+                    // Shimmer sweep — only on Perfect Match
+                    if isPerfectMatch {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [.clear, .white.opacity(0.25), .clear],
+                                    startPoint: .init(x: shimmer, y: 0.5),
+                                    endPoint:   .init(x: shimmer + 0.4, y: 0.5)
+                                )
+                            )
+                    }
+                }
+            )
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(
+                        isPerfectMatch
+                            ? LinearGradient(colors: [badge.color.opacity(0.7), badge.color.opacity(0.3), badge.color.opacity(0.7)],
+                                             startPoint: .leading, endPoint: .trailing)
+                            : LinearGradient(colors: [badge.color.opacity(0.3), badge.color.opacity(0.3)],
+                                             startPoint: .leading, endPoint: .trailing),
+                        lineWidth: 1
+                    )
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .transition(.scale.combined(with: .opacity))
+        .onAppear {
+            guard isPerfectMatch else { return }
+            pulse = true
+            withAnimation(.linear(duration: 2.2).repeatForever(autoreverses: false).delay(0.5)) {
+                shimmer = 1.4
+            }
+        }
+    }
+}
+
 // MARK: - HOURLY SECTION
 struct HourlySectionView: View {
     let myName: String; let myCity: String
@@ -1161,7 +1228,6 @@ struct HeroLocationRow: View {
     let query:       String
     let weather:     OneCallResponse?
     @Binding var showVibe: Bool
-    // Plain values — no @AppStorage in this view to avoid re-render during animation
     let myName:      String
     let partnerName: String
     let useImperial: Bool
@@ -1169,7 +1235,7 @@ struct HeroLocationRow: View {
     let myAccent:      Color
     let partnerAccent: Color
 
-    @State private var vibeVisible = false   // separate state to decouple from parent
+    @State private var vibeVisible = false
 
     private var temp:      Double  { weather?.current.temp ?? 0 }
     private var feelsLike: Double  { weather?.current.feels_like ?? temp }
@@ -1218,7 +1284,7 @@ struct HeroLocationRow: View {
             showVibe.toggle()
         }) {
             AnimatedWeatherIcon(code: iconCode, size: 72)
-                .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
+                .shadow(color: nameColor.opacity(0.25), radius: 8, x: 0, y: 2)
         }.buttonStyle(PlainButtonStyle())
     }
 
@@ -1237,6 +1303,7 @@ struct HeroLocationRow: View {
                 Text("\(query.uppercased()) · \(localTime)")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundColor(.white.opacity(0.5)).tracking(0.5)
+                    .lineLimit(1)
             }
             HStack(alignment: .center, spacing: 12) {
                 if !isMe {
@@ -1255,6 +1322,7 @@ struct HeroLocationRow: View {
                 Text(fmtTemp(showFeelsLike ? feelsLike : temp))
                     .font(.system(size: 52, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
+                    .contentTransition(.numericText())
                 if isMe {
                     VStack(alignment: hAlign, spacing: 3) {
                         Text(desc.capitalized)
@@ -3571,114 +3639,145 @@ struct SettingsView: View {
                     }
 
                     // MARK: Preferences
-                    glassCard {
-                        VStack(spacing: 0) {
-                            settingsSectionLabel("PREFERENCES", icon: "slider.horizontal.3")
-                            HStack {
-                                Image(systemName: "thermometer.medium")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(myAccent)
-                                    .frame(width: 28)
-                                Text(useImperial ? "Imperial (°F, mph)" : "Metric (°C, km/h)")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundColor(.white)
-                                Spacer()
-                                Toggle("", isOn: $useImperial).labelsHidden().tint(myAccent)
-                            }
-                            .padding(.vertical, 6)
+                    VStack(spacing: 10) {
+                        settingsSectionLabel("PREFERENCES", icon: "slider.horizontal.3")
+                            .padding(.horizontal, 4)
 
-                            Divider().background(Color.white.opacity(0.08))
+                        settingsToggleCard(
+                            icon: "thermometer.medium",
+                            iconColor: myAccent,
+                            title: useImperial ? "Imperial" : "Metric",
+                            subtitle: useImperial ? "°F, mph" : "°C, km/h",
+                            isOn: $useImperial
+                        )
 
-                            HStack {
-                                Image(systemName: "apps.iphone.badge.plus")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(myAccent)
-                                    .frame(width: 28)
-                                Text("Live Activity")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundColor(.white)
-                                Spacer()
-                                Toggle("", isOn: $isLiveActivityEnabled).labelsHidden().tint(myAccent)
-                            }
-                            .padding(.vertical, 6)
-                            .onChange(of: isLiveActivityEnabled) { _ in weatherService.updateLiveActivity() }
-                        }
+                        settingsToggleCard(
+                            icon: "apps.iphone.badge.plus",
+                            iconColor: myAccent,
+                            title: "Live Activity",
+                            subtitle: "Dynamic Island & Lock Screen",
+                            isOn: $isLiveActivityEnabled
+                        )
+                        .onChange(of: isLiveActivityEnabled) { _ in weatherService.updateLiveActivity() }
                     }
 
                     // MARK: Weather Source
-                    glassCard {
-                        VStack(alignment: .leading, spacing: 0) {
-                            settingsSectionLabel("WEATHER SOURCE", icon: "antenna.radiowaves.left.and.right")
+                    VStack(spacing: 10) {
+                        settingsSectionLabel("WEATHER SOURCE", icon: "antenna.radiowaves.left.and.right")
+                            .padding(.horizontal, 4)
+
+                        VStack(spacing: 8) {
                             ForEach(WeatherSource.allCases, id: \.self) { source in
-                                if source != WeatherSource.allCases.first {
-                                    Divider().background(Color.white.opacity(0.08))
-                                }
+                                let isSelected = source == selectedSource
                                 Button(action: {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     weatherSourceRaw = source.rawValue
-                                    // Also update per-person sources so they stay in sync
                                     weatherService.myWeatherSource  = source.rawValue
                                     weatherService.herWeatherSource = source.rawValue
                                     UserDefaults.standard.set(source.rawValue, forKey: "myWeatherSource")
                                     UserDefaults.standard.set(source.rawValue, forKey: "herWeatherSource")
                                     Task { await weatherService.fetchAllData() }
                                 }) {
-                                    HStack(spacing: 14) {
-                                        Image(systemName: source.icon)
-                                            .font(.system(size: 18))
-                                            .foregroundColor(source == selectedSource ? myAccent : .white.opacity(0.4))
-                                            .frame(width: 28)
+                                    HStack(spacing: 16) {
+                                        // Icon badge
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(isSelected
+                                                    ? myAccent.opacity(0.2)
+                                                    : Color.white.opacity(0.06))
+                                                .frame(width: 44, height: 44)
+                                            Image(systemName: source.icon)
+                                                .font(.system(size: 18, weight: .medium))
+                                                .foregroundColor(isSelected ? myAccent : .white.opacity(0.4))
+                                        }
+                                        .animation(.spring(response: 0.3), value: isSelected)
+
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(source.displayName)
-                                                .font(.system(size: 15, weight: .semibold))
-                                                .foregroundColor(source == selectedSource ? .white : .white.opacity(0.6))
+                                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                                .foregroundColor(isSelected ? .white : .white.opacity(0.65))
                                             Text(source.description)
-                                                .font(.system(size: 12))
-                                                .foregroundColor(.white.opacity(0.4))
+                                                .font(.system(size: 12, weight: .regular, design: .rounded))
+                                                .foregroundColor(.white.opacity(0.35))
                                         }
                                         Spacer()
-                                        if source == selectedSource {
+                                        if isSelected {
                                             Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 20))
                                                 .foregroundColor(myAccent)
+                                                .transition(.scale.combined(with: .opacity))
                                         }
                                     }
-                                    .padding(.vertical, 8)
+                                    .padding(14)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .fill(isSelected
+                                                ? myAccent.opacity(0.08)
+                                                : Color.white.opacity(0.04))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                    .stroke(isSelected
+                                                        ? myAccent.opacity(0.4)
+                                                        : Color.white.opacity(0.08),
+                                                        lineWidth: 1)
+                                            )
+                                    )
+                                    .shadow(color: isSelected ? myAccent.opacity(0.15) : .clear, radius: 12, y: 4)
                                 }
                                 .buttonStyle(.plain)
+                                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isSelected)
                             }
-                            Text(selectedSource == .weatherKit
-                                ? "Apple Weather — most accurate. Moon phase & AQI still use OpenWeather."
-                                : selectedSource == .openMeteo
-                                ? "Moon phase & alerts still use OpenWeather."
-                                : "All data from OpenWeather 3.0.")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(.white.opacity(0.3))
-                                .padding(.top, 8)
                         }
+
+                        Text(selectedSource == .weatherKit
+                            ? "Most accurate. Moon phase & AQI still use OpenWeather."
+                            : selectedSource == .openMeteo
+                            ? "Free, no API key. Moon phase & alerts still use OpenWeather."
+                            : "All data from OpenWeather 3.0.")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.25))
+                            .padding(.horizontal, 4)
                     }
 
                     // MARK: About
-                    glassCard {
-                        VStack(spacing: 0) {
-                            settingsSectionLabel("ABOUT", icon: "info.circle")
-                            HStack {
-                                Text("Version").foregroundColor(.white)
-                                Spacer()
-                                Text("1.2").foregroundColor(.white.opacity(0.4))
+                    VStack(spacing: 10) {
+                        settingsSectionLabel("ABOUT", icon: "info.circle")
+                            .padding(.horizontal, 4)
+                        HStack(spacing: 16) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.white.opacity(0.06))
+                                    .frame(width: 44, height: 44)
+                                Image(systemName: "cloud.sun.fill")
+                                    .font(.system(size: 18))
+                                    .symbolRenderingMode(.multicolor)
                             }
-                            .font(.system(size: 15, weight: .medium))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("OurSky")
+                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.white)
+                                Text("Version 1.2")
+                                    .font(.system(size: 12, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.35))
+                            }
+                            Spacer()
                             if selectedSource == .weatherKit {
-                                Divider().background(Color.white.opacity(0.08)).padding(.vertical, 4)
-                                HStack(spacing: 6) {
+                                HStack(spacing: 4) {
                                     Image(systemName: "apple.logo")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.white.opacity(0.4))
-                                    Text("Weather data provided by Apple Weather")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.white.opacity(0.4))
+                                        .font(.system(size: 10))
+                                    Text("Apple Weather")
+                                        .font(.system(size: 11, design: .rounded))
                                 }
+                                .foregroundColor(.white.opacity(0.3))
                             }
                         }
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(Color.white.opacity(0.04))
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(Color.white.opacity(0.08), lineWidth: 1))
+                        )
                     }
                 }
                 .padding(16)
@@ -3791,6 +3890,40 @@ struct SettingsView: View {
             .padding(18)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    /// Toggle row as a standalone card with icon badge
+    @ViewBuilder
+    private func settingsToggleCard(icon: String, iconColor: Color, title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(iconColor.opacity(0.15))
+                    .frame(width: 44, height: 44)
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(iconColor)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .regular, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+            Spacer()
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(iconColor)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.white.opacity(0.04))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 1))
+        )
     }
 
     /// Glass card wrapper
