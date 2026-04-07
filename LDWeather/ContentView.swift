@@ -876,7 +876,9 @@ struct DashboardView: View {
             MoonPhaseCard(myPhase: myPhase, herPhase: herPhase,
                           myName: myName, partnerName: partnerName,
                           myCity: mySearchQuery, herCity: herSearchQuery,
-                          myAccent: myAccent, partnerAccent: partnerAccent)
+                          myAccent: myAccent, partnerAccent: partnerAccent,
+                          myDailyPhases: (weatherService.myWeather?.daily ?? []).map { ($0.dt, $0.moon_phase ?? 0) },
+                          myWeatherIcon: weatherService.myWeather?.current.weather.first?.icon ?? "01d")
         }
     }
 
@@ -1254,21 +1256,20 @@ struct HeroLocationRow: View {
         HStack(spacing: 0) {
             if !isMe { iconButton; Spacer(minLength: 12) }
 
-            ZStack(alignment: isMe ? .leading : .trailing) {
-                weatherInfo
-                    .opacity(vibeVisible ? 0 : 1)
-                    .blur(radius: vibeVisible ? 6 : 0)
-                    .scaleEffect(vibeVisible ? 0.95 : 1, anchor: isMe ? .leading : .trailing)
-
-                if vibeVisible {
-                    VibeCheckView(isMe: isMe, temp: temp, desc: desc,
-                                  city: query.uppercased(), weather: weather,
-                                  myName: myName, partnerName: partnerName,
-                                  nameColor: nameColor)
-                        .frame(maxWidth: 210, alignment: isMe ? .leading : .trailing)
-                        .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: isMe ? .leading : .trailing)))
+            weatherInfo
+                .opacity(vibeVisible ? 0 : 1)
+                .blur(radius: vibeVisible ? 6 : 0)
+                .scaleEffect(vibeVisible ? 0.95 : 1, anchor: isMe ? .leading : .trailing)
+                .overlay(alignment: isMe ? .leading : .trailing) {
+                    if vibeVisible {
+                        VibeCheckView(isMe: isMe, temp: temp, desc: desc,
+                                      city: query.uppercased(), weather: weather,
+                                      myName: myName, partnerName: partnerName,
+                                      nameColor: nameColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: isMe ? .leading : .trailing)))
+                    }
                 }
-            }
 
             if isMe { Spacer(minLength: 12); iconButton }
         }
@@ -1414,33 +1415,40 @@ struct VibeCheckView: View {
             .background(Color.white.opacity(0.1)).clipShape(Capsule())
 
             if let action = vibe.action {
-                Button(action: { sendText(message: loveNoteText) }) {
-                    HStack(spacing: 5) { Text(action); Image(systemName: "paperplane.fill") }
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color.roseLight.opacity(0.25)).foregroundColor(.white).clipShape(Capsule())
+                Button(action: {
+                    if vibe.isFaceTime {
+                        if let url = URL(string: "facetime:") { UIApplication.shared.open(url) }
+                    } else {
+                        sendText(message: loveNoteText)
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Text(action)
+                        Image(systemName: vibe.isFaceTime ? "video.fill" : "paperplane.fill")
+                    }
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Color.roseLight.opacity(0.25)).foregroundColor(.white).clipShape(Capsule())
                 }
             }
         }
     }
 
-    private var advice: (text: String, action: String?) {
+    private var advice: (text: String, action: String?, isFaceTime: Bool) {
         let d    = desc.lowercased()
-        let name = partnerName   // always refers to the person reading this card's partner
-        // My card — about my own weather, action = tell partner about it
+        let name = partnerName
         if isMe {
-            if d.contains("rain") { return ("Lo-fi & hot tea weather. ☕️ Stay cozy.", "Tell \(name) it's raining") }
-            if d.contains("snow") { return ("Winter wonderland! ❄️ Warmest knits time.", "Share the snow with \(name)") }
-            if temp < 0           { return ("Frosty out there! 🧣 Layer up.", "Tell \(name) it's freezing") }
-            if temp > 30          { return ("Scorching! 🥵 Stay hydrated.", "Tell \(name) it's hot") }
-            return ("Nice day here ✨ Wish \(name) was here.", "Share the vibe with \(name)") }
-        // Partner's card — about partner's weather, action = check in on them
-        else {
-            if d.contains("rain") { return ("Raining for \(name). ☔️ A text would brighten their day.", "Send \(name) a rainy note") }
-            if d.contains("snow") { return ("Snow day for \(name)! ❄️ Check if they're warm.", "Check in on \(name)") }
-            if temp < 0           { return ("Freezing for \(name)! 🧤 Send some warmth.", "Send \(name) a warm hug") }
-            if temp > 25          { return ("Hot day for \(name)! 🍦 Suggest an iced coffee.", "Suggest a cold drink") }
-            return ("Lovely weather for \(name). ✨ Perfect time to FaceTime.", "FaceTime \(name)")
+            if d.contains("rain") { return ("Lo-fi & hot tea weather. ☕️ Stay cozy.", "Tell \(name) it's raining", false) }
+            if d.contains("snow") { return ("Winter wonderland! ❄️ Warmest knits time.", "Share the snow with \(name)", false) }
+            if temp < 0           { return ("Frosty out there! 🧣 Layer up.", "Tell \(name) it's freezing", false) }
+            if temp > 30          { return ("Scorching! 🥵 Stay hydrated.", "Tell \(name) it's hot", false) }
+            return ("Nice day here ✨ Wish \(name) was here.", "Share the vibe with \(name)", false)
+        } else {
+            if d.contains("rain") { return ("Raining for \(name). ☔️ A text would brighten their day.", "Send \(name) a rainy note", false) }
+            if d.contains("snow") { return ("Snow day for \(name)! ❄️ Check if they're warm.", "Check in on \(name)", false) }
+            if temp < 0           { return ("Freezing for \(name)! 🧤 Send some warmth.", "Send \(name) a warm hug", false) }
+            if temp > 25          { return ("Hot day for \(name)! 🍦 Suggest an iced coffee.", "Suggest a cold drink", false) }
+            return ("Lovely weather for \(name). ✨ A good time to send a note.", "Send \(name) a message", false)
         }
     }
 
@@ -5572,6 +5580,12 @@ struct MoonPhaseCard: View {
     let herCity:     String
     let myAccent:      Color
     let partnerAccent: Color
+    // Array of (unix timestamp, moon_phase) for each forecast day
+    let myDailyPhases: [(dt: TimeInterval, phase: Double)]
+    // Current weather icon — used for visibility condition
+    let myWeatherIcon: String
+
+    // MARK: - Computed properties
 
     private func phaseName(_ p: Double) -> String {
         switch p {
@@ -5586,10 +5600,11 @@ struct MoonPhaseCard: View {
         }
     }
 
-    // Days until next full moon — lunar cycle = 29.53 days, full moon at phase 0.5
+    private func illumination(_ p: Double) -> Int {
+        Int((p <= 0.5 ? p * 2 : (1 - p) * 2) * 100)
+    }
+
     private func daysToFullMoon(_ p: Double) -> Int {
-        // phase 0.0 = new moon, 0.5 = full moon, 1.0 = new moon again
-        // remaining fraction of cycle until phase reaches 0.5
         let cycle = 29.53059
         let remaining = p <= 0.5 ? 0.5 - p : 1.0 - p + 0.5
         return max(0, Int((remaining * cycle).rounded()))
@@ -5598,6 +5613,127 @@ struct MoonPhaseCard: View {
     private var isSameMoon: Bool { abs(myPhase - herPhase) < 0.06 }
     private var isFullMoon: Bool { myPhase > 0.47 && myPhase < 0.53 }
     private var isNewMoon:  Bool { myPhase < 0.03 || myPhase > 0.97 }
+
+    // MARK: Visibility condition
+    private var visibilityInfo: (label: String, icon: String, color: Color) {
+        let icon = myWeatherIcon
+        let lit  = illumination(myPhase)
+        let isNight = icon.hasSuffix("n")
+
+        if icon.contains("11") {
+            return ("Storm obscures moon", "cloud.bolt.fill", Color(red: 0.7, green: 0.6, blue: 1.0))
+        }
+        if icon.contains("09") || icon.contains("10") {
+            return ("Rain — poor visibility", "cloud.rain.fill", Color(red: 0.5, green: 0.7, blue: 1.0))
+        }
+        if icon.contains("50") {
+            return ("Fog — reduced visibility", "cloud.fog.fill", .white.opacity(0.6))
+        }
+        if icon.contains("04") || icon.contains("03") {
+            return ("Clouds blocking view", "cloud.fill", .white.opacity(0.5))
+        }
+        if icon.contains("02") {
+            return ("Partly clear tonight", "cloud.moon.fill", Color(red: 0.8, green: 0.85, blue: 1.0))
+        }
+        if lit < 10 {
+            return ("New moon — dark skies", "moon.fill", Color(red: 0.6, green: 0.65, blue: 0.9))
+        }
+        if lit >= 90 && isNight {
+            return ("Best viewing tonight", "moon.stars.fill", Color(red: 1.0, green: 0.95, blue: 0.6))
+        }
+        if isNight {
+            return ("Clear skies — visible", "sparkles", Color(red: 0.75, green: 0.85, blue: 1.0))
+        }
+        return ("Moon rises tonight", "moon.fill", Color(red: 0.68, green: 0.72, blue: 1.0))
+    }
+
+    // MARK: Phase milestone timeline
+    // Returns up to 4 upcoming milestone dates by scanning forward from current phase
+    // using the lunar cycle math (29.53 days per cycle)
+    private struct PhaseMilestone {
+        let name: String
+        let icon: String
+        let daysAway: Int
+        let date: Date
+        let isCurrent: Bool
+    }
+
+    private var phaseMilestones: [PhaseMilestone] {
+        let cycle = 29.53059
+        let today = Date()
+        let milestones: [(threshold: Double, name: String, icon: String)] = [
+            (0.0,  "New Moon",      "moonphase.new.moon"),
+            (0.25, "First Quarter", "moonphase.first.quarter"),
+            (0.5,  "Full Moon",     "moonphase.full.moon"),
+            (0.75, "Last Quarter",  "moonphase.last.quarter"),
+        ]
+
+        var results: [PhaseMilestone] = []
+
+        for m in milestones {
+            var foundDate: Date? = nil
+
+            // --- Pass 1: scan the API daily forecast for a phase crossing ---
+            // The moon_phase value normally increases 0→1 across the cycle,
+            // but wraps near 0/1 (new moon). We handle the wrap by detecting
+            // a large jump backwards (>0.5) as a cycle boundary.
+            if myDailyPhases.count >= 2 {
+                for i in 0..<(myDailyPhases.count - 1) {
+                    let pA = myDailyPhases[i].phase
+                    let pB = myDailyPhases[i + 1].phase
+                    let tA = myDailyPhases[i].dt
+                    let tB = myDailyPhases[i + 1].dt
+
+                    // Normalise for wrap: if pB < pA by more than 0.5, pB has
+                    // wrapped around — treat it as pB + 1.0 for crossing math
+                    let pBnorm = pB < pA - 0.5 ? pB + 1.0 : pB
+
+                    // Also normalise the threshold for wrap scenarios
+                    let threshNorm = m.threshold < pA - 0.5 ? m.threshold + 1.0 : m.threshold
+
+                    // Check if threshold lies between pA and pBnorm
+                    guard pA <= threshNorm && threshNorm <= pBnorm, pBnorm > pA else { continue }
+
+                    // Linear interpolation between the two days
+                    let frac = (threshNorm - pA) / (pBnorm - pA)
+                    let crossingUnix = tA + frac * (tB - tA)
+                    foundDate = Date(timeIntervalSince1970: crossingUnix)
+                    break
+                }
+            }
+
+            // --- Pass 2: fall back to cycle-math for milestones beyond the forecast window ---
+            if foundDate == nil {
+                var diff = m.threshold - myPhase
+                if diff < 0 { diff += 1.0 }
+                let days = diff * cycle
+                foundDate = Calendar.current.date(byAdding: .second,
+                                                   value: Int(days * 86400),
+                                                   to: today)
+            }
+
+            let date = foundDate ?? today
+            let daysAway = Calendar.current.dateComponents([.day], from: today, to: date).day ?? 0
+            let isCurrent = daysAway == 0
+
+            results.append(PhaseMilestone(
+                name: m.name, icon: m.icon,
+                daysAway: max(0, daysAway),
+                date: date,
+                isCurrent: isCurrent
+            ))
+        }
+
+        return results.sorted { $0.daysAway < $1.daysAway }
+    }
+
+    private func dateLabel(_ date: Date, daysAway: Int) -> String {
+        if daysAway == 0 { return "Today" }
+        if daysAway == 1 { return "Tomorrow" }
+        let f = DateFormatter()
+        f.dateFormat = "MMM d"
+        return f.string(from: date)
+    }
 
     private var romanticCopy: String {
         if isSameMoon && isFullMoon {
@@ -5612,9 +5748,15 @@ struct MoonPhaseCard: View {
         return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, same love."
     }
 
+    // MARK: - Body
+
     var body: some View {
         let moonColor = Color(red: 0.68, green: 0.72, blue: 1.0)
         let days = daysToFullMoon(myPhase)
+        let myLit  = illumination(myPhase)
+        let herLit = illumination(herPhase)
+        let vis    = visibilityInfo
+        let milestones = phaseMilestones
 
         VStack(alignment: .leading, spacing: 16) {
 
@@ -5630,7 +5772,6 @@ struct MoonPhaseCard: View {
                         .tracking(1.5)
                 }
                 Spacer()
-                // Full moon countdown badge
                 if isFullMoon {
                     Text("🌕 Full Moon")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
@@ -5653,9 +5794,9 @@ struct MoonPhaseCard: View {
                 }
             }
 
-            // Animated moons side by side
+            // Animated moons side by side with illumination %
             HStack(spacing: 0) {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     MoonIllustration(phase: myPhase, size: 72, color: myAccent)
                     Text(phaseName(myPhase))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -5663,10 +5804,20 @@ struct MoonPhaseCard: View {
                     Text(myCity.uppercased())
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(.white.opacity(0.35))
+                    // Illumination pill
+                    HStack(spacing: 3) {
+                        Image(systemName: "circle.lefthalf.filled")
+                            .font(.system(size: 8))
+                        Text("\(myLit)% lit")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                    }
+                    .foregroundColor(myAccent.opacity(0.85))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(myAccent.opacity(0.12))
+                    .clipShape(Capsule())
                 }
                 .frame(maxWidth: .infinity)
 
-                // Centre connector
                 VStack(spacing: 6) {
                     if isSameMoon {
                         Image(systemName: "heart.fill")
@@ -5684,7 +5835,7 @@ struct MoonPhaseCard: View {
                 }
                 .frame(width: 56)
 
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     MoonIllustration(phase: herPhase, size: 72, color: partnerAccent)
                     Text(phaseName(herPhase))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -5692,11 +5843,89 @@ struct MoonPhaseCard: View {
                     Text(herCity.uppercased())
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(.white.opacity(0.35))
+                    HStack(spacing: 3) {
+                        Image(systemName: "circle.lefthalf.filled")
+                            .font(.system(size: 8))
+                        Text("\(herLit)% lit")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                    }
+                    .foregroundColor(partnerAccent.opacity(0.85))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(partnerAccent.opacity(0.12))
+                    .clipShape(Capsule())
                 }
                 .frame(maxWidth: .infinity)
             }
 
-            // Full moon progress bar
+            // Visibility condition
+            HStack(spacing: 8) {
+                Image(systemName: vis.icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(vis.color)
+                    .frame(width: 20)
+                Text(vis.label)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.75))
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(vis.color.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(vis.color.opacity(0.2), lineWidth: 1))
+
+            // Phase milestone timeline — 4 phases with dates
+            VStack(alignment: .leading, spacing: 8) {
+                Text("UPCOMING PHASES")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white.opacity(0.3))
+                    .tracking(1)
+
+                HStack(spacing: 0) {
+                    ForEach(milestones.indices, id: \.self) { i in
+                        let m = milestones[i]
+                        VStack(spacing: 5) {
+                            // Phase icon
+                            ZStack {
+                                Circle()
+                                    .fill(m.isCurrent ? moonColor.opacity(0.2) : Color.white.opacity(0.05))
+                                    .frame(width: 36, height: 36)
+                                Image(systemName: m.icon)
+                                    .font(.system(size: 16))
+                                    .foregroundColor(m.isCurrent ? moonColor : .white.opacity(0.4))
+                            }
+                            .overlay(
+                                Circle()
+                                    .stroke(m.isCurrent ? moonColor.opacity(0.6) : Color.clear, lineWidth: 1.5)
+                            )
+
+                            Text(m.name == "First Quarter" ? "1st Quarter"
+                               : m.name == "Last Quarter"  ? "Last Quarter"
+                               : m.name)
+                                .font(.system(size: 8, weight: m.isCurrent ? .heavy : .medium, design: .rounded))
+                                .foregroundColor(m.isCurrent ? moonColor : .white.opacity(0.4))
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text(dateLabel(m.date, daysAway: m.daysAway))
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundColor(m.isCurrent ? .white.opacity(0.9) : .white.opacity(0.35))
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        // Connector line between milestones
+                        if i < milestones.count - 1 {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.08))
+                                .frame(height: 1)
+                                .padding(.bottom, 38)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            // Lunar cycle progress bar
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text("Lunar cycle")
@@ -5710,13 +5939,11 @@ struct MoonPhaseCard: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.07))
-                        // Bar fills left→right across the full 29.53 day cycle
                         Capsule()
                             .fill(LinearGradient(
                                 colors: [moonColor.opacity(0.5), moonColor],
                                 startPoint: .leading, endPoint: .trailing))
                             .frame(width: geo.size.width * CGFloat(myPhase))
-                        // Gold dot marks full moon (phase = 0.5) at the midpoint
                         Circle()
                             .fill(Color(red:1,green:0.95,blue:0.6))
                             .frame(width: 7, height: 7)
