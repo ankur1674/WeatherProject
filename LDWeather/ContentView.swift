@@ -878,7 +878,8 @@ struct DashboardView: View {
                           myCity: mySearchQuery, herCity: herSearchQuery,
                           myAccent: myAccent, partnerAccent: partnerAccent,
                           myDailyPhases: (weatherService.myWeather?.daily ?? []).map { ($0.dt, $0.moon_phase ?? 0) },
-                          myWeatherIcon: weatherService.myWeather?.current.weather.first?.icon ?? "01d")
+                          myWeatherIcon: weatherService.myWeather?.current.weather.first?.icon ?? "01d",
+                          herWeatherIcon: weatherService.herWeather?.current.weather.first?.icon ?? "01d")
         }
     }
 
@@ -3764,7 +3765,7 @@ struct SettingsView: View {
                                 Text("OurSky")
                                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                                     .foregroundColor(.white)
-                                Text("Version 1.3 Build 6")
+                                Text("Version 1.2")
                                     .font(.system(size: 12, design: .rounded))
                                     .foregroundColor(.white.opacity(0.35))
                             }
@@ -4288,7 +4289,7 @@ struct SearchView: View {
 // MARK: - CITY ACTION SHEET
 struct CityActionSheet: View {
     let city: String; let full: String
-    var place: PlaceResult? = nil   // if set, coords come from Mapbox retrieve — no MKLocalSearch needed
+    var place: PlaceResult? = nil
     @Binding var myQ:String; @Binding var herQ:String
     @Binding var tab:Int; @Binding var shown:Bool
     @ObservedObject var service:WeatherService
@@ -4302,152 +4303,157 @@ struct CityActionSheet: View {
 
     var body: some View {
         let svc = service
-        VStack(spacing: 0) {
-            // Handle
-            Capsule()
-                .fill(Color.white.opacity(0.2))
-                .frame(width: 36, height: 4)
-                .padding(.top, 14)
-                .padding(.bottom, 20)
+        ZStack {
+            // Base — mid-dark indigo so colours pop against it
+            Color(red: 0.08, green: 0.08, blue: 0.18).ignoresSafeArea()
 
-            // City name
-            Text(city)
-                .font(.system(size: 24, weight: .heavy, design: .rounded))
-                .foregroundColor(.white)
-                .padding(.bottom, 24)
+            // Aurora blobs — two large soft circles in accent colours
+            Circle()
+                .fill(myAccent.opacity(0.55))
+                .frame(width: 320, height: 320)
+                .blur(radius: 90)
+                .offset(x: -80, y: -120)
+                .ignoresSafeArea()
 
-            // Two main cards
-            HStack(spacing: 12) {
-                // My city card
-                Button(action: {
-                    if let p = place {
-                        Task { await svc.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: true) }
-                    } else {
-                        Task { await svc.updateCity(cityName: full, isMe: true) }
-                    }
-                    onSet(); tab = 0; shown = false
-                }) {
-                    VStack(spacing: 10) {
-                        Circle()
-                            .fill(myAccent.opacity(0.2))
-                            .frame(width: 48, height: 48)
-                            .overlay(
-                                Image(systemName: "person.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundColor(myAccent)
-                            )
-                        VStack(spacing: 3) {
-                            Text(myName.uppercased())
-                                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                .foregroundColor(myAccent)
-                                .lineLimit(1)
-                            Text("My City")
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.7))
+            Circle()
+                .fill(partnerAccent.opacity(0.50))
+                .frame(width: 280, height: 280)
+                .blur(radius: 80)
+                .offset(x: 100, y: 60)
+                .ignoresSafeArea()
+
+            // Frosted glass layer over the blobs
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // Handle
+                Capsule()
+                    .fill(Color.white.opacity(0.15))
+                    .frame(width: 32, height: 4)
+                    .padding(.top, 12)
+                    .padding(.bottom, 28)
+
+                // City name + subtitle
+                VStack(spacing: 6) {
+                    Text(city)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("Set as location for")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.35))
+                }
+                .padding(.bottom, 32)
+
+                // Two assignment rows
+                VStack(spacing: 10) {
+                    assignRow(
+                        name: myName,
+                        subtitle: "Your location",
+                        icon: "location.fill",
+                        accent: myAccent
+                    ) {
+                        if let p = place {
+                            Task { await svc.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: true) }
+                        } else {
+                            Task { await svc.updateCity(cityName: full, isMe: true) }
                         }
+                        myQ = city; onSet(); tab = 0; shown = false
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 20)
-                    .background(myAccent.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(myAccent.opacity(0.3), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
 
-                // Partner city card
-                Button(action: {
-                    if let p = place {
-                        Task { await svc.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: false) }
-                    } else {
-                        Task { await svc.updateCity(cityName: full, isMe: false) }
-                    }
-                    onSet(); tab = 0; shown = false
-                }) {
-                    VStack(spacing: 10) {
-                        Circle()
-                            .fill(partnerAccent.opacity(0.2))
-                            .frame(width: 48, height: 48)
-                            .overlay(
-                                Image(systemName: "heart.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundColor(partnerAccent)
-                            )
-                        VStack(spacing: 3) {
-                            Text(partnerName.uppercased())
-                                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                .foregroundColor(partnerAccent)
-                                .lineLimit(1)
-                            Text("Their City")
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.7))
+                    assignRow(
+                        name: partnerName,
+                        subtitle: "Their location",
+                        icon: "heart.fill",
+                        accent: partnerAccent
+                    ) {
+                        if let p = place {
+                            Task { await svc.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: false) }
+                        } else {
+                            Task { await svc.updateCity(cityName: full, isMe: false) }
                         }
+                        herQ = city; onSet(); tab = 0; shown = false
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 20)
-                    .background(partnerAccent.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(partnerAccent.opacity(0.3), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
 
-            // Secondary actions row
-            HStack(spacing: 12) {
-                // GPS
+                // Favourite button — slim, below the rows
                 Button(action: {
-                    Task { @MainActor in svc.detectMyLocation() }
-                    onSet(); tab = 0; shown = false
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "location.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("Use My GPS")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundColor(.white.opacity(0.7))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.white.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                // Favorites
-                Button(action: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     svc.toggleFavorite(full)
-                    shown = false
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: svc.favoriteLocations.contains(full) ? "star.fill" : "star")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.sunGold)
-                        Text(svc.favoriteLocations.contains(full) ? "Saved" : "Favorite")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.7))
+                            .foregroundColor(svc.favoriteLocations.contains(full) ? .sunGold : .white.opacity(0.35))
+                        Text(svc.favoriteLocations.contains(full) ? "Saved to favourites" : "Save to favourites")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundColor(svc.favoriteLocations.contains(full) ? .sunGold : .white.opacity(0.35))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.white.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.vertical, 18)
                 }
                 .buttonStyle(.plain)
+
+                Spacer()
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-
-            Spacer()
         }
-        .background(Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea())
-
         .onAppear {
             myAccent      = Color(hex: myAccentHex)
             partnerAccent = Color(hex: partnerAccentHex)
         }
         .onChange(of: myAccentHex)      { myAccent      = Color(hex: $0) }
         .onChange(of: partnerAccentHex) { partnerAccent = Color(hex: $0) }
+    }
+
+    @ViewBuilder
+    private func assignRow(name: String, subtitle: String, icon: String, accent: Color, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            action()
+        }) {
+            HStack(spacing: 16) {
+                // Icon badge
+                ZStack {
+                    Circle()
+                        .fill(accent.opacity(0.15))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(accent)
+                }
+
+                // Labels
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name)
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(subtitle)
+                        .font(.system(size: 13, weight: .regular, design: .rounded))
+                        .foregroundColor(.white.opacity(0.4))
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(accent.opacity(0.5))
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [accent.opacity(0.4), accent.opacity(0.1)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ), lineWidth: 1
+                    )
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -5582,8 +5588,9 @@ struct MoonPhaseCard: View {
     let partnerAccent: Color
     // Array of (unix timestamp, moon_phase) for each forecast day
     let myDailyPhases: [(dt: TimeInterval, phase: Double)]
-    // Current weather icon — used for visibility condition
+    // Current weather icons — used for visibility condition
     let myWeatherIcon: String
+    let herWeatherIcon: String
 
     // MARK: - Computed properties
 
@@ -5614,37 +5621,33 @@ struct MoonPhaseCard: View {
     private var isFullMoon: Bool { myPhase > 0.47 && myPhase < 0.53 }
     private var isNewMoon:  Bool { myPhase < 0.03 || myPhase > 0.97 }
 
-    // MARK: Visibility condition
-    private var visibilityInfo: (label: String, icon: String, color: Color) {
-        let icon = myWeatherIcon
-        let lit  = illumination(myPhase)
-        let isNight = icon.hasSuffix("n")
-
+    // MARK: Visibility condition — works for any icon + illumination %
+    private func visibilityInfo(for icon: String, lit: Int) -> (label: String, shortLabel: String, sfIcon: String, color: Color) {
         if icon.contains("11") {
-            return ("Storm obscures moon", "cloud.bolt.fill", Color(red: 0.7, green: 0.6, blue: 1.0))
+            return ("Storm obscures moon", "Storm", "cloud.bolt.fill", Color(red: 0.7, green: 0.6, blue: 1.0))
         }
         if icon.contains("09") || icon.contains("10") {
-            return ("Rain — poor visibility", "cloud.rain.fill", Color(red: 0.5, green: 0.7, blue: 1.0))
+            return ("Rain — poor visibility", "Rain", "cloud.rain.fill", Color(red: 0.5, green: 0.7, blue: 1.0))
         }
         if icon.contains("50") {
-            return ("Fog — reduced visibility", "cloud.fog.fill", .white.opacity(0.6))
+            return ("Fog — reduced visibility", "Foggy", "cloud.fog.fill", .white.opacity(0.6))
         }
         if icon.contains("04") || icon.contains("03") {
-            return ("Clouds blocking view", "cloud.fill", .white.opacity(0.5))
+            return ("Clouds blocking view", "Cloudy", "cloud.fill", .white.opacity(0.5))
         }
         if icon.contains("02") {
-            return ("Partly clear tonight", "cloud.moon.fill", Color(red: 0.8, green: 0.85, blue: 1.0))
+            return ("Partly clear tonight", "Partly clear", "cloud.moon.fill", Color(red: 0.8, green: 0.85, blue: 1.0))
         }
         if lit < 10 {
-            return ("New moon — dark skies", "moon.fill", Color(red: 0.6, green: 0.65, blue: 0.9))
+            return ("New moon — dark skies", "New moon", "moon.fill", Color(red: 0.6, green: 0.65, blue: 0.9))
         }
-        if lit >= 90 && isNight {
-            return ("Best viewing tonight", "moon.stars.fill", Color(red: 1.0, green: 0.95, blue: 0.6))
+        if lit >= 90 && icon.hasSuffix("n") {
+            return ("Best viewing tonight", "Best viewing", "moon.stars.fill", Color(red: 1.0, green: 0.95, blue: 0.6))
         }
-        if isNight {
-            return ("Clear skies — visible", "sparkles", Color(red: 0.75, green: 0.85, blue: 1.0))
+        if icon.hasSuffix("n") {
+            return ("Clear skies — visible", "Clear", "sparkles", Color(red: 0.75, green: 0.85, blue: 1.0))
         }
-        return ("Moon rises tonight", "moon.fill", Color(red: 0.68, green: 0.72, blue: 1.0))
+        return ("Moon rises tonight", "Tonight", "moon.fill", Color(red: 0.68, green: 0.72, blue: 1.0))
     }
 
     // MARK: Phase milestone timeline
@@ -5727,6 +5730,34 @@ struct MoonPhaseCard: View {
         return results.sorted { $0.daysAway < $1.daysAway }
     }
 
+    @ViewBuilder
+    private func visibilityRow(name: String, city: String, vis: (label: String, shortLabel: String, sfIcon: String, color: Color), accent: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: vis.sfIcon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(accent)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundColor(accent)
+                Text(vis.label)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.75))
+            }
+            Spacer()
+            Text(city)
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.3))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(accent.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .stroke(accent.opacity(0.15), lineWidth: 1))
+    }
+
     private func dateLabel(_ date: Date, daysAway: Int) -> String {
         if daysAway == 0 { return "Today" }
         if daysAway == 1 { return "Tomorrow" }
@@ -5748,6 +5779,8 @@ struct MoonPhaseCard: View {
         return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, same love."
     }
 
+    @State private var showDetails = false
+
     // MARK: - Body
 
     var body: some View {
@@ -5755,7 +5788,8 @@ struct MoonPhaseCard: View {
         let days = daysToFullMoon(myPhase)
         let myLit  = illumination(myPhase)
         let herLit = illumination(herPhase)
-        let vis    = visibilityInfo
+        let myVis  = visibilityInfo(for: myWeatherIcon,  lit: myLit)
+        let herVis = visibilityInfo(for: herWeatherIcon, lit: herLit)
         let milestones = phaseMilestones
 
         VStack(alignment: .leading, spacing: 16) {
@@ -5857,73 +5891,117 @@ struct MoonPhaseCard: View {
                 .frame(maxWidth: .infinity)
             }
 
-            // Visibility condition
-            HStack(spacing: 8) {
-                Image(systemName: vis.icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(vis.color)
-                    .frame(width: 20)
-                Text(vis.label)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
-                Spacer()
-            }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(vis.color.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(vis.color.opacity(0.2), lineWidth: 1))
-
-            // Phase milestone timeline — 4 phases with dates
-            VStack(alignment: .leading, spacing: 8) {
-                Text("UPCOMING PHASES")
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.3))
-                    .tracking(1)
-
-                HStack(spacing: 0) {
-                    ForEach(milestones.indices, id: \.self) { i in
-                        let m = milestones[i]
-                        VStack(spacing: 5) {
-                            // Phase icon
-                            ZStack {
-                                Circle()
-                                    .fill(m.isCurrent ? moonColor.opacity(0.2) : Color.white.opacity(0.05))
-                                    .frame(width: 36, height: 36)
-                                Image(systemName: m.icon)
-                                    .font(.system(size: 16))
-                                    .foregroundColor(m.isCurrent ? moonColor : .white.opacity(0.4))
-                            }
-                            .overlay(
-                                Circle()
-                                    .stroke(m.isCurrent ? moonColor.opacity(0.6) : Color.clear, lineWidth: 1.5)
-                            )
-
-                            Text(m.name == "First Quarter" ? "1st Quarter"
-                               : m.name == "Last Quarter"  ? "Last Quarter"
-                               : m.name)
-                                .font(.system(size: 8, weight: m.isCurrent ? .heavy : .medium, design: .rounded))
-                                .foregroundColor(m.isCurrent ? moonColor : .white.opacity(0.4))
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Text(dateLabel(m.date, daysAway: m.daysAway))
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundColor(m.isCurrent ? .white.opacity(0.9) : .white.opacity(0.35))
+            // Collapsible: split visibility pill + phase milestones
+            VStack(spacing: 0) {
+                // Split pill — always visible, tap to expand
+                Button(action: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        showDetails.toggle()
+                    }
+                }) {
+                    HStack(spacing: 0) {
+                        // My side
+                        HStack(spacing: 5) {
+                            Image(systemName: myVis.sfIcon)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(myAccent)
+                            Text(myVis.shortLabel)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.8))
+                                .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity)
 
-                        // Connector line between milestones
-                        if i < milestones.count - 1 {
-                            Rectangle()
-                                .fill(Color.white.opacity(0.08))
-                                .frame(height: 1)
-                                .padding(.bottom, 38)
+                        // Divider
+                        Rectangle()
+                            .fill(Color.white.opacity(0.1))
+                            .frame(width: 1, height: 20)
+
+                        // Partner side
+                        HStack(spacing: 5) {
+                            Image(systemName: herVis.sfIcon)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(partnerAccent)
+                            Text(herVis.shortLabel)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.8))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        // Chevron
+                        Image(systemName: showDetails ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.white.opacity(0.3))
+                            .padding(.leading, 8)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                // Expanded content
+                if showDetails {
+                    VStack(alignment: .leading, spacing: 10) {
+                        // Full visibility rows
+                        visibilityRow(name: myName, city: myCity, vis: myVis, accent: myAccent)
+                        visibilityRow(name: partnerName, city: herCity, vis: herVis, accent: partnerAccent)
+
+                        // Phase milestone timeline
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("UPCOMING PHASES")
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white.opacity(0.3))
+                                .tracking(1)
+                                .padding(.top, 4)
+
+                            HStack(spacing: 0) {
+                                ForEach(milestones.indices, id: \.self) { i in
+                                    let m = milestones[i]
+                                    VStack(spacing: 5) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(m.isCurrent ? moonColor.opacity(0.2) : Color.white.opacity(0.05))
+                                                .frame(width: 36, height: 36)
+                                            Image(systemName: m.icon)
+                                                .font(.system(size: 16))
+                                                .foregroundColor(m.isCurrent ? moonColor : .white.opacity(0.4))
+                                        }
+                                        .overlay(
+                                            Circle()
+                                                .stroke(m.isCurrent ? moonColor.opacity(0.6) : Color.clear, lineWidth: 1.5)
+                                        )
+                                        Text(m.name == "First Quarter" ? "1st Quarter"
+                                           : m.name == "Last Quarter"  ? "Last Quarter"
+                                           : m.name)
+                                            .font(.system(size: 8, weight: m.isCurrent ? .heavy : .medium, design: .rounded))
+                                            .foregroundColor(m.isCurrent ? moonColor : .white.opacity(0.4))
+                                            .multilineTextAlignment(.center)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Text(dateLabel(m.date, daysAway: m.daysAway))
+                                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                                            .foregroundColor(m.isCurrent ? .white.opacity(0.9) : .white.opacity(0.35))
+                                    }
+                                    .frame(maxWidth: .infinity)
+
+                                    if i < milestones.count - 1 {
+                                        Rectangle()
+                                            .fill(Color.white.opacity(0.08))
+                                            .frame(height: 1)
+                                            .padding(.bottom, 38)
+                                    }
+                                }
+                            }
                         }
                     }
+                    .padding(.top, 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .padding(.vertical, 4)
 
             // Lunar cycle progress bar
             VStack(alignment: .leading, spacing: 5) {

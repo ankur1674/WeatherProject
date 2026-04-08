@@ -503,6 +503,7 @@ class WeatherService: ObservableObject {
 
             updateLiveActivity()
             scheduleMorningReports()
+            checkSameWeatherAlert(my: myNewWeather, her: herNewWeather)
 
             if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
                 sharedDefaults.set(myCity,  forKey: "myCity")
@@ -521,6 +522,35 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(herNewAQI.list.first?.main.aqi ?? 1, forKey: "herAQI")
                 sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
                 sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
+
+                // Personalisation — accent colours + names
+                let stdDefaults = UserDefaults.standard
+                sharedDefaults.set(stdDefaults.string(forKey: "myAccentColorHex")  ?? "73C7FF", forKey: "myAccentHex")
+                sharedDefaults.set(stdDefaults.string(forKey: "partnerAccentHex") ?? "FF99BF", forKey: "herAccentHex")
+                sharedDefaults.set(stdDefaults.string(forKey: "myName")           ?? "Me",     forKey: "myName")
+                sharedDefaults.set(stdDefaults.string(forKey: "partnerName")      ?? "Them",   forKey: "herName")
+
+                // Moon phase for both cities
+                sharedDefaults.set(myNewWeather.daily.first?.moon_phase  ?? 0.0, forKey: "myMoonPhase")
+                sharedDefaults.set(herNewWeather.daily.first?.moon_phase ?? 0.0, forKey: "herMoonPhase")
+
+                // Connection badge — computed once here so widget doesn't need to
+                let diff     = abs(myNewWeather.current.temp - herNewWeather.current.temp)
+                let myIconRaw  = myNewWeather.current.weather.first?.icon  ?? ""
+                let herIconRaw = herNewWeather.current.weather.first?.icon ?? ""
+                let myIconStr  = getWeatherIcon(for: myIconRaw)
+                let herIconStr = getWeatherIcon(for: herIconRaw)
+                let badge: String
+                if myIconStr == herIconStr && diff <= 1 { badge = "Perfect Match" }
+                else if diff <= 2 { badge = "Thermal Twins" }
+                else {
+                    let stormy = { (i: String) in i.contains("rain") || i.contains("snow") || i.contains("bolt") }
+                    if stormy(myIconStr) && stormy(herIconStr) { badge = "Same Storm" }
+                    else if myIconStr == herIconStr { badge = "Sharing the Sky" }
+                    else { badge = "" }
+                }
+                sharedDefaults.set(badge, forKey: "connectionBadge")
+
                 WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
             }
         } catch {
@@ -875,6 +905,91 @@ class WeatherService: ObservableObject {
     }
     
     // MARK: - THE REAL 8:00 AM NOTIFICATION LOOP
+    // MARK: - Same Weather Alert
+    // Fires a local notification when both cities share the same weather condition.
+    // Cooldown: will not fire again for 4 hours after the last alert, and only
+    // if the matched condition is different from the last one we alerted on.
+    func checkSameWeatherAlert(my: OneCallResponse, her: OneCallResponse) {
+        let myIcon  = my.current.weather.first?.icon  ?? ""
+        let herIcon = her.current.weather.first?.icon ?? ""
+
+        // Normalise to condition category (strip day/night suffix)
+        func category(_ icon: String) -> String {
+            if icon.contains("11") { return "storm" }
+            if icon.contains("09") || icon.contains("10") { return "rain" }
+            if icon.contains("13") { return "snow" }
+            if icon.contains("50") { return "fog" }
+            if icon.contains("01") { return "clear" }
+            if icon.contains("02") || icon.contains("03") || icon.contains("04") { return "clouds" }
+            return "other"
+        }
+
+        let myCat  = category(myIcon)
+        let herCat = category(herIcon)
+
+        // Only alert if both cities share the same condition
+        guard myCat == herCat else { return }
+
+        let defaults = UserDefaults.standard
+        let lastAlertTime      = defaults.double(forKey: "sameWeatherLastAlertTime")
+        let lastAlertCondition = defaults.string(forKey: "sameWeatherLastCondition") ?? ""
+        let now                = Date().timeIntervalSince1970
+        let cooldown: Double   = 4 * 3600  // 4 hours
+
+        // Don't re-fire if same condition within cooldown window
+        if myCat == lastAlertCondition && now - lastAlertTime < cooldown { return }
+
+        // Build the message
+        let myDesc  = my.current.weather.first?.description.capitalized  ?? "Same weather"
+        let myTemp  = Int(my.current.temp)
+        let herTemp = Int(her.current.temp)
+        let tempDiff = abs(myTemp - herTemp)
+
+        let (title, body): (String, String) = {
+            switch myCat {
+            case "storm":
+                return ("⚡️ Same Storm", "You and \(herCity) are both in a thunderstorm right now. Stay safe out there.")
+            case "rain":
+                return ("🌧 Both in the Rain", "It's raining in \(myCity) and \(herCity). \(tempDiff <= 3 ? "Almost the same temperature too." : "Different temperatures though.")")
+            case "snow":
+                return ("❄️ Shared Snow Day", "Snow is falling in both \(myCity) and \(herCity). Wish you were together.")
+            case "fog":
+                return ("🌫 Foggy for Both", "Both cities are under fog right now.")
+            case "clear":
+                return ("☀️ Same Clear Sky", "Both \(myCity) and \(herCity) are looking at the same clear sky right now.")
+            case "clouds":
+                return ("☁️ Same Cloudy Sky", "Overcast in both cities. At least you're under the same clouds.")
+            default:
+                return ("🌤 Matching Skies", "\(myDesc) in both \(myCity) and \(herCity) right now.")
+            }
+        }()
+
+        // Schedule the notification immediately (0.1s delay)
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body  = body
+            content.sound = .default
+
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
+            let request = UNNotificationRequest(
+                identifier: "SameWeather_\(Int(now))",
+                content: content,
+                trigger: trigger
+            )
+            center.add(request)
+
+            // Save state so we don't re-fire until condition changes or cooldown expires
+            DispatchQueue.main.async {
+                defaults.set(now,   forKey: "sameWeatherLastAlertTime")
+                defaults.set(myCat, forKey: "sameWeatherLastCondition")
+            }
+        }
+    }
+
     func scheduleMorningReports() {
         // Only schedule once per day — avoid hitting the permission system on every fetch
         let lastScheduled = UserDefaults.standard.double(forKey: "notificationsLastScheduled")
