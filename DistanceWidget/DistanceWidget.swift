@@ -41,6 +41,8 @@ struct WeatherEntry: TimelineEntry {
     let myAccentHex:  String
     let herAccentHex: String
     let connectionBadge: String
+    let myIconCode:   String   // raw OWM code e.g. "01n" — for sky background
+    let herIconCode:  String
 
     var myAccent:  Color { Color(widgetHex: myAccentHex)  }
     var herAccent: Color { Color(widgetHex: herAccentHex) }
@@ -76,7 +78,9 @@ struct WeatherProvider: TimelineProvider {
             herMoonPhase:    d?.double(forKey: "herMoonPhase")   ?? 0,
             myAccentHex:     d?.string(forKey: "myAccentHex")    ?? "73C7FF",
             herAccentHex:    d?.string(forKey: "herAccentHex")   ?? "FF99BF",
-            connectionBadge: d?.string(forKey: "connectionBadge") ?? ""
+            connectionBadge: d?.string(forKey: "connectionBadge") ?? "",
+            myIconCode:      d?.string(forKey: "myIconCode")     ?? "01d",
+            herIconCode:     d?.string(forKey: "herIconCode")    ?? "01d"
         )
         let next = Calendar.current.date(byAdding: .hour, value: 1, to: Date())!
         completion(Timeline(entries: [entry], policy: .after(next)))
@@ -95,7 +99,8 @@ struct WeatherProvider: TimelineProvider {
             myAQI: 1, herAQI: 2,
             myMoonPhase: 0.48, herMoonPhase: 0.48,
             myAccentHex: "73C7FF", herAccentHex: "FF99BF",
-            connectionBadge: "Sharing the Sky"
+            connectionBadge: "Sharing the Sky",
+            myIconCode: "02d", herIconCode: "10d"
         )
     }
 }
@@ -142,13 +147,13 @@ struct SmallWidgetView: View {
 
     var body: some View {
         ZStack {
-            // Accent colour orbs
+            // Accent colour orbs — tinted by sky condition
             Circle()
-                .fill(entry.myAccent.opacity(0.30))
+                .fill(entry.myAccent.opacity(entry.myIconCode.hasSuffix("n") ? 0.18 : 0.28))
                 .frame(width: 120, height: 120).blur(radius: 45)
                 .offset(x: -50, y: -50)
             Circle()
-                .fill(entry.herAccent.opacity(0.28))
+                .fill(entry.herAccent.opacity(entry.herIconCode.hasSuffix("n") ? 0.16 : 0.25))
                 .frame(width: 110, height: 110).blur(radius: 40)
                 .offset(x: 50, y: 50)
 
@@ -223,11 +228,11 @@ struct MediumWidgetView: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(entry.myAccent.opacity(0.28))
+                .fill(entry.myAccent.opacity(entry.myIconCode.hasSuffix("n") ? 0.16 : 0.26))
                 .frame(width: 180, height: 180).blur(radius: 60)
                 .offset(x: -120, y: -20)
             Circle()
-                .fill(entry.herAccent.opacity(0.25))
+                .fill(entry.herAccent.opacity(entry.herIconCode.hasSuffix("n") ? 0.14 : 0.23))
                 .frame(width: 160, height: 160).blur(radius: 55)
                 .offset(x: 120, y: 20)
 
@@ -325,11 +330,11 @@ struct LargeWidgetView: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(entry.myAccent.opacity(0.28))
+                .fill(entry.myAccent.opacity(entry.myIconCode.hasSuffix("n") ? 0.16 : 0.26))
                 .frame(width: 260, height: 260).blur(radius: 80)
                 .offset(x: -100, y: -140)
             Circle()
-                .fill(entry.herAccent.opacity(0.24))
+                .fill(entry.herAccent.opacity(entry.herIconCode.hasSuffix("n") ? 0.14 : 0.22))
                 .frame(width: 240, height: 240).blur(radius: 75)
                 .offset(x: 100, y: 140)
 
@@ -609,8 +614,8 @@ struct DistanceWidgetEntryView: View {
 // MARK: - BACKGROUND helper
 @ViewBuilder
 func widgetBackground(entry: WeatherEntry) -> some View {
-    let top    = wSkyColor(icon: entry.myIcon,  isTop: true)
-    let bottom = wSkyColor(icon: entry.herIcon, isTop: false)
+    let top    = wSkyColor(icon: entry.myIconCode,  isTop: true)
+    let bottom = wSkyColor(icon: entry.herIconCode, isTop: false)
     LinearGradient(
         colors: [top, bottom],
         startPoint: .topLeading,

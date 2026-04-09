@@ -3,15 +3,23 @@ import ActivityKit
 
 struct SharedWeatherAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
-        var myTemp: Int
-        var herTemp: Int
-        var myFeelsLike: Int
+        var myTemp:       Int
+        var herTemp:      Int
+        var myFeelsLike:  Int
         var herFeelsLike: Int
-        var myIcon: String
-        var herIcon: String
-        var distanceKm: Int
-        var connectionBadge: String   // e.g. "Sharing the Sky", "Perfect Match", etc.
-        var badgeIcon: String         // SF Symbol name for the badge
+        var myIcon:       String   // SF Symbol name
+        var herIcon:      String
+        var myIconCode:   String   // raw OWM code e.g. "01n" — for background tinting
+        var herIconCode:  String
+        var myPop:        Int      // rain chance %
+        var herPop:       Int
+        var distanceKm:   Int
+        var connectionBadge: String
+        var badgeIcon:    String
+        var myAccentHex:  String   // personalised accent colours
+        var herAccentHex: String
+        var myName:       String
+        var herName:      String
     }
     var myCity: String
     var herCity: String

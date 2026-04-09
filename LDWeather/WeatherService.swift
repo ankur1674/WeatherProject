@@ -522,6 +522,9 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(herNewAQI.list.first?.main.aqi ?? 1, forKey: "herAQI")
                 sharedDefaults.set(getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "01d"), forKey: "myIcon")
                 sharedDefaults.set(getWeatherIcon(for: herNewWeather.current.weather.first?.icon ?? "01d"), forKey: "herIcon")
+                // Raw OWM codes — used by widget for sky background colour
+                sharedDefaults.set(myNewWeather.current.weather.first?.icon  ?? "01d", forKey: "myIconCode")
+                sharedDefaults.set(herNewWeather.current.weather.first?.icon ?? "01d", forKey: "herIconCode")
 
                 // Personalisation — accent colours + names
                 let stdDefaults = UserDefaults.standard
@@ -881,15 +884,23 @@ class WeatherService: ObservableObject {
             }()
 
             let contentState = SharedWeatherAttributes.ContentState(
-                myTemp: Int(myW.current.temp),
-                herTemp: Int(herW.current.temp),
-                myFeelsLike: Int(myW.current.feels_like),
-                herFeelsLike: Int(herW.current.feels_like),
-                myIcon: myIconStr,
-                herIcon: herIconStr,
-                distanceKm: dist,
+                myTemp:          Int(myW.current.temp),
+                herTemp:         Int(herW.current.temp),
+                myFeelsLike:     Int(myW.current.feels_like),
+                herFeelsLike:    Int(herW.current.feels_like),
+                myIcon:          myIconStr,
+                herIcon:         herIconStr,
+                myIconCode:      myW.current.weather.first?.icon  ?? "01d",
+                herIconCode:     herW.current.weather.first?.icon ?? "01d",
+                myPop:           Int((myW.hourly.first?.pop  ?? 0) * 100),
+                herPop:          Int((herW.hourly.first?.pop ?? 0) * 100),
+                distanceKm:      dist,
                 connectionBadge: badge,
-                badgeIcon: badgeIcon
+                badgeIcon:       badgeIcon,
+                myAccentHex:     UserDefaults.standard.string(forKey: "myAccentColorHex")  ?? "73C7FF",
+                herAccentHex:    UserDefaults.standard.string(forKey: "partnerAccentHex") ?? "FF99BF",
+                myName:          UserDefaults.standard.string(forKey: "myName")           ?? "Me",
+                herName:         UserDefaults.standard.string(forKey: "partnerName")      ?? "Them"
             )
             
             Task {

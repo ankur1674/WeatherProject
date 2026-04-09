@@ -1911,33 +1911,30 @@ struct SunriseSyncBar: View {
         return max(0, secondsInDay / 3600)
     }
 
-    private var myRiseH:  Double { localHour(mySunrise, tz: myOffset) }
     private var mySetH:   Double { localHour(mySunset,  tz: myOffset) }
-    private var herRiseH: Double { localHour(herSunrise, tz: herOffset) }
-    private var herSetH:  Double { localHour(herSunset,  tz: herOffset) }
+    private var herSetH:  Double { localHour(herSunset, tz: herOffset) }
 
     private var now: TimeInterval { Date().timeIntervalSince1970 }
     private var myInDaylight:  Bool { now >= mySunrise && now < mySunset }
     private var herInDaylight: Bool { now >= herSunrise && now < herSunset }
     private var sunsetDiffMins: Int { Int(abs(mySetH - herSetH) * 60) }
 
-    // Golden hour: 45 mins before sunset
-    private var myGoldenStart:  Double { mySetH  - 0.75 }
-    private var herGoldenStart: Double { herSetH - 0.75 }
-    private var nowH: Double { localHour(now, tz: myOffset) }  // use my tz just for comparing
+    private var nowH:   Double { localHour(now, tz: myOffset) }
     private var nowHer: Double { localHour(now, tz: herOffset) }
 
-    private var myInGolden:  Bool { myInDaylight  && nowH    >= myGoldenStart  && nowH    < mySetH }
-    private var herInGolden: Bool { herInDaylight && nowHer  >= herGoldenStart && nowHer  < herSetH }
+    private var myGoldenStart:  Double { mySetH  - 0.75 }
+    private var herGoldenStart: Double { herSetH - 0.75 }
+
+    private var myInGolden:  Bool { myInDaylight  && nowH   >= myGoldenStart  && nowH   < mySetH }
+    private var herInGolden: Bool { herInDaylight && nowHer >= herGoldenStart && nowHer < herSetH }
 
     private var goldenMessage: String? {
         if myInGolden && herInGolden { return "Golden hour for both of you — perfect selfie light ✨" }
         if myInGolden  { return "Golden hour in your city — perfect light for photos 📸" }
         if herInGolden { return "Golden hour for \(partnerName) right now ✨" }
-        // Upcoming golden hour hint
-        let myMinsToGolden = myInDaylight ? Int((myGoldenStart - nowH) * 60) : -1
+        let myMinsToGolden  = myInDaylight  ? Int((myGoldenStart  - nowH)   * 60) : -1
         let herMinsToGolden = herInDaylight ? Int((herGoldenStart - nowHer) * 60) : -1
-        if myMinsToGolden > 0 && myMinsToGolden <= 30 { return "Golden hour in \(myMinsToGolden)m in your city 🌅" }
+        if myMinsToGolden  > 0 && myMinsToGolden  <= 30 { return "Golden hour in \(myMinsToGolden)m in your city 🌅" }
         if herMinsToGolden > 0 && herMinsToGolden <= 30 { return "Golden hour in \(herMinsToGolden)m for \(partnerName) 🌅" }
         return nil
     }
@@ -1947,6 +1944,7 @@ struct SunriseSyncBar: View {
             if sunsetDiffMins <= 15 { return "Watching the same sunset" }
             return "Both under the sun right now"
         }
+        if !myInDaylight && !herInDaylight { return "Both under the stars tonight" }
         if myInDaylight { return "\(partnerName)'s stars, your sunshine" }
         return "Your stars, \(partnerName)'s sunshine"
     }
@@ -1955,63 +1953,16 @@ struct SunriseSyncBar: View {
         if myInDaylight && herInDaylight {
             return sunsetDiffMins <= 15 ? "sunset.fill" : "sun.max.fill"
         }
+        if !myInDaylight && !herInDaylight { return "moon.stars.fill" }
         return "circle.lefthalf.filled"
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5)
                 .padding(.horizontal, 20)
 
-            HStack(spacing: 5) {
-                Image(systemName: "sunrise.fill").font(.system(size: 9, weight: .bold)).foregroundColor(.sunGold)
-                Text("DAYLIGHT SYNC")
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.35))
-                    .tracking(1)
-                Spacer()
-            }
-            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
-
-            // Bars using GeometryReader only for bar width, name fixed at leading
-            GeometryReader { geo in
-                let totalW  = geo.size.width - 40  // 20 each side padding
-                let nameW   = CGFloat(60)
-                let barW    = totalW - nameW - 8    // 8 gap
-
-                VStack(spacing: 5) {
-                    barRow(name: myName, accent: myAccent,
-                           riseH: myRiseH, setH: mySetH,
-                           nameW: nameW, barW: barW,
-                           inGolden: myInGolden, goldenStart: myGoldenStart)
-
-                    barRow(name: partnerName, accent: partnerAccent,
-                           riseH: herRiseH, setH: herSetH,
-                           nameW: nameW, barW: barW,
-                           inGolden: herInGolden, goldenStart: herGoldenStart)
-                }
-                .padding(.horizontal, 20)
-            }
-            .frame(height: 36)
-
-            // Hour axis labels — aligned to bar region
-            HStack(spacing: 0) {
-                Spacer().frame(width: 68)  // nameW + gap + padding
-                Text("12a").foregroundColor(.white.opacity(0.2))
-                Spacer()
-                Text("6a").foregroundColor(.white.opacity(0.2))
-                Spacer()
-                Text("noon").foregroundColor(.white.opacity(0.2))
-                Spacer()
-                Text("6p").foregroundColor(.white.opacity(0.2))
-                Spacer()
-                Text("12a").foregroundColor(.white.opacity(0.2))
-                Spacer().frame(width: 20)
-            }
-            .font(.system(size: 7, weight: .bold, design: .rounded))
-            .padding(.top, 3)
-
-            // Golden hour banner
+            // Golden hour banner — only shown when relevant
             if let golden = goldenMessage {
                 HStack(spacing: 6) {
                     Image(systemName: "camera.aperture")
@@ -2025,11 +1976,10 @@ struct SunriseSyncBar: View {
                 .background(Color.sunGold.opacity(0.10))
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(Color.sunGold.opacity(0.25), lineWidth: 1))
-                .padding(.top, 8)
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
 
-            // Sync message
+            // Sync message — always shown
             HStack(spacing: 5) {
                 Image(systemName: syncIcon)
                     .font(.system(size: 9, weight: .bold))
@@ -2039,46 +1989,7 @@ struct SunriseSyncBar: View {
                     .foregroundColor(.white.opacity(0.4))
                     .italic()
             }
-            .padding(.top, 8).padding(.bottom, 14)
-        }
-    }
-
-    @ViewBuilder
-    private func barRow(name: String, accent: Color, riseH: Double, setH: Double,
-                        nameW: CGFloat, barW: CGFloat, inGolden: Bool, goldenStart: Double) -> some View {
-        HStack(spacing: 8) {
-            Text(name)
-                .font(.system(size: 8, weight: .bold, design: .rounded))
-                .foregroundColor(accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .frame(width: nameW, alignment: .trailing)
-
-            ZStack(alignment: .leading) {
-                // Track
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Color.white.opacity(0.05))
-                    .frame(width: barW, height: 10)
-
-                // Daylight bar
-                let start = barW * CGFloat(riseH / 24)
-                let width = barW * CGFloat(max(0, setH - riseH) / 24)
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(inGolden ? Color.sunGold.opacity(0.7) : accent.opacity(0.5))
-                    .frame(width: max(4, width), height: 10)
-                    .offset(x: start)
-
-                // Golden hour highlight segment
-                let goldenX = barW * CGFloat(max(riseH, goldenStart) / 24)
-                let goldenW = barW * CGFloat(max(0, setH - max(riseH, goldenStart)) / 24)
-                if goldenW > 2 {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(LinearGradient(colors: [Color.sunGold.opacity(0.3), Color.sunGold.opacity(0.7)],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .frame(width: goldenW, height: 10)
-                        .offset(x: goldenX)
-                }
-            }
+            .padding(.bottom, 12)
         }
     }
 }
@@ -2193,33 +2104,33 @@ struct SkyArcContent: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Text(title)
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundColor(.white.opacity(0.4))
 
-            // Arc
+            // Arc — taller for more visual presence
             GeometryReader { geo in
                 ZStack {
-                    // Sun arc — fades out at night
-                    ArcShape(progress: sunProgress, accentColor: accentColor, bodyIcon: "sun.max.fill", bodyIconColor: .yellow)
+                    // Day arc — fades out at night
+                    SunArcShape(progress: sunProgress, accentColor: accentColor)
                         .opacity(isNight ? 0 : 1)
                         .animation(.easeInOut(duration: 0.8), value: isNight)
 
                     // Moon arc — fades in at night
-                    ArcShape(progress: moonProgress, accentColor: Color(red: 0.70, green: 0.82, blue: 1.00), bodyIcon: moonIcon, bodyIconColor: Color(red: 0.85, green: 0.92, blue: 1.00))
+                    MoonArcShape(progress: moonProgress, phase: moonPhase, moonIcon: moonIcon)
                         .opacity(isNight ? 1 : 0)
                         .animation(.easeInOut(duration: 0.8), value: isNight)
                 }
             }
-            .frame(height: 35)
+            .frame(height: 56)
 
-            // Labels row — only one block ever rendered, no overlap
+            // Labels
             if isNight {
                 HStack {
                     Text(fmtTime(sunset))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
+                        .foregroundColor(.white.opacity(0.5))
                     Spacer()
                     Text("\(illumination)% lit")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -2227,20 +2138,20 @@ struct SkyArcContent: View {
                     Spacer()
                     Text(sunriseCountdown)
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
+                        .foregroundColor(.white.opacity(0.5))
                 }
                 .padding(.horizontal, 10)
                 .transition(.opacity)
                 .animation(.easeInOut(duration: 0.6), value: isNight)
             } else {
                 HStack {
-                    Text(fmtTime(sunrise))
+                    Label(fmtTime(sunrise), systemImage: "sunrise.fill")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
+                        .foregroundColor(Color(red: 1.0, green: 0.75, blue: 0.35).opacity(0.9))
                     Spacer()
-                    Text(fmtTime(sunset))
+                    Label(fmtTime(sunset), systemImage: "sunset.fill")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
+                        .foregroundColor(Color(red: 1.0, green: 0.55, blue: 0.25).opacity(0.9))
                 }
                 .padding(.horizontal, 10)
                 .transition(.opacity)
@@ -2254,19 +2165,123 @@ struct SkyArcContent: View {
     }
 }
 
-// Shared arc drawing — reused for both sun and moon
-private struct ArcShape: View {
+// MARK: - SUN ARC SHAPE
+// Gradient arc: amber at horizon → gold at peak → accent at the other horizon
+// Sun body with radial glow, scales with progress (brightest at noon)
+private struct SunArcShape: View {
     var progress: Double
     var accentColor: Color
-    var bodyIcon: String
-    var bodyIconColor: Color
+
+    // Colour along the arc by position 0–1
+    // 0 = left horizon (sunrise), 0.5 = apex (noon), 1 = right horizon (sunset)
+    private func arcColor(at t: Double) -> Color {
+        if t < 0.15 || t > 0.85 {
+            return Color(red: 1.0, green: 0.55, blue: 0.20) // horizon amber
+        }
+        if t < 0.35 || t > 0.65 {
+            return Color(red: 1.0, green: 0.80, blue: 0.30) // mid-morning/afternoon gold
+        }
+        return Color(red: 1.0, green: 0.92, blue: 0.50)     // noon pale yellow
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let r = min(w / 2, h)
-            let cx = w / 2, cy = h
+            let w   = geo.size.width
+            let h   = geo.size.height
+            let r   = min(w / 2, h * 0.95)
+            let cx  = w / 2
+            let cy  = h
             let angle = Double.pi + (progress * Double.pi)
+            let sunX  = cx + CGFloat(cos(angle)) * r
+            let sunY  = cy + CGFloat(sin(angle)) * r
+
+            // Glow intensity — brightest near noon (progress ~0.5)
+            let glowOpacity = 0.18 + 0.22 * sin(progress * Double.pi)
+            let sunSize: CGFloat = 18 + 6 * CGFloat(sin(progress * Double.pi))
+
+            ZStack {
+                // Track — soft dashed
+                Path { p in
+                    p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
+                             startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+                }
+                .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                .foregroundColor(.white.opacity(0.12))
+
+                // Horizon glow blobs at start and end
+                Circle()
+                    .fill(Color(red: 1.0, green: 0.55, blue: 0.20).opacity(0.20))
+                    .frame(width: 28, height: 28)
+                    .blur(radius: 8)
+                    .position(x: cx - r, y: cy)
+                Circle()
+                    .fill(Color(red: 1.0, green: 0.40, blue: 0.15).opacity(0.18))
+                    .frame(width: 28, height: 28)
+                    .blur(radius: 8)
+                    .position(x: cx + r, y: cy)
+
+                // Gradient progress arc — drawn as segments
+                ForEach(0..<40, id: \.self) { i in
+                    let t0 = Double(i)     / 40.0
+                    let t1 = Double(i + 1) / 40.0
+                    // Only draw up to current progress
+                    if t0 < progress {
+                        let a0 = 180.0 + t0 * 180.0
+                        let a1 = 180.0 + min(t1, progress) * 180.0
+                        Path { p in
+                            p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
+                                     startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
+                        }
+                        .stroke(arcColor(at: (t0 + t1) / 2),
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .opacity(0.75 + 0.25 * sin((t0 + t1) / 2 * Double.pi))
+                    }
+                }
+
+                // Sun glow
+                Circle()
+                    .fill(Color(red: 1.0, green: 0.85, blue: 0.30).opacity(glowOpacity))
+                    .frame(width: sunSize * 2.8, height: sunSize * 2.8)
+                    .blur(radius: 10)
+                    .position(x: sunX, y: sunY)
+
+                // Sun body
+                Image(systemName: "sun.max.fill")
+                    .font(.system(size: sunSize, weight: .medium))
+                    .symbolRenderingMode(.multicolor)
+                    .shadow(color: Color(red: 1.0, green: 0.85, blue: 0.3).opacity(0.6), radius: 6)
+                    .position(x: sunX, y: sunY)
+            }
+        }
+    }
+}
+
+// MARK: - MOON ARC SHAPE
+// Soft moonlight blue arc, phase-accurate moon illustration, star glow at night
+private struct MoonArcShape: View {
+    var progress:  Double
+    var phase:     Double
+    var moonIcon:  String
+
+    private let moonBlue = Color(red: 0.68, green: 0.82, blue: 1.00)
+
+    // Illumination 0–1
+    private var illumination: Double {
+        phase <= 0.5 ? phase * 2 : (1 - phase) * 2
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w      = geo.size.width
+            let h      = geo.size.height
+            let r      = min(w / 2, h * 0.95)
+            let cx     = w / 2
+            let cy     = h
+            let angle  = Double.pi + (progress * Double.pi)
+            let moonX  = cx + CGFloat(cos(angle)) * r
+            let moonY  = cy + CGFloat(sin(angle)) * r
+            let glowOp = 0.10 + 0.20 * illumination * sin(progress * Double.pi)
+            let moonSize: CGFloat = 16 + 4 * CGFloat(illumination)
 
             ZStack {
                 // Track
@@ -2274,25 +2289,48 @@ private struct ArcShape: View {
                     p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
                              startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
                 }
-                .stroke(style: StrokeStyle(lineWidth: 1, dash: [2]))
-                .foregroundColor(.white.opacity(0.2))
+                .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                .foregroundColor(.white.opacity(0.08))
 
-                // Filled progress
-                Path { p in
-                    p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
-                             startAngle: .degrees(180),
-                             endAngle: .degrees(180 + (progress * 180)), clockwise: false)
+                // Horizon stars
+                ForEach([(cx - r, cy), (cx + r, cy)], id: \.0) { sx, sy in
+                    Circle()
+                        .fill(moonBlue.opacity(0.15))
+                        .frame(width: 20, height: 20)
+                        .blur(radius: 5)
+                        .position(x: sx, y: sy)
                 }
-                .stroke(accentColor, lineWidth: 2)
 
-                // Moving icon
-                Image(systemName: bodyIcon)
-                    .foregroundColor(bodyIconColor)
-                    .font(.system(size: 12))
-                    .position(
-                        x: cx + CGFloat(cos(angle)) * r,
-                        y: cy + CGFloat(sin(angle)) * r
-                    )
+                // Progress arc — moonlight blue gradient fading toward horizon
+                ForEach(0..<40, id: \.self) { i in
+                    let t0 = Double(i)     / 40.0
+                    let t1 = Double(i + 1) / 40.0
+                    if t0 < progress {
+                        let a0 = 180.0 + t0 * 180.0
+                        let a1 = 180.0 + min(t1, progress) * 180.0
+                        let alpha = 0.25 + 0.45 * sin((t0 + t1) / 2 * Double.pi) * illumination
+                        Path { p in
+                            p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
+                                     startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
+                        }
+                        .stroke(moonBlue.opacity(alpha),
+                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    }
+                }
+
+                // Moon glow
+                Circle()
+                    .fill(moonBlue.opacity(glowOp))
+                    .frame(width: moonSize * 3, height: moonSize * 3)
+                    .blur(radius: 12)
+                    .position(x: moonX, y: moonY)
+
+                // Moon phase icon
+                Image(systemName: moonIcon)
+                    .font(.system(size: moonSize, weight: .medium))
+                    .foregroundColor(Color(red: 0.90, green: 0.94, blue: 1.00))
+                    .shadow(color: moonBlue.opacity(0.5), radius: 5)
+                    .position(x: moonX, y: moonY)
             }
         }
     }
