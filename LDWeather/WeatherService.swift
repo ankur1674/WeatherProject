@@ -1191,7 +1191,11 @@ class WeatherService: ObservableObject {
 
     static let bgTaskIdentifier = "com.ankur.LDWeather.refresh"
 
+    private static var bgTaskRegistered = false
+
     func registerBackgroundRefresh() {
+        guard !WeatherService.bgTaskRegistered else { return }
+        WeatherService.bgTaskRegistered = true
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: WeatherService.bgTaskIdentifier,
             using: nil

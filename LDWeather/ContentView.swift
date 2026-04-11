@@ -140,6 +140,7 @@ enum ComparisonMetric: String, CaseIterable {
 // MARK: - ROUTER
 struct ContentView: View {
     @StateObject private var weatherService = WeatherService()
+    @StateObject private var aiService = AIService.shared
     @State private var mySearchQuery  = UserDefaults.standard.string(forKey: "lastMyCity")  ?? ""
     @State private var herSearchQuery = UserDefaults.standard.string(forKey: "lastHerCity") ?? ""
     @State private var selectedTab    = 0
@@ -202,6 +203,7 @@ struct DashboardView: View {
     // Cached — recomputed only when hex strings change, not on every render
     @State private var myAccent:      Color = Color(hex: "73C7FF")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
+    @StateObject private var aiService = AIService()
 
     @State private var showAQIDetails  = false
     @State private var showRainDetails = false
@@ -262,6 +264,7 @@ struct DashboardView: View {
                     hourlySection
                     fiveDayComparisonSection
                     moonPhaseSection
+                    
                 }
                 .padding(16)
                 .padding(.bottom, 96)
@@ -270,6 +273,23 @@ struct DashboardView: View {
             .refreshable {
                 await weatherService.fetchAllData()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
+                if let myW = weatherService.myWeather, let herW = weatherService.herWeather {
+                    aiService.fetchVibesIfNeeded(
+                        myCity:      weatherService.myCity,
+                        herCity:     weatherService.herCity,
+                        myName:      myName,
+                        herName:     partnerName,
+                        myTemp:      Int(myW.current.temp),
+                        herTemp:     Int(herW.current.temp),
+                        myDesc:      myW.current.weather.first?.description ?? "",
+                        herDesc:     herW.current.weather.first?.description ?? "",
+                        myHumidity:  myW.daily.first?.humidity ?? 0,
+                        herHumidity: herW.daily.first?.humidity ?? 0,
+                        myWind:      Int(myW.current.wind_speed),
+                        herWind:     Int(herW.current.wind_speed),
+                        isImperial:  useImperial
+                    )
+                }
             }
             .navigationBarHidden(true)
             .background(
@@ -331,7 +351,26 @@ struct DashboardView: View {
                     .presentationDetents([.fraction(0.6)])
             }
         }
-        .task { await weatherService.fetchAllData() }
+        .task {
+            await weatherService.fetchAllData()
+            guard let myW = weatherService.myWeather,
+                  let herW = weatherService.herWeather else { return }
+            aiService.fetchVibesIfNeeded(
+                myCity:      weatherService.myCity,
+                herCity:     weatherService.herCity,
+                myName:      myName,
+                herName:     partnerName,
+                myTemp:      Int(myW.current.temp),
+                herTemp:     Int(herW.current.temp),
+                myDesc:      myW.current.weather.first?.description ?? "",
+                herDesc:     herW.current.weather.first?.description ?? "",
+                myHumidity:  myW.daily.first?.humidity ?? 0,
+                herHumidity: herW.daily.first?.humidity ?? 0,
+                myWind:      Int(myW.current.wind_speed),
+                herWind:     Int(herW.current.wind_speed),
+                isImperial:  useImperial
+            )
+        }
         .onAppear {
             myAccent      = Color(hex: myAccentHex)
             partnerAccent = Color(hex: partnerAccentHex)
@@ -585,7 +624,8 @@ struct DashboardView: View {
                                 showVibe: $showMyVibe,
                                 myName: myName, partnerName: partnerName,
                                 useImperial: useImperial, showFeelsLike: showFeelsLike,
-                                myAccent: myAccent, partnerAccent: partnerAccent)
+                                myAccent: myAccent, partnerAccent: partnerAccent,
+                                aiService: aiService)
 
                 // Distance divider
                 HStack(spacing: 8) {
@@ -614,7 +654,8 @@ struct DashboardView: View {
                                 showVibe: $showHerVibe,
                                 myName: myName, partnerName: partnerName,
                                 useImperial: useImperial, showFeelsLike: showFeelsLike,
-                                myAccent: myAccent, partnerAccent: partnerAccent)
+                                myAccent: myAccent, partnerAccent: partnerAccent,
+                                aiService: aiService)
 
                 // Source label — shows per-person sources if they differ
                 let sourceName = sourceLabel(weatherService.myWeatherSource, lat: weatherService.myWeather?.lat ?? 0, lon: weatherService.myWeather?.lon ?? 0) ==
@@ -1237,6 +1278,7 @@ struct HeroLocationRow: View {
     let showFeelsLike: Bool
     let myAccent:      Color
     let partnerAccent: Color
+    let aiService:     AIService
 
     @State private var vibeVisible = false
 
@@ -1269,7 +1311,8 @@ struct HeroLocationRow: View {
                     VibeCheckView(isMe: isMe, temp: temp, desc: desc,
                                   city: query.uppercased(), weather: weather,
                                   myName: myName, partnerName: partnerName,
-                                  nameColor: nameColor)
+                                  nameColor: nameColor,
+                                  aiService: aiService)
                         .frame(maxWidth: .infinity, alignment: isMe ? .leading : .trailing)
                         .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: isMe ? .leading : .trailing)))
                 }
@@ -1373,6 +1416,7 @@ struct VibeCheckView: View {
     let myName:      String
     let partnerName: String
     let nameColor:   Color
+    let aiService:   AIService
 
     private var humidity:   Int    { weather?.daily.first?.humidity ?? 0 }
     private var uvi:        Double { weather?.daily.first?.uvi ?? 0 }
@@ -1451,18 +1495,22 @@ struct VibeCheckView: View {
     private var advice: (text: String, action: String?, isFaceTime: Bool) {
         let d    = desc.lowercased()
         let name = partnerName
+
+        // Use AI-generated message if available, otherwise fall back to hardcoded
+        let aiText = isMe ? aiService.myVibeMessage : aiService.herVibeMessage
+
         if isMe {
-            if d.contains("rain") { return ("Lo-fi & hot tea weather. ☕️ Stay cozy.", "Tell \(name) it's raining", false) }
-            if d.contains("snow") { return ("Winter wonderland! ❄️ Warmest knits time.", "Share the snow with \(name)", false) }
-            if temp < 0           { return ("Frosty out there! 🧣 Layer up.", "Tell \(name) it's freezing", false) }
-            if temp > 30          { return ("Scorching! 🥵 Stay hydrated.", "Tell \(name) it's hot", false) }
-            return ("Nice day here ✨ Wish \(name) was here.", "Share the vibe with \(name)", false)
+            if d.contains("rain") { return (aiText ?? "Lo-fi & hot tea weather. ☕️ Stay cozy.", "Tell \(name) it's raining", false) }
+            if d.contains("snow") { return (aiText ?? "Winter wonderland! ❄️ Warmest knits time.", "Share the snow with \(name)", false) }
+            if temp < 0           { return (aiText ?? "Frosty out there! 🧣 Layer up.", "Tell \(name) it's freezing", false) }
+            if temp > 30          { return (aiText ?? "Scorching! 🥵 Stay hydrated.", "Tell \(name) it's hot", false) }
+            return (aiText ?? "Nice day here ✨ Wish \(name) was here.", "Share the vibe with \(name)", false)
         } else {
-            if d.contains("rain") { return ("Raining for \(name). ☔️ A text would brighten their day.", "Send \(name) a rainy note", false) }
-            if d.contains("snow") { return ("Snow day for \(name)! ❄️ Check if they're warm.", "Check in on \(name)", false) }
-            if temp < 0           { return ("Freezing for \(name)! 🧤 Send some warmth.", "Send \(name) a warm hug", false) }
-            if temp > 25          { return ("Hot day for \(name)! 🍦 Suggest an iced coffee.", "Suggest a cold drink", false) }
-            return ("Lovely weather for \(name). ✨ A good time to send a note.", "Send \(name) a message", false)
+            if d.contains("rain") { return (aiText ?? "Raining for \(name). ☔️ A text would brighten their day.", "Send \(name) a rainy note", false) }
+            if d.contains("snow") { return (aiText ?? "Snow day for \(name)! ❄️ Check if they're warm.", "Check in on \(name)", false) }
+            if temp < 0           { return (aiText ?? "Freezing for \(name)! 🧤 Send some warmth.", "Send \(name) a warm hug", false) }
+            if temp > 25          { return (aiText ?? "Hot day for \(name)! 🍦 Suggest an iced coffee.", "Suggest a cold drink", false) }
+            return (aiText ?? "Lovely weather for \(name). ✨ A good time to send a note.", "Send \(name) a message", false)
         }
     }
 
@@ -1792,23 +1840,48 @@ struct DayCardView: View {
         }
     }
 
-    private var diffStr: String {
+    // Shows an emoji when both cities share a meaningful condition — empty when they differ
+    private var sharedMomentEmoji: String {
         switch activeMetric {
         case .temp:
-            let d = abs(Int(myDaily.temp.day) - Int(herDaily.temp.day))
-            return d > 0 ? "\(d)°" : ""
+            let my  = Int(myDaily.temp.day)
+            let her = Int(herDaily.temp.day)
+            let avg = (my + her) / 2
+            guard abs(my - her) <= 3 else { return "" }
+            if avg >= 32  { return "🔥" }
+            if avg >= 22  { return "☀️" }
+            if avg >= 10  { return "🌤" }
+            if avg >= 0   { return "🧣" }
+            return "🥶"
         case .rain:
-            let d = abs(Int((myDaily.pop ?? 0)*100) - Int((herDaily.pop ?? 0)*100))
-            return d > 0 ? "\(d)%" : ""
+            let my  = Int((myDaily.pop  ?? 0) * 100)
+            let her = Int((herDaily.pop ?? 0) * 100)
+            guard abs(my - her) <= 15 else { return "" }
+            if my >= 80 { return "⛈️" }
+            if my >= 50 { return "🌧" }
+            if my >= 20 { return "🌦" }
+            return "🌈"
         case .wind:
-            let d = abs(Int(myDaily.wind_speed) - Int(herDaily.wind_speed))
-            return d > 0 ? "\(d)" : ""
+            let my  = Int(myDaily.wind_speed)
+            let her = Int(herDaily.wind_speed)
+            guard abs(my - her) <= 5 else { return "" }
+            if my >= 40 { return "🌪️" }
+            if my >= 20 { return "💨" }
+            return "🍃"
         case .uvi:
-            let d = abs(myDaily.uvi - herDaily.uvi)
-            return d > 0.1 ? String(format: "%.1f", d) : ""
+            let my  = myDaily.uvi
+            let her = herDaily.uvi
+            guard abs(my - her) <= 1 else { return "" }
+            if my >= 8  { return "🕶️" }
+            if my >= 5  { return "😎" }
+            return "🌞"
         case .humidity:
-            let d = abs(myDaily.humidity - herDaily.humidity)
-            return d > 0 ? "\(d)%" : ""
+            let my  = myDaily.humidity
+            let her = herDaily.humidity
+            guard abs(my - her) <= 10 else { return "" }
+            if my >= 80 { return "💧" }
+            if my >= 60 { return "🌫" }
+            return "✨"
         }
     }
 
@@ -1839,14 +1912,13 @@ struct DayCardView: View {
             sideBlock(daily: myDaily, isMe: true)
                 .padding(.top, 8)
 
-            // Divider + diff
+            // Divider + shared moment emoji
             ZStack {
                 Divider().background(Color.white.opacity(0.08)).padding(.horizontal, 8)
-                if !diffStr.isEmpty {
-                    Text(diffStr)
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundColor(accentColor.opacity(0.8))
-                        .padding(.horizontal, 5).padding(.vertical, 2)
+                if !sharedMomentEmoji.isEmpty {
+                    Text(sharedMomentEmoji)
+                        .font(.system(size: 11))
+                        .padding(.horizontal, 4).padding(.vertical, 2)
                         .background(Color.white.opacity(0.08))
                         .clipShape(Capsule())
                 }
@@ -3816,7 +3888,7 @@ struct SettingsView: View {
                                 Text("OurSky")
                                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                                     .foregroundColor(.white)
-                                Text("Version 1.2")
+                                Text("Version 1.4 build 2")
                                     .font(.system(size: 12, design: .rounded))
                                     .foregroundColor(.white.opacity(0.35))
                             }
