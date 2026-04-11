@@ -9,9 +9,12 @@ import SwiftUI
 
 @main
 struct LDWeatherApp: App {
+    @StateObject private var weatherService = WeatherService()
+    
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(weatherService)
         }
     }
 }

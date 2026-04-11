@@ -6,7 +6,8 @@ import ActivityKit
 import WeatherKit
 @preconcurrency import UserNotifications
 import CoreLocation
-import WidgetKit // ⬅️ NEW: Required to trigger the home screen widget refresh!
+import BackgroundTasks
+import WidgetKit
 
 // MARK: - ONE CALL 3.0 MODELS
 struct OneCallResponse: Codable {
@@ -384,6 +385,10 @@ class WeatherService: ObservableObject {
         locationManager.$authorizationStatus
             .map { $0 == .denied || $0 == .restricted }
             .assign(to: &$locationDenied)
+
+        // Register background refresh so Live Activity + widgets update without app open
+        registerBackgroundRefresh()
+        scheduleBackgroundRefresh()
     }
 
     /// Convenience wrapper so UI code doesn't need to reach into locationManager
@@ -1002,10 +1007,15 @@ class WeatherService: ObservableObject {
     }
 
     func scheduleMorningReports() {
-        // Only schedule once per day — avoid hitting the permission system on every fetch
         let lastScheduled = UserDefaults.standard.double(forKey: "notificationsLastScheduled")
         let dayAgo = Date().timeIntervalSince1970 - 86400
         guard lastScheduled < dayAgo else { return }
+
+        // Capture NOW — baked into notification text at schedule time, not when they fire
+        let capturedMyCity  = self.myCity.isEmpty  ? "Your city"  : self.myCity
+        let capturedHerCity = self.herCity.isEmpty ? "Their city" : self.herCity
+        let capturedMyName  = UserDefaults.standard.string(forKey: "myName")      ?? "You"
+        let capturedHerName = UserDefaults.standard.string(forKey: "partnerName") ?? "Them"
 
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
@@ -1013,29 +1023,28 @@ class WeatherService: ObservableObject {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "notificationsLastScheduled")
             center.removeAllPendingNotificationRequests()
             guard let myDaily = self.myWeather?.daily, let herDaily = self.herWeather?.daily else { return }
-            
+
             let daysToSchedule = min(5, min(myDaily.count, herDaily.count))
-            
+
             for i in 0..<daysToSchedule {
-                let myDay = myDaily[i]
+                let myDay  = myDaily[i]
                 let herDay = herDaily[i]
-                
-                let content = UNMutableNotificationContent()
-                content.title = "Good Morning from OurSky ⛅️"
-                
-                let myDesc = myDay.weather.first?.description.capitalized ?? "Clear"
+
+                let myDesc  = myDay.weather.first?.description.capitalized  ?? "Clear"
                 let herDesc = herDay.weather.first?.description.capitalized ?? "Clear"
-                
-                content.body = "\(self.myCity): H:\(Int(myDay.temp.max))° L:\(Int(myDay.temp.min))° (\(myDesc)). \(self.herCity): H:\(Int(herDay.temp.max))° L:\(Int(herDay.temp.min))° (\(herDesc))."
+
+                let content = UNMutableNotificationContent()
+                content.title = "Good Morning ⛅️ — OurSky"
+                content.body  = "\(capturedMyName) in \(capturedMyCity): \(myDesc), H:\(Int(myDay.temp.max))° L:\(Int(myDay.temp.min))°  ·  \(capturedHerName) in \(capturedHerCity): \(herDesc), H:\(Int(herDay.temp.max))° L:\(Int(herDay.temp.min))°"
                 content.sound = .default
-                
+
                 let forecastDate = Date(timeIntervalSince1970: myDay.dt)
                 var dateComponents = Calendar.current.dateComponents([.year, .month, .day], from: forecastDate)
-                dateComponents.hour = 8
+                dateComponents.hour   = 8
                 dateComponents.minute = 0
-                
+
                 if let triggerDate = Calendar.current.date(from: dateComponents), triggerDate < Date() { continue }
-                
+
                 let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: false)
                 let request = UNNotificationRequest(identifier: "MorningReport_\(i)", content: content, trigger: trigger)
                 center.add(request)
@@ -1176,6 +1185,39 @@ class WeatherService: ObservableObject {
         func clearRecentSearches() {
             recentSearches.removeAll()
         }
+
+    // MARK: - Background App Refresh
+    // Info.plist: add BGTaskSchedulerPermittedIdentifiers → Array → com.ankur.LDWeather.refresh
+
+    static let bgTaskIdentifier = "com.ankur.LDWeather.refresh"
+
+    func registerBackgroundRefresh() {
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: WeatherService.bgTaskIdentifier,
+            using: nil
+        ) { [weak self] task in
+            self?.handleBackgroundRefresh(task: task as! BGAppRefreshTask)
+        }
+    }
+
+    func scheduleBackgroundRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: WeatherService.bgTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private func handleBackgroundRefresh(task: BGAppRefreshTask) {
+        scheduleBackgroundRefresh()
+        let fetchTask = Task { [weak self] in
+            await self?.fetchAllData()
+            task.setTaskCompleted(success: true)
+        }
+        task.expirationHandler = {
+            fetchTask.cancel()
+            task.setTaskCompleted(success: false)
+        }
+    }
+
 }
 
 // MARK: - MATH UTILITIES
