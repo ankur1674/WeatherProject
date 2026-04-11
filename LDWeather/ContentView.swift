@@ -1257,20 +1257,24 @@ struct HeroLocationRow: View {
         HStack(spacing: 0) {
             if !isMe { iconButton; Spacer(minLength: 12) }
 
-            weatherInfo
-                .opacity(vibeVisible ? 0 : 1)
-                .blur(radius: vibeVisible ? 6 : 0)
-                .scaleEffect(vibeVisible ? 0.95 : 1, anchor: isMe ? .leading : .trailing)
-                .overlay(alignment: isMe ? .leading : .trailing) {
-                    if vibeVisible {
-                        VibeCheckView(isMe: isMe, temp: temp, desc: desc,
-                                      city: query.uppercased(), weather: weather,
-                                      myName: myName, partnerName: partnerName,
-                                      nameColor: nameColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: isMe ? .leading : .trailing)))
-                    }
+            ZStack(alignment: isMe ? .leading : .trailing) {
+                // Weather info — always in layout to hold the space
+                weatherInfo
+                    .opacity(vibeVisible ? 0 : 1)
+                    .blur(radius: vibeVisible ? 6 : 0)
+                    .scaleEffect(vibeVisible ? 0.95 : 1, anchor: isMe ? .leading : .trailing)
+
+                // Vibe — same frame as weatherInfo so it fills the column correctly
+                if vibeVisible {
+                    VibeCheckView(isMe: isMe, temp: temp, desc: desc,
+                                  city: query.uppercased(), weather: weather,
+                                  myName: myName, partnerName: partnerName,
+                                  nameColor: nameColor)
+                        .frame(maxWidth: .infinity, alignment: isMe ? .leading : .trailing)
+                        .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: isMe ? .leading : .trailing)))
                 }
+            }
+            .frame(maxWidth: .infinity)
 
             if isMe { Spacer(minLength: 12); iconButton }
         }
@@ -1292,6 +1296,7 @@ struct HeroLocationRow: View {
 
     private var weatherInfo: some View {
         VStack(alignment: hAlign, spacing: 5) {
+            // Name + city + time row
             HStack(spacing: 4) {
                 Text(displayName.uppercased())
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
@@ -1307,9 +1312,13 @@ struct HeroLocationRow: View {
                     .foregroundColor(.white.opacity(0.5)).tracking(0.5)
                     .lineLimit(1)
             }
+
+            // Temp + detail row — mirrored per side
+            // My card (icon right): [temp] [detail]
+            // Partner card (icon left): [detail] [temp]
             HStack(alignment: .center, spacing: 12) {
                 if !isMe {
-                    VStack(alignment: hAlign, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(desc.capitalized)
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(.white)
@@ -1326,7 +1335,7 @@ struct HeroLocationRow: View {
                     .foregroundColor(.white)
                     .contentTransition(.numericText())
                 if isMe {
-                    VStack(alignment: hAlign, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(desc.capitalized)
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(.white)
@@ -1339,10 +1348,14 @@ struct HeroLocationRow: View {
                     }
                 }
             }
+
+            // Wind — aligned under the temp on each side
             HStack(spacing: 3) {
                 Image(systemName: "wind").font(.system(size: 9))
                 Text(fmtWind(wind)).font(.system(size: 10, weight: .medium, design: .rounded))
-            }.foregroundColor(.white.opacity(0.45))
+            }
+            .foregroundColor(.white.opacity(0.45))
+            .frame(maxWidth: .infinity, alignment: isMe ? .leading : .trailing)
         }
     }
 
@@ -2196,8 +2209,8 @@ private struct SunArcShape: View {
             let sunY  = cy + CGFloat(sin(angle)) * r
 
             // Glow intensity — brightest near noon (progress ~0.5)
-            let glowOpacity = 0.18 + 0.22 * sin(progress * Double.pi)
-            let sunSize: CGFloat = 18 + 6 * CGFloat(sin(progress * Double.pi))
+            let glowOpacity = 0.08 + 0.10 * sin(progress * Double.pi)
+            let sunSize: CGFloat = 16 + 4 * CGFloat(sin(progress * Double.pi))
 
             ZStack {
                 // Track — soft dashed
@@ -2210,12 +2223,12 @@ private struct SunArcShape: View {
 
                 // Horizon glow blobs at start and end
                 Circle()
-                    .fill(Color(red: 1.0, green: 0.55, blue: 0.20).opacity(0.20))
+                    .fill(Color(red: 1.0, green: 0.55, blue: 0.20).opacity(0.10))
                     .frame(width: 28, height: 28)
                     .blur(radius: 8)
                     .position(x: cx - r, y: cy)
                 Circle()
-                    .fill(Color(red: 1.0, green: 0.40, blue: 0.15).opacity(0.18))
+                    .fill(Color(red: 1.0, green: 0.40, blue: 0.15).opacity(0.08))
                     .frame(width: 28, height: 28)
                     .blur(radius: 8)
                     .position(x: cx + r, y: cy)
@@ -2233,15 +2246,15 @@ private struct SunArcShape: View {
                                      startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
                         }
                         .stroke(arcColor(at: (t0 + t1) / 2),
-                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .opacity(0.75 + 0.25 * sin((t0 + t1) / 2 * Double.pi))
+                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .opacity(0.45 + 0.20 * sin((t0 + t1) / 2 * Double.pi))
                     }
                 }
 
                 // Sun glow
                 Circle()
                     .fill(Color(red: 1.0, green: 0.85, blue: 0.30).opacity(glowOpacity))
-                    .frame(width: sunSize * 2.8, height: sunSize * 2.8)
+                    .frame(width: sunSize * 2.2, height: sunSize * 2.2)
                     .blur(radius: 10)
                     .position(x: sunX, y: sunY)
 
@@ -2249,7 +2262,7 @@ private struct SunArcShape: View {
                 Image(systemName: "sun.max.fill")
                     .font(.system(size: sunSize, weight: .medium))
                     .symbolRenderingMode(.multicolor)
-                    .shadow(color: Color(red: 1.0, green: 0.85, blue: 0.3).opacity(0.6), radius: 6)
+                    .shadow(color: Color(red: 1.0, green: 0.85, blue: 0.3).opacity(0.25), radius: 4)
                     .position(x: sunX, y: sunY)
             }
         }
@@ -2280,8 +2293,8 @@ private struct MoonArcShape: View {
             let angle  = Double.pi + (progress * Double.pi)
             let moonX  = cx + CGFloat(cos(angle)) * r
             let moonY  = cy + CGFloat(sin(angle)) * r
-            let glowOp = 0.10 + 0.20 * illumination * sin(progress * Double.pi)
-            let moonSize: CGFloat = 16 + 4 * CGFloat(illumination)
+            let glowOp = 0.06 + 0.12 * illumination * sin(progress * Double.pi)
+            let moonSize: CGFloat = 15 + 3 * CGFloat(illumination)
 
             ZStack {
                 // Track
@@ -2308,7 +2321,7 @@ private struct MoonArcShape: View {
                     if t0 < progress {
                         let a0 = 180.0 + t0 * 180.0
                         let a1 = 180.0 + min(t1, progress) * 180.0
-                        let alpha = 0.25 + 0.45 * sin((t0 + t1) / 2 * Double.pi) * illumination
+                        let alpha = 0.15 + 0.28 * sin((t0 + t1) / 2 * Double.pi) * illumination
                         Path { p in
                             p.addArc(center: CGPoint(x: cx, y: cy), radius: r,
                                      startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
@@ -2321,15 +2334,15 @@ private struct MoonArcShape: View {
                 // Moon glow
                 Circle()
                     .fill(moonBlue.opacity(glowOp))
-                    .frame(width: moonSize * 3, height: moonSize * 3)
-                    .blur(radius: 12)
+                    .frame(width: moonSize * 2.2, height: moonSize * 2.2)
+                    .blur(radius: 10)
                     .position(x: moonX, y: moonY)
 
                 // Moon phase icon
                 Image(systemName: moonIcon)
                     .font(.system(size: moonSize, weight: .medium))
                     .foregroundColor(Color(red: 0.90, green: 0.94, blue: 1.00))
-                    .shadow(color: moonBlue.opacity(0.5), radius: 5)
+                    .shadow(color: moonBlue.opacity(0.25), radius: 4)
                     .position(x: moonX, y: moonY)
             }
         }
@@ -3803,7 +3816,7 @@ struct SettingsView: View {
                                 Text("OurSky")
                                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                                     .foregroundColor(.white)
-                                Text("Version 1.4, Build 1")
+                                Text("Version 1.2")
                                     .font(.system(size: 12, design: .rounded))
                                     .foregroundColor(.white.opacity(0.35))
                             }
