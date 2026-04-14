@@ -3888,7 +3888,7 @@ struct SettingsView: View {
                                 Text("OurSky")
                                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                                     .foregroundColor(.white)
-                                Text("Version 1.4 build 3")
+                                Text("Version 1.4 build 4")
                                     .font(.system(size: 12, design: .rounded))
                                     .foregroundColor(.white.opacity(0.35))
                             }
@@ -5002,6 +5002,7 @@ struct OBBackground: View {
     let herHex: String
     @State private var phase: CGFloat = 0
     @State private var pulse = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -5014,7 +5015,7 @@ struct OBBackground: View {
             .ignoresSafeArea()
 
             // Aurora layer — two slow-moving blobs
-            TimelineView(.animation(minimumInterval: 1/30)) { tl in
+            TimelineView(.animation(minimumInterval: 1/30, paused: scenePhase != .active)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
                     // My color aurora — top left
@@ -6176,9 +6177,10 @@ struct MoonIllustration: View {
     let phase: Double  // 0=new, 0.25=first quarter, 0.5=full, 0.75=last quarter
     let size:  CGFloat
     let color: Color
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1/30)) { tl in
+        TimelineView(.animation(minimumInterval: 1/30, paused: scenePhase != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let glow = 0.12 + 0.08 * sin(t * 1.2)
             ZStack {
@@ -7003,9 +7005,10 @@ struct SkeletonHeroCard: View {
 struct AnimatedWeatherIcon: View {
     let code: String
     let size: CGFloat
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1/30, paused: false)) { timeline in
+        TimelineView(.animation(minimumInterval: 1/30, paused: scenePhase != .active)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             canvas(t: t)
         }

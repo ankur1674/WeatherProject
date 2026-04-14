@@ -81,7 +81,23 @@ struct WeatherDescription: Codable {
 // MARK: - AQI MODELS
 struct AQIResponse: Codable { let list: [AQIData] }
 struct AQIData: Codable { let main: AQIMain; let components: [String: Double]; let dt: TimeInterval }
-struct AQIMain: Codable { let aqi: Int }
+
+// ⬅️ REPLACED: This custom decoder will catch bad API decimals and stop the app from crashing
+struct AQIMain: Codable {
+    let aqi: Int
+    
+    enum CodingKeys: String, CodingKey {
+        case aqi
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // 1. Decode as a Double first to catch unrounded server bugs (like 1.333)
+        let rawDouble = try container.decodeIfPresent(Double.self, forKey: .aqi) ?? 1.0
+        // 2. Safely round it back to the Integer your app expects
+        self.aqi = Int(rawDouble.rounded())
+    }
+}
 
 // MARK: - OPEN-METEO MODELS + MAPPER
 private struct OpenMeteoResponse: Decodable {
@@ -281,6 +297,42 @@ private struct OMDaily: Decodable {
     let precipitation_sum:             [Double]
 }
 
+// MARK: - Lenient JSON decoder
+// iOS ARM Foundation JSON tokenizer rejects decimals like 1.333 as
+// "not representable in Swift". These come from OWM fields (rain, snow,
+// wind_gust, dew_point etc.) not present in our Codable structs.
+// Fix: ALWAYS strip those keys before any JSON parsing occurs.
+private func lenientDecode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    guard let raw = String(data: data, encoding: .utf8) else {
+        return try JSONDecoder().decode(type, from: data)
+    }
+    let sanitised = stripOWMExtras(raw)
+    let cleanData = sanitised.data(using: .utf8) ?? data
+    return try JSONDecoder().decode(type, from: cleanData)
+}
+
+private func stripOWMExtras(_ json: String) -> String {
+    var s = json
+    // Strip OWM-specific fields not in our Codable structs.
+    // These can contain decimal values like 1.333 that iOS ARM rejects.
+    let numPat = #"-?\d+(?:\.\d+)?"#
+    s = s.replacingOccurrences(of: #""wind_gust"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""dew_point"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""pressure"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""visibility"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""clouds"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    // rain/snow can be nested {"1h": 1.333} or a plain number
+    s = s.replacingOccurrences(of: #""rain"\s*:\s*\{[^}]*\}"#, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""rain"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""snow"\s*:\s*\{[^}]*\}"#, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #""snow"\s*:\s*"# + numPat, with: "", options: .regularExpression)
+    // Fix JSON punctuation left behind by removals
+    s = s.replacingOccurrences(of: #",(\s*,)+"#, with: ",", options: .regularExpression)
+    s = s.replacingOccurrences(of: #",(\s*[}\]])"#, with: "$1", options: .regularExpression)
+    s = s.replacingOccurrences(of: #"([{\[])(\s*),"#, with: "$1$2", options: .regularExpression)
+    return s
+}
+
 // MARK: - Network Engine
 @MainActor
 class WeatherService: ObservableObject {
@@ -317,14 +369,23 @@ class WeatherService: ObservableObject {
     @Published var pendingSourcePicker: (isMe: Bool, cityName: String, lat: Double, lon: Double)? = nil
 
     init() {
-        // Restore saved coords so we don't start at hardcoded defaults
+        // Restore saved coords — fall back to hardcoded defaults so fresh installs
+        // always have something to fetch and never get stuck on the skeleton
         if UserDefaults.standard.object(forKey: "lastMyLat") != nil {
             myLat = UserDefaults.standard.double(forKey: "lastMyLat")
             myLon = UserDefaults.standard.double(forKey: "lastMyLon")
+        } else {
+            // Default: Mississauga — replaced by GPS or city search
+            myLat = 43.5890
+            myLon = -79.6441
         }
         if UserDefaults.standard.object(forKey: "lastHerLat") != nil {
             herLat = UserDefaults.standard.double(forKey: "lastHerLat")
             herLon = UserDefaults.standard.double(forKey: "lastHerLon")
+        } else {
+            // Default: Chicago — replaced when partner city is set
+            herLat = 41.8781
+            herLon = -87.6298
         }
 
         // Subscribe to GPS updates → reverse geocode → update myLat/myLon → fetch weather
@@ -419,10 +480,15 @@ class WeatherService: ObservableObject {
         let lat1 = myLat, lon1 = myLon
         let lat2 = herLat, lon2 = herLon
 
-        // Don't fetch if coords haven't been set yet
-        guard lat1 != 0 || lon1 != 0 else { return }
+        print("🌤 fetchAllData — myLat:\(lat1) myLon:\(lon1) herLat:\(lat2) herLon:\(lon2) myCity:\(myCity) herCity:\(herCity) src:\(myWeatherSource)")
+
+        // Don't fetch if coords haven't been set yet (both must be 0 to skip)
+        guard !(lat1 == 0 && lon1 == 0) else {
+            print("🌤 ABORTED — coords are 0,0")
+            return
+        }
         // Only fetch partner weather if their city has been set
-        let herReady = lat2 != 0 || lon2 != 0
+        let herReady = !(lat2 == 0 && lon2 == 0)
 
         do {
             let owmKey  = "bf23645eac54adfe68a946cddcbee547"
@@ -463,9 +529,11 @@ class WeatherService: ObservableObject {
             var patchedMyWeather  = myNewWeather
             var patchedHerWeather = herNewWeather
             if srcMe == "weather_kit" || srcHer == "weather_kit" {
-                let geocoder = CLGeocoder()
+                // Use separate CLGeocoder instances — reusing one causes the second
+                // reverseGeocodeLocation call to fail silently due to rate limiting,
+                // leaving herWeather with the wrong timezone_offset.
                 if srcMe == "weather_kit",
-                   let placemark = try? await geocoder.reverseGeocodeLocation(CLLocation(latitude: lat1, longitude: lon1)).first,
+                   let placemark = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: lat1, longitude: lon1)).first,
                    let tz = placemark.timeZone {
                     patchedMyWeather = OneCallResponse(
                         lat: myNewWeather.lat, lon: myNewWeather.lon,
@@ -475,7 +543,7 @@ class WeatherService: ObservableObject {
                     )
                 }
                 if srcHer == "weather_kit",
-                   let placemark = try? await geocoder.reverseGeocodeLocation(CLLocation(latitude: lat2, longitude: lon2)).first,
+                   let placemark = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: lat2, longitude: lon2)).first,
                    let tz = placemark.timeZone {
                     patchedHerWeather = OneCallResponse(
                         lat: herNewWeather.lat, lon: herNewWeather.lon,
@@ -562,7 +630,8 @@ class WeatherService: ObservableObject {
                 WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
             }
         } catch {
-            print("API 3.0 Fetch Failed: \(error.localizedDescription)")
+            print("🔴 API 3.0 Fetch Failed: \(error.localizedDescription)")
+            print("🔴 Full error: \(error)")
         }
     }
 
@@ -707,7 +776,7 @@ class WeatherService: ObservableObject {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try JSONDecoder().decode(OneCallResponse.self, from: data)
+        return try lenientDecode(OneCallResponse.self, from: data)
     }
 
     private static func staticFetchAQI(lat: Double, lon: Double, key: String) async throws -> AQIResponse {
@@ -717,7 +786,7 @@ class WeatherService: ObservableObject {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try JSONDecoder().decode(AQIResponse.self, from: data)
+        return try lenientDecode(AQIResponse.self, from: data)
     }
 
     // MARK: - Open-Meteo Fetch + Mapper
@@ -764,8 +833,8 @@ class WeatherService: ObservableObject {
                 let (hrrrData, _) = try await hrrrFetch
                 let (gfsData, _)  = try await gfsFetch
 
-                let hrrrRaw = try JSONDecoder().decode(OpenMeteoResponse.self, from: hrrrData)
-                let gfsRaw  = try JSONDecoder().decode(OpenMeteoDailyResponse.self, from: gfsData)
+                let hrrrRaw = try lenientDecode(OpenMeteoResponse.self, from: hrrrData)
+                let gfsRaw  = try lenientDecode(OpenMeteoDailyResponse.self, from: gfsData)
 
                 return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily)
             } catch {
@@ -791,7 +860,7 @@ class WeatherService: ObservableObject {
         guard let gfsFullURL = gfsFullComps.url else { throw URLError(.badURL) }
         let gfsFullReq: URLRequest = { var r = URLRequest(url: gfsFullURL); r.cachePolicy = .reloadIgnoringLocalCacheData; return r }()
         let (gfsFullData, _) = try await URLSession.shared.data(for: gfsFullReq)
-        let gfsFullRaw = try JSONDecoder().decode(OpenMeteoResponse.self, from: gfsFullData)
+        let gfsFullRaw = try lenientDecode(OpenMeteoResponse.self, from: gfsFullData)
 
         return gfsFullRaw.toOneCallResponse()
     }
@@ -838,7 +907,7 @@ class WeatherService: ObservableObject {
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(OneCallResponse.self, from: data)
+        return try lenientDecode(OneCallResponse.self, from: data)
     }
     
     private func fetchAQI(lat: Double, lon: Double) async throws -> AQIResponse {
@@ -852,7 +921,7 @@ class WeatherService: ObservableObject {
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(AQIResponse.self, from: data)
+        return try lenientDecode(AQIResponse.self, from: data)
     }
     
     // MARK: - LIVE ACTIVITY ENGINE
