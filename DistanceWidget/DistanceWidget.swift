@@ -1,6 +1,46 @@
 import WidgetKit
 import SwiftUI
 
+/// MARK: - WIDGET NETWORK MODELS (Immune to decimal crashes)
+struct WidgetWeatherResponse: Codable {
+    let main: WidgetMain
+    let weather: [WidgetWeather]
+    let wind: WidgetWind
+}
+struct WidgetMain: Codable { let temp: Double; let feels_like: Double }
+struct WidgetWeather: Codable { let icon: String }
+struct WidgetWind: Codable { let speed: Double }
+
+// Open-Meteo current weather response
+private struct OMWidgetResponse: Codable {
+    let current: OMWidgetCurrent
+}
+private struct OMWidgetCurrent: Codable {
+    let temperature_2m: Double
+    let apparent_temperature: Double
+    let wind_speed_10m: Double
+    let weather_code: Int
+}
+
+// Forecast endpoint — for rain probability (pop)
+struct WidgetForecastResponse: Codable {
+    let list: [WidgetForecastItem]
+}
+struct WidgetForecastItem: Codable {
+    let pop: Double?
+}
+
+// AQI endpoint
+struct WidgetAQIResponse: Codable {
+    let list: [WidgetAQIItem]
+}
+struct WidgetAQIItem: Codable {
+    let main: WidgetAQIMain
+}
+struct WidgetAQIMain: Codable {
+    let aqi: Int
+}
+
 // MARK: - DATA MODEL
 struct WeatherEntry: TimelineEntry {
     let date: Date
@@ -8,8 +48,10 @@ struct WeatherEntry: TimelineEntry {
     let herCity: String
     let myTemp: Int
     let herTemp: Int
-    let myIcon: String
+    let myIcon: String      // SF Symbol name — for display
     let herIcon: String
+    let myIconCode: String  // Raw OWM code e.g. "04d" — for background color
+    let herIconCode: String
     let myFeelsLike: Int
     let herFeelsLike: Int
     let myPop: Int
@@ -23,16 +65,7 @@ struct WeatherEntry: TimelineEntry {
 // MARK: - PROVIDER
 struct WeatherProvider: TimelineProvider {
     func placeholder(in context: Context) -> WeatherEntry {
-        WeatherEntry(
-            date: Date(),
-            myCity: "Mississauga", herCity: "Chicago",
-            myTemp: 2, herTemp: 7,
-            myIcon: "cloud.fill", herIcon: "sun.max.fill",
-            myFeelsLike: -3, herFeelsLike: 4,
-            myPop: 0, herPop: 68,
-            myWind: 18, herWind: 24,
-            myAQI: 1, herAQI: 2
-        )
+        WeatherEntry(date: Date(), myCity: "Mississauga", herCity: "Chicago", myTemp: 2, herTemp: 7, myIcon: "cloud.fill", herIcon: "sun.max.fill", myIconCode: "04d", herIconCode: "01d", myFeelsLike: -3, herFeelsLike: 4, myPop: 0, herPop: 68, myWind: 18, herWind: 24, myAQI: 1, herAQI: 2)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> ()) {
@@ -40,29 +73,170 @@ struct WeatherProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> ()) {
-        let d = UserDefaults(suiteName: "group.com.ankur.LDWeather")
-        let entry = WeatherEntry(
-            date:         Date(),
-            myCity:       d?.string(forKey: "myCity")       ?? "My City",
-            herCity:      d?.string(forKey: "herCity")       ?? "Their City",
-            myTemp:       d?.integer(forKey: "myTemp")       ?? 0,
-            herTemp:      d?.integer(forKey: "herTemp")      ?? 0,
-            myIcon:       d?.string(forKey: "myIcon")        ?? "cloud.fill",
-            herIcon:      d?.string(forKey: "herIcon")       ?? "cloud.fill",
-            myFeelsLike:  d?.integer(forKey: "myFeelsLike")  ?? 0,
-            herFeelsLike: d?.integer(forKey: "herFeelsLike") ?? 0,
-            myPop:        d?.integer(forKey: "myPop")        ?? 0,
-            herPop:       d?.integer(forKey: "herPop")       ?? 0,
-            myWind:       d?.integer(forKey: "myWind")       ?? 0,
-            herWind:      d?.integer(forKey: "herWind")      ?? 0,
-            myAQI:        d?.integer(forKey: "myAQI")        ?? 1,
-            herAQI:       d?.integer(forKey: "herAQI")       ?? 1
+        Task {
+            let d = UserDefaults(suiteName: "group.com.ankur.LDWeather")
+            
+            // 1. Read cities, coords, and weather source from App Group
+            let myCity    = d?.string(forKey: "myCity")  ?? "My City"
+            let herCity   = d?.string(forKey: "herCity") ?? "Their City"
+            let myLat     = d?.double(forKey: "myLat")   ?? 0.0
+            let myLon     = d?.double(forKey: "myLon")   ?? 0.0
+            let herLat    = d?.double(forKey: "herLat")  ?? 0.0
+            let herLon    = d?.double(forKey: "herLon")  ?? 0.0
+            let mySource  = d?.string(forKey: "myWeatherSource")  ?? "open_weather"
+            let herSource = d?.string(forKey: "herWeatherSource") ?? "open_weather"
+
+            // 2. Fetch using same source as the main app.
+            // WeatherKit cannot run in a widget extension — falls back to OWM.
+            async let myData = mySource == "open_meteo"
+                ? fetchWidgetOpenMeteo(lat: myLat, lon: myLon)
+                : fetchWidgetWeather(lat: myLat,  lon: myLon)
+            async let herData = herSource == "open_meteo"
+                ? fetchWidgetOpenMeteo(lat: herLat, lon: herLon)
+                : fetchWidgetWeather(lat: herLat, lon: herLon)
+            async let myPopData = fetchWidgetPop(lat: myLat,  lon: myLon)
+            async let herPopData = fetchWidgetPop(lat: herLat, lon: herLon)
+            async let myAQIData  = fetchWidgetAQI(lat: myLat,  lon: myLon)
+            async let herAQIData = fetchWidgetAQI(lat: herLat, lon: herLon)
+
+            let myResult   = await myData
+            let herResult  = await herData
+            let myPop      = await myPopData
+            let herPop     = await herPopData
+            let myAQIVal   = await myAQIData
+            let herAQIVal  = await herAQIData
+
+            // Build entry — fresh data with cached fallback if offline
+            let entry = WeatherEntry(
+                date: Date(),
+                myCity: myCity,
+                herCity: herCity,
+                myTemp:       myResult?.temp       ?? d?.integer(forKey: "myTemp")       ?? 0,
+                herTemp:      herResult?.temp      ?? d?.integer(forKey: "herTemp")      ?? 0,
+                myIcon:       getWeatherIcon(for: myResult?.icon  ?? d?.string(forKey: "myIconCode")  ?? "01d"),
+                herIcon:      getWeatherIcon(for: herResult?.icon ?? d?.string(forKey: "herIconCode") ?? "01d"),
+                myIconCode:   myResult?.icon  ?? d?.string(forKey: "myIconCode")  ?? "01d",
+                herIconCode:  herResult?.icon ?? d?.string(forKey: "herIconCode") ?? "01d",
+                myFeelsLike:  myResult?.feelsLike  ?? d?.integer(forKey: "myFeelsLike")  ?? 0,
+                herFeelsLike: herResult?.feelsLike ?? d?.integer(forKey: "herFeelsLike") ?? 0,
+                myPop:        myPop,
+                herPop:       herPop,
+                myWind:       myResult?.wind       ?? d?.integer(forKey: "myWind")       ?? 0,
+                herWind:      herResult?.wind      ?? d?.integer(forKey: "herWind")      ?? 0,
+                myAQI:        myAQIVal,
+                herAQI:       herAQIVal
+            )
+
+            // Refresh every 30 minutes
+            let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date())!
+            completion(Timeline(entries: [entry], policy: .after(nextUpdate)))
+        }
+    }
+    
+    // Lightweight Network Engine strictly for the Widget
+    private func fetchWidgetWeather(lat: Double, lon: Double) async -> (temp: Int, feelsLike: Int, wind: Int, icon: String)? {
+        guard let url = URL(string: "https://api.openweathermap.org/data/2.5/weather?lat=\(lat)&lon=\(lon)&units=metric&appid=bf23645eac54adfe68a946cddcbee547"),
+              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        let cleanData = sanitiseWidgetJSON(data)
+        guard let decoded = try? JSONDecoder().decode(WidgetWeatherResponse.self, from: cleanData) else { return nil }
+        return (
+            Int(decoded.main.temp.rounded()),
+            Int(decoded.main.feels_like.rounded()),
+            Int(decoded.wind.speed.rounded()),
+            decoded.weather.first?.icon ?? "01d"
         )
-        let next = Calendar.current.date(byAdding: .hour, value: 1, to: Date())!
-        completion(Timeline(entries: [entry], policy: .after(next)))
+    }
+
+    // Open-Meteo fetch — used when app has open_meteo selected as source
+    private func fetchWidgetOpenMeteo(lat: Double, lon: Double) async -> (temp: Int, feelsLike: Int, wind: Int, icon: String)? {
+        var comps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        comps.queryItems = [
+            .init(name: "latitude",         value: "\(lat)"),
+            .init(name: "longitude",        value: "\(lon)"),
+            .init(name: "current",          value: "temperature_2m,apparent_temperature,wind_speed_10m,weather_code"),
+            .init(name: "wind_speed_unit",  value: "kmh"),
+            .init(name: "temperature_unit", value: "celsius"),
+            .init(name: "timeformat",       value: "unixtime"),
+        ]
+        guard let url = comps.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONDecoder().decode(OMWidgetResponse.self, from: data) else { return nil }
+        let cur = json.current
+        return (
+            Int(cur.temperature_2m.rounded()),
+            Int(cur.apparent_temperature.rounded()),
+            Int(cur.wind_speed_10m.rounded()),
+            omIcon(cur.weather_code)
+        )
+    }
+
+    // Map Open-Meteo WMO weather code to OWM icon code
+    private func omIcon(_ code: Int) -> String {
+        switch code {
+        case 0:        return "01d"
+        case 1, 2:     return "02d"
+        case 3:        return "04d"
+        case 45, 48:   return "50d"
+        case 51...67:  return "10d"
+        case 71...77:  return "13d"
+        case 80...82:  return "09d"
+        case 95...99:  return "11d"
+        default:       return "03d"
+        }
+    }
+
+    // Fix 3: Fetch rain % and AQI from OWM forecast + air_pollution endpoints
+    private func fetchWidgetPop(lat: Double, lon: Double) async -> Int {
+        let urlStr = "https://api.openweathermap.org/data/2.5/forecast?lat=\(lat)&lon=\(lon)&cnt=1&units=metric&appid=bf23645eac54adfe68a946cddcbee547"
+        guard let url = URL(string: urlStr),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONDecoder().decode(WidgetForecastResponse.self, from: data) else { return 0 }
+        return Int((json.list.first?.pop ?? 0) * 100)
+    }
+
+    private func fetchWidgetAQI(lat: Double, lon: Double) async -> Int {
+        let urlStr = "https://api.openweathermap.org/data/2.5/air_pollution?lat=\(lat)&lon=\(lon)&appid=bf23645eac54adfe68a946cddcbee547"
+        guard let url = URL(string: urlStr),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONDecoder().decode(WidgetAQIResponse.self, from: data) else { return 1 }
+        return json.list.first?.main.aqi ?? 1
+    }
+
+    // Strips OWM fields that cause ARM IEEE 754 parse errors
+    private func sanitiseWidgetJSON(_ data: Data) -> Data {
+        guard var s = String(data: data, encoding: .utf8) else { return data }
+        let n = "-?[0-9]+(?:\\.[0-9]+)?"
+        s = s.replacingOccurrences(of: "\"wind_gust\"\\s*:\\s*" + n,  with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"dew_point\"\\s*:\\s*" + n,  with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"pressure\"\\s*:\\s*" + n,   with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"visibility\"\\s*:\\s*" + n, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"clouds\"\\s*:\\s*" + n,     with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"sea_level\"\\s*:\\s*" + n,  with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"grnd_level\"\\s*:\\s*" + n, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"rain\"\\s*:\\s*\\{[^}]*\\}", with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\"snow\"\\s*:\\s*\\{[^}]*\\}", with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: ",(\\s*,)+",        with: ",",   options: .regularExpression)
+        s = s.replacingOccurrences(of: ",(\\s*[}\\]])",  with: "$1",  options: .regularExpression)
+        s = s.replacingOccurrences(of: "([{\\[])\\s*,",  with: "$1",  options: .regularExpression)
+        return s.data(using: .utf8) ?? data
+    }
+    // SF Symbol Mapper
+    private func getWeatherIcon(for iconCode: String) -> String {
+        switch iconCode {
+        case "01d": return "sun.max.fill"
+        case "01n": return "moon.stars.fill"
+        case "02d": return "cloud.sun.fill"
+        case "02n": return "cloud.moon.fill"
+        case "03d", "03n", "04d", "04n": return "cloud.fill"
+        case "09d", "09n": return "cloud.drizzle.fill"
+        case "10d", "10n": return "cloud.sun.rain.fill"
+        case "11d", "11n": return "cloud.bolt.rain.fill"
+        case "13d", "13n": return "snowflake"
+        case "50d", "50n": return "cloud.fog.fill"
+        default: return "cloud.sun.fill"
+        }
     }
 }
-
 // MARK: - HELPERS
 func wBgColors(icon: String) -> (Color, Color) {
     if icon.hasSuffix("n") {
@@ -478,7 +652,7 @@ struct DistanceWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: WeatherProvider()) { entry in
-            let (bg1, bg2) = wBgColors(icon: entry.myIcon)
+            let (bg1, bg2) = wBgColors(icon: entry.myIconCode)
             DistanceWidgetEntryView(entry: entry)
                 .containerBackground(for: .widget) {
                     LinearGradient(

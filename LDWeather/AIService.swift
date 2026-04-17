@@ -44,7 +44,7 @@ class AIService: ObservableObject {
     @Published var skyReading: String = ""
     @Published var lastFetchDate: Date? = nil
 
-    // Cache keys
+    // Cache keys — vibe messages in App Group (shared), metadata in standard UserDefaults
     private let myVibeCacheKey    = "aiMyVibe"
     private let herVibeCacheKey   = "aiHerVibe"
     private let myCondCacheKey    = "aiMyLastCond"
@@ -53,9 +53,11 @@ class AIService: ObservableObject {
     private let herTempCacheKey   = "aiHerLastTemp"
     private let myDateCacheKey    = "aiMyLastDate"
     private let herDateCacheKey   = "aiHerLastDate"
+    // Use standard UserDefaults for refresh metadata — more reliable than App Group
+    private var meta: UserDefaults { UserDefaults.standard }
 
-    // How stale a message can be before forcing refresh (3 hours)
-    private let maxAgeSeconds: TimeInterval = 3 * 3600
+    // How stale a message can be before forcing refresh (1 hour)
+    private let maxAgeSeconds: TimeInterval = 1 * 3600
 
     // Temp change threshold in degrees before forcing refresh
     private let tempDeltaThreshold = 2
@@ -134,16 +136,16 @@ class AIService: ObservableObject {
         if cachedMessage == nil || cachedMessage?.isEmpty == true { return true }
 
         // Condition changed (e.g. sunny → rainy) → fetch
-        let lastCond = ud?.string(forKey: condKey) ?? ""
+        let lastCond = meta.string(forKey: condKey) ?? ""
         let conditionCategory = weatherCategory(newDesc)
         if conditionCategory != weatherCategory(lastCond) { return true }
 
         // Temp shifted by more than threshold → fetch
-        let lastTemp = ud?.integer(forKey: tempKey) ?? Int.min
-        if abs(newTemp - lastTemp) > tempDeltaThreshold { return true }
+        let lastTemp = meta.integer(forKey: tempKey)
+        if lastTemp == 0 || abs(newTemp - lastTemp) > tempDeltaThreshold { return true }
 
-        // More than 3 hours since last fetch → fetch
-        let lastDate = ud?.double(forKey: dateKey) ?? 0
+        // More than maxAgeSeconds since last fetch → fetch
+        let lastDate = meta.double(forKey: dateKey)
         if lastDate == 0 { return true }
         let age = Date().timeIntervalSince1970 - lastDate
         if age > maxAgeSeconds { return true }
@@ -220,18 +222,18 @@ class AIService: ObservableObject {
                 myVibeMessage = message
                 skyReading = message
                 lastFetchDate = Date()
-                ud?.set(message,                        forKey: myVibeCacheKey)
-                ud?.set(myDesc,                         forKey: myCondCacheKey)
-                ud?.set(myTemp,                         forKey: myTempCacheKey)
-                ud?.set(now,                            forKey: myDateCacheKey)
+                ud?.set(message,  forKey: myVibeCacheKey)
+                meta.set(myDesc,  forKey: myCondCacheKey)
+                meta.set(myTemp,  forKey: myTempCacheKey)
+                meta.set(now,     forKey: myDateCacheKey)
             } else {
                 herVibeMessage = message
                 skyReading = message
                 lastFetchDate = Date()
-                ud?.set(message,                        forKey: herVibeCacheKey)
-                ud?.set(herDesc,                        forKey: herCondCacheKey)
-                ud?.set(herTemp,                        forKey: herTempCacheKey)
-                ud?.set(now,                            forKey: herDateCacheKey)
+                ud?.set(message,  forKey: herVibeCacheKey)
+                meta.set(herDesc, forKey: herCondCacheKey)
+                meta.set(herTemp, forKey: herTempCacheKey)
+                meta.set(now,     forKey: herDateCacheKey)
             }
             
             isLoading = false

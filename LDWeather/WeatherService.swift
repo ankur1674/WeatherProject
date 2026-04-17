@@ -360,6 +360,7 @@ class WeatherService: ObservableObject {
     // MARK: - GPS Engine
     let locationManager = LocationManager()
     private var locationCancellable: AnyCancellable?
+    private var cancellables = Set<AnyCancellable>()
     @Published var locationDenied: Bool = false
     @Published var isLocating: Bool = false
     @Published var lastGPSUpdate: Date = .distantPast
@@ -374,23 +375,27 @@ class WeatherService: ObservableObject {
         if UserDefaults.standard.object(forKey: "lastMyLat") != nil {
             myLat = UserDefaults.standard.double(forKey: "lastMyLat")
             myLon = UserDefaults.standard.double(forKey: "lastMyLon")
-        } else {
-            // Default: Mississauga — replaced by GPS or city search
-            myLat = 43.5890
-            myLon = -79.6441
         }
         if UserDefaults.standard.object(forKey: "lastHerLat") != nil {
             herLat = UserDefaults.standard.double(forKey: "lastHerLat")
             herLon = UserDefaults.standard.double(forKey: "lastHerLon")
-        } else {
-            // Default: Chicago — replaced when partner city is set
-            herLat = 41.8781
-            herLon = -87.6298
         }
+
+        // Reset isLocating spinner if GPS fails (location publishes nil)
+        locationManager.$location
+            .filter { $0 == nil }
+            .sink { [weak self] _ in self?.isLocating = false }
+            .store(in: &cancellables)
 
         // Subscribe to GPS updates → reverse geocode → update myLat/myLon → fetch weather
         locationCancellable = locationManager.$location
             .compactMap { $0 }                       // ignore nil
+            .removeDuplicates { prev, curr in
+                // Ignore updates less than 200m from the previous fix — prevents
+                // multiple rapid fetches when iOS delivers a cached location
+                // followed by a fresh one a few seconds later
+                prev.distance(from: curr) < 200
+            }
             .sink { [weak self] newLocation in
                 guard let self else { return }
                 let coord = newLocation.coordinate
@@ -406,12 +411,10 @@ class WeatherService: ObservableObject {
                 // Reverse geocode → city name
                 CLGeocoder().reverseGeocodeLocation(newLocation) { placemarks, _ in
                     guard let p = placemarks?.first else { return }
-                    // Build the most specific label available:
-                    // "123 Main St" > "Main St, Neighbourhood" > "Neighbourhood" > "City"
-                    let streetNumber = p.subThoroughfare ?? ""
-                    let streetName   = p.thoroughfare ?? ""
+                    let streetNumber  = p.subThoroughfare ?? ""
+                    let streetName    = p.thoroughfare ?? ""
                     let neighbourhood = p.subLocality ?? ""
-                    let city         = p.locality ?? ""
+                    let city          = p.locality ?? ""
 
                     let label: String
                     if !streetNumber.isEmpty && !streetName.isEmpty {
@@ -529,12 +532,8 @@ class WeatherService: ObservableObject {
             var patchedMyWeather  = myNewWeather
             var patchedHerWeather = herNewWeather
             if srcMe == "weather_kit" || srcHer == "weather_kit" {
-                // Use separate CLGeocoder instances — reusing one causes the second
-                // reverseGeocodeLocation call to fail silently due to rate limiting,
-                // leaving herWeather with the wrong timezone_offset.
-                if srcMe == "weather_kit",
-                   let placemark = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: lat1, longitude: lon1)).first,
-                   let tz = placemark.timeZone {
+                if srcMe == "weather_kit" {
+                    let tz = await resolveTimezone(lat: lat1, lon: lon1)
                     patchedMyWeather = OneCallResponse(
                         lat: myNewWeather.lat, lon: myNewWeather.lon,
                         timezone: tz.identifier, timezone_offset: tz.secondsFromGMT(),
@@ -542,9 +541,8 @@ class WeatherService: ObservableObject {
                         daily: myNewWeather.daily, alerts: myNewWeather.alerts
                     )
                 }
-                if srcHer == "weather_kit",
-                   let placemark = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: lat2, longitude: lon2)).first,
-                   let tz = placemark.timeZone {
+                if srcHer == "weather_kit" {
+                    let tz = await resolveTimezone(lat: lat2, lon: lon2)
                     patchedHerWeather = OneCallResponse(
                         lat: herNewWeather.lat, lon: herNewWeather.lon,
                         timezone: tz.identifier, timezone_offset: tz.secondsFromGMT(),
@@ -579,6 +577,10 @@ class WeatherService: ObservableObject {
             checkSameWeatherAlert(my: myNewWeather, her: herNewWeather)
 
             if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
+                sharedDefaults.set(lat1, forKey: "myLat")
+                sharedDefaults.set(lon1, forKey: "myLon")
+                sharedDefaults.set(lat2, forKey: "herLat")
+                sharedDefaults.set(lon2, forKey: "herLon")
                 sharedDefaults.set(myCity,  forKey: "myCity")
                 sharedDefaults.set(herCity, forKey: "herCity")
                 sharedDefaults.set(Int(myNewWeather.current.temp),        forKey: "myTemp")
@@ -633,6 +635,17 @@ class WeatherService: ObservableObject {
             print("🔴 API 3.0 Fetch Failed: \(error.localizedDescription)")
             print("🔴 Full error: \(error)")
         }
+    }
+
+    // MARK: - Timezone resolver
+    @MainActor
+    private func resolveTimezone(lat: Double, lon: Double) async -> TimeZone {
+        if let placemark = try? await CLGeocoder().reverseGeocodeLocation(
+            CLLocation(latitude: lat, longitude: lon)).first,
+           let tz = placemark.timeZone {
+            return tz
+        }
+        return TimeZone(identifier: "UTC")!
     }
 
     // MARK: - WeatherKit Fetch + Mapper
@@ -737,7 +750,8 @@ class WeatherService: ObservableObject {
         // Derive timezone from the location without CLGeocoder (which requires main thread).
         // Use TimeZone(identifier:) via a lightweight identifier lookup.
         // CLGeocoder is called separately on MainActor in fetchAllData after the detached task.
-        let locationTimezone = TimeZone.current
+        // Never use TimeZone.current — returns device timezone for every location.
+        let locationTimezone = TimeZone(identifier: "UTC")!
 
         // Skip mapping WeatherKit alerts — alerts are merged from OpenWeather via mergeOWMData
         // WeatherKit alert Swift API properties vary by SDK version and alerts require countryCode
@@ -995,6 +1009,7 @@ class WeatherService: ObservableObject {
     // Cooldown: will not fire again for 4 hours after the last alert, and only
     // if the matched condition is different from the last one we alerted on.
     func checkSameWeatherAlert(my: OneCallResponse, her: OneCallResponse) {
+        guard UserDefaults.standard.object(forKey: "sameWeatherEnabled") as? Bool ?? true else { return }
         let myIcon  = my.current.weather.first?.icon  ?? ""
         let herIcon = her.current.weather.first?.icon ?? ""
 
@@ -1076,6 +1091,13 @@ class WeatherService: ObservableObject {
     }
 
     func scheduleMorningReports() {
+        // Respect notification enabled setting
+        let notifsEnabled = UserDefaults.standard.object(forKey: "morningReportEnabled") as? Bool ?? true
+        guard notifsEnabled else {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:
+                (0..<5).map { "MorningReport_\($0)" })
+            return
+        }
         let lastScheduled = UserDefaults.standard.double(forKey: "notificationsLastScheduled")
         let dayAgo = Date().timeIntervalSince1970 - 86400
         guard lastScheduled < dayAgo else { return }
@@ -1109,7 +1131,8 @@ class WeatherService: ObservableObject {
 
                 let forecastDate = Date(timeIntervalSince1970: myDay.dt)
                 var dateComponents = Calendar.current.dateComponents([.year, .month, .day], from: forecastDate)
-                dateComponents.hour   = 8
+                let notifHour = UserDefaults.standard.integer(forKey: "morningReportHour")
+                dateComponents.hour   = notifHour > 0 ? notifHour : 8
                 dateComponents.minute = 0
 
                 if let triggerDate = Calendar.current.date(from: dateComponents), triggerDate < Date() { continue }
@@ -1184,8 +1207,12 @@ class WeatherService: ObservableObject {
 
                 if isMe {
                     self.myLat = lat; self.myLon = lon
+                    UserDefaults.standard.set(lat, forKey: "lastMyLat")
+                    UserDefaults.standard.set(lon, forKey: "lastMyLon")
                 } else {
                     self.herLat = lat; self.herLon = lon
+                    UserDefaults.standard.set(lat, forKey: "lastHerLat")
+                    UserDefaults.standard.set(lon, forKey: "lastHerLon")
                 }
 
                 let p = mapItem.placemark
@@ -1275,7 +1302,10 @@ class WeatherService: ObservableObject {
 
     func scheduleBackgroundRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: WeatherService.bgTaskIdentifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        // Read refresh interval from Settings (in minutes), default 30
+        let minutes = UserDefaults.standard.integer(forKey: "refreshIntervalMinutes")
+        let interval = minutes > 0 ? TimeInterval(minutes * 60) : 30 * 60
+        request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
         try? BGTaskScheduler.shared.submit(request)
     }
 
@@ -1319,7 +1349,10 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     func requestLocation() {
         if manager.authorizationStatus == .notDetermined {
-            manager.requestWhenInUseAuthorization() // ⬅️ THIS TRIGGERS THE PROMPT!
+            // Only request authorization — locationManagerDidChangeAuthorization
+            // will call requestLocation() once permission is granted.
+            manager.requestWhenInUseAuthorization()
+            return
         }
         manager.requestLocation()
     }
@@ -1327,7 +1360,8 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         DispatchQueue.main.async {
             self.authorizationStatus = manager.authorizationStatus
-            if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+            if manager.authorizationStatus == .authorizedWhenInUse ||
+               manager.authorizationStatus == .authorizedAlways {
                 manager.requestLocation()
             }
         }
@@ -1340,5 +1374,6 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         print("CoreLocation failed: \(error.localizedDescription)")
+        DispatchQueue.main.async { self.location = nil }
     }
 }
