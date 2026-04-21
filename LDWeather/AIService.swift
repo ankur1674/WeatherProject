@@ -68,6 +68,12 @@ class AIService: ObservableObject {
         herVibeMessage = ud?.string(forKey: herVibeCacheKey)
     }
 
+    /// Wipes published messages so the UI shows loading state immediately on force-refresh
+    func clearMessages() {
+        myVibeMessage  = nil
+        herVibeMessage = nil
+    }
+
     // MARK: - Smart fetch — called after fetchAllData()
     func fetchVibesIfNeeded(
         myCity: String, herCity: String,
@@ -76,16 +82,17 @@ class AIService: ObservableObject {
         myDesc: String, herDesc: String,
         myHumidity: Int, herHumidity: Int,
         myWind: Int, herWind: Int,
-        isImperial: Bool
+        isImperial: Bool,
+        forceRefresh: Bool = false
     ) {
         let ud = UserDefaults(suiteName: "group.com.ankur.LDWeather")
 
         // Check if refresh needed for each person independently
-        let myNeedsRefresh  = needsRefresh(
+        let myNeedsRefresh  = forceRefresh || needsRefresh(
             isMe: true, newTemp: myTemp, newDesc: myDesc,
             tempKey: myTempCacheKey, condKey: myCondCacheKey, dateKey: myDateCacheKey, ud: ud
         )
-        let herNeedsRefresh = needsRefresh(
+        let herNeedsRefresh = forceRefresh || needsRefresh(
             isMe: false, newTemp: herTemp, newDesc: herDesc,
             tempKey: herTempCacheKey, condKey: herCondCacheKey, dateKey: herDateCacheKey, ud: ud
         )

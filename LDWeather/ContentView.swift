@@ -1,4 +1,6 @@
 import SwiftUI
+import Contacts
+import ContactsUI
 import WeatherKit
 import SpriteKit
 import MapKit
@@ -236,6 +238,13 @@ struct DashboardView: View {
                     if weatherService.myCity.isEmpty {
                         LocatingCard()
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else if weatherService.myWeather == nil && weatherService.fetchError != nil {
+                        ErrorRetryCard(
+                            error: weatherService.fetchError ?? "Couldn\'t load weather",
+                            isRetrying: weatherService.isFetching,
+                            onRetry: { Task { await weatherService.fetchAllData() } }
+                        )
+                        .transition(.opacity)
                     } else if weatherService.myWeather == nil {
                         SkeletonHeroCard()
                             .transition(.opacity)
@@ -271,6 +280,7 @@ struct DashboardView: View {
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: weatherService.myWeather != nil)
             }
             .refreshable {
+                aiService.clearMessages()
                 await weatherService.fetchAllData()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 if let myW = weatherService.myWeather, let herW = weatherService.herWeather {
@@ -287,7 +297,8 @@ struct DashboardView: View {
                         herHumidity: herW.daily.first?.humidity ?? 0,
                         myWind:      Int(myW.current.wind_speed),
                         herWind:     Int(herW.current.wind_speed),
-                        isImperial:  useImperial
+                        isImperial:  useImperial,
+                        forceRefresh: true
                     )
                 }
             }
@@ -610,7 +621,7 @@ struct DashboardView: View {
                             )
                         }
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
                 }
             }
         }
@@ -900,7 +911,10 @@ struct DashboardView: View {
                 myDaily: myDaily, herDaily: herDaily,
                 myName: myName, partnerName: partnerName,
                 myCity: mySearchQuery, herCity: herSearchQuery,
-                offset: weatherService.myWeather?.timezone_offset ?? 0,
+                myHourly: weatherService.myWeather?.hourly ?? [],
+                herHourly: weatherService.herWeather?.hourly ?? [],
+                myOffset: weatherService.myWeather?.timezone_offset ?? 0,
+                herOffset: weatherService.herWeather?.timezone_offset ?? 0,
                 activeMetric: $activeMetric, useImperial: useImperial,
                 sharedWeatherMatch: sharedWeatherMatch,
                 animation: animation,
@@ -1121,7 +1135,8 @@ struct FiveDaySectionView: View {
     let myDaily: [DailyWeather]; let herDaily: [DailyWeather]
     let myName: String; let partnerName: String
     let myCity: String; let herCity: String
-    let offset: Int
+    let myHourly: [HourlyWeather]; let herHourly: [HourlyWeather]
+    let myOffset: Int; let herOffset: Int
     @Binding var activeMetric: ComparisonMetric
     let useImperial: Bool
     let sharedWeatherMatch: String?
@@ -1141,10 +1156,16 @@ struct FiveDaySectionView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(0..<count, id: \.self) { i in
-                        DayCardView(myDaily: myDaily[i], herDaily: herDaily[i],
-                                    offset: offset, isToday: i == 0,
-                                    activeMetric: activeMetric, useImperial: useImperial,
-                                    myAccent: myAccent, partnerAccent: partnerAccent)
+                        DayCardView(
+                            myDaily: myDaily[i], herDaily: herDaily[i],
+                            myHourly: myHourly, herHourly: herHourly,
+                            myOffset: myOffset, herOffset: herOffset,
+                            myName: myName, partnerName: partnerName,
+                            myCity: myCity, herCity: herCity,
+                            isToday: i == 0,
+                            activeMetric: activeMetric, useImperial: useImperial,
+                            myAccent: myAccent, partnerAccent: partnerAccent
+                        )
                     }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 20)
@@ -1280,7 +1301,7 @@ struct HeroLocationRow: View {
     let partnerAccent: Color
     let aiService:     AIService
 
-    @State private var vibeVisible = false
+    @State private var vibeVisible      = false
 
     private var temp:      Double  { weather?.current.temp ?? 0 }
     private var feelsLike: Double  { weather?.current.feels_like ?? temp }
@@ -1392,16 +1413,53 @@ struct HeroLocationRow: View {
                 }
             }
 
-            // Wind — aligned under the temp on each side
-            HStack(spacing: 3) {
-                Image(systemName: "wind").font(.system(size: 9))
-                Text(fmtWind(wind)).font(.system(size: 10, weight: .medium, design: .rounded))
+            // Wind + direction arrow + UV pill
+            HStack(spacing: 6) {
+                // Wind with direction arrow
+                HStack(spacing: 3) {
+                    Image(systemName: "wind").font(.system(size: 9))
+                    Text(fmtWind(wind)).font(.system(size: 10, weight: .medium, design: .rounded))
+                    if let deg = windDeg {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 9, weight: .bold))
+                            .rotationEffect(.degrees(deg))
+                            .animation(.easeInOut(duration: 0.4), value: deg)
+                    }
+                }
+                .foregroundColor(.white.opacity(0.45))
+
+                // UV pill
+                if uvi > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "sun.max.fill")
+                            .font(.system(size: 8, weight: .bold))
+                        Text("UV \(uviLabel)")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                    }
+                    .foregroundColor(uviColor)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(uviColor.opacity(0.12))
+                    .clipShape(Capsule())
+                }
             }
-            .foregroundColor(.white.opacity(0.45))
             .frame(maxWidth: .infinity, alignment: isMe ? .leading : .trailing)
         }
     }
 
+    private var windDeg:  Double? { weather?.current.weather.first != nil ? weather?.hourly.first?.wind_deg : nil }
+    private var uvi:      Double  { weather?.daily.first?.uvi ?? 0 }
+    private var uviColor: Color {
+        if uvi < 3 { return .auroMint }
+        if uvi < 6 { return .sunGold }
+        if uvi < 8 { return .orange }
+        return .red
+    }
+    private var uviLabel: String {
+        if uvi < 3 { return "Low" }
+        if uvi < 6 { return "Mod" }
+        if uvi < 8 { return "High" }
+        return "V.High"
+    }
     private func fmtTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
     private func fmtWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371)) mph" : "\(Int(s)) km/h" }
 }
@@ -1446,6 +1504,8 @@ struct VibeCheckView: View {
         return "Light & breezy + sunscreen 🧴"
     }
 
+    @State private var showContactPicker = false
+
     var body: some View {
         let vibe   = advice
         let hAlign = isMe ? HorizontalAlignment.leading : HorizontalAlignment.trailing
@@ -1459,10 +1519,28 @@ struct VibeCheckView: View {
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundColor(.white).lineSpacing(2)
                 .multilineTextAlignment(tAlign).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 5) {
-                pill(icon: "humidity",     val: "\(humidity)%",    color: .auroMint)
-                pill(icon: "sun.max.fill", val: "UV \(uviLabel)",  color: uviColor)
-                pill(icon: "drop.fill",    val: "\(rainChance)%",  color: nameColor)
+            // Cozy score pill
+            if let w = weather {
+                let score = computeCozyScore(w)
+                HStack(spacing: 5) {
+                    pill(icon: "humidity",    val: "\(humidity)%",   color: .auroMint)
+                    pill(icon: "drop.fill",   val: "\(rainChance)%", color: nameColor)
+                    HStack(spacing: 3) {
+                        Text(cozyScoreEmoji(score))
+                            .font(.system(size: 8))
+                        Text("\(score) · \(cozyScoreLabel(score))")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(nameColor.opacity(0.15))
+                    .clipShape(Capsule())
+                }
+            } else {
+                HStack(spacing: 5) {
+                    pill(icon: "humidity",    val: "\(humidity)%",   color: .auroMint)
+                    pill(icon: "drop.fill",   val: "\(rainChance)%", color: nameColor)
+                }
             }
             HStack(spacing: 4) {
                 Image(systemName: "tshirt.fill").font(.system(size: 9))
@@ -1475,7 +1553,8 @@ struct VibeCheckView: View {
             if let action = vibe.action {
                 Button(action: {
                     if vibe.isFaceTime {
-                        if let url = URL(string: "facetime:") { UIApplication.shared.open(url) }
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        showContactPicker = true
                     } else {
                         sendText(message: loveNoteText)
                     }
@@ -1489,6 +1568,10 @@ struct VibeCheckView: View {
                     .background(Color.roseLight.opacity(0.25)).foregroundColor(.white).clipShape(Capsule())
                 }
             }
+        }
+        .sheet(isPresented: $showContactPicker) {
+            FaceTimeContactPicker()
+                .ignoresSafeArea()
         }
     }
 
@@ -1808,12 +1891,21 @@ struct AQISquareView: View {
 struct DayCardView: View {
     let myDaily:       DailyWeather
     let herDaily:      DailyWeather
-    let offset:        Int
+    let myHourly:      [HourlyWeather]
+    let herHourly:     [HourlyWeather]
+    let myOffset:      Int
+    let herOffset:     Int
+    let myName:        String
+    let partnerName:   String
+    let myCity:        String
+    let herCity:       String
     let isToday:       Bool
     let activeMetric:  ComparisonMetric
     let useImperial:   Bool
     let myAccent:      Color
     let partnerAccent: Color
+
+    @State private var showDetail = false
 
     private var match: Bool {
         getWeatherIcon(for: myDaily.weather.first?.icon ?? "") ==
@@ -1848,19 +1940,19 @@ struct DayCardView: View {
             let her = Int(herDaily.temp.day)
             let avg = (my + her) / 2
             guard abs(my - her) <= 3 else { return "" }
-            if avg >= 32  { return "🔥" }
-            if avg >= 22  { return "☀️" }
-            if avg >= 10  { return "🌤" }
+            if avg >= 32  { return "🥵" }
+            if avg >= 22  { return "✌️" }
+            if avg >= 10  { return "🧥" }
             if avg >= 0   { return "🧣" }
             return "🥶"
         case .rain:
             let my  = Int((myDaily.pop  ?? 0) * 100)
             let her = Int((herDaily.pop ?? 0) * 100)
             guard abs(my - her) <= 15 else { return "" }
-            if my >= 80 { return "⛈️" }
-            if my >= 50 { return "🌧" }
-            if my >= 20 { return "🌦" }
-            return "🌈"
+            if my >= 80 { return "☔️" }
+            if my >= 50 { return "💧" }
+            if my >= 20 { return "🌂" }
+            return "✨"
         case .wind:
             let my  = Int(myDaily.wind_speed)
             let her = Int(herDaily.wind_speed)
@@ -1889,7 +1981,7 @@ struct DayCardView: View {
         VStack(spacing: 0) {
 
             // Day label
-            Text(isToday ? "Today" : getShortDay(from: myDaily.dt, offset: offset))
+            Text(isToday ? "Today" : getShortDay(from: myDaily.dt, offset: myOffset))
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .foregroundColor(isToday ? .roseLight : .white.opacity(0.45))
                 .frame(height: 18)
@@ -1941,41 +2033,381 @@ struct DayCardView: View {
                     lineWidth: isToday ? 1.5 : 1
                 )
         )
+        .onTapGesture {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showDetail = true
+        }
+        .sheet(isPresented: $showDetail) {
+            DayDetailSheet(
+                myDaily: myDaily, herDaily: herDaily,
+                myHourly: myHourly, herHourly: herHourly,
+                myOffset: myOffset, herOffset: herOffset,
+                myName: myName, partnerName: partnerName,
+                myCity: myCity, herCity: herCity,
+                isToday: isToday, useImperial: useImperial,
+                myAccent: myAccent, partnerAccent: partnerAccent
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
     }
 
     @ViewBuilder
     private func sideBlock(daily: DailyWeather, isMe: Bool) -> some View {
+        let personAccent = isMe ? myAccent : partnerAccent
         VStack(spacing: 3) {
-            // Icon — fixed frame
+            // Icon tinted by person accent
             Group {
                 switch activeMetric {
                 case .temp, .rain:
                     Image(systemName: getWeatherIcon(for: daily.weather.first?.icon ?? "01d"))
-                        .symbolRenderingMode(.multicolor)
+                        .foregroundColor(personAccent)
                 case .wind:
-                    Image(systemName: "wind").foregroundColor(.sunGold)
+                    Image(systemName: "wind").foregroundColor(personAccent)
                 case .uvi:
-                    Image(systemName: "sun.max.fill").foregroundColor(.yellow)
+                    Image(systemName: "sun.max.fill").foregroundColor(personAccent)
                 case .humidity:
-                    Image(systemName: "humidity.fill").foregroundColor(.auroMint)
+                    Image(systemName: "humidity.fill").foregroundColor(personAccent)
                 }
             }
             .font(.system(size: 16))
             .frame(width: 22, height: 22)
 
-            // Value with animated numeric transition
+            // Value tinted by person accent
             Text(val(daily))
                 .font(.system(size: isToday ? 15 : 13, weight: .heavy, design: .rounded))
-                .foregroundColor(accentColor)
+                .foregroundColor(personAccent)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: activeMetric)
                 .frame(height: 18)
+
+            // Precipitation total — only on rain metric, only when available
+            if activeMetric == .rain, let mm = daily.precip_mm, mm > 0 {
+                Text(mm < 1 ? "<1mm" : "\(Int(mm.rounded()))mm")
+                    .font(.system(size: 8, weight: .semibold, design: .rounded))
+                    .foregroundColor(personAccent.opacity(0.6))
+                    .frame(height: 10)
+            } else if activeMetric == .rain {
+                Color.clear.frame(height: 10)
+            }
         }
     }
 
 }
 
 
+
+
+// MARK: - DAY DETAIL SHEET
+struct DayDetailSheet: View {
+    let myDaily:      DailyWeather
+    let herDaily:     DailyWeather
+    let myHourly:     [HourlyWeather]
+    let herHourly:    [HourlyWeather]
+    let myOffset:     Int
+    let herOffset:    Int
+    let myName:       String
+    let partnerName:  String
+    let myCity:       String
+    let herCity:      String
+    let isToday:      Bool
+    let useImperial:  Bool
+    let myAccent:     Color
+    let partnerAccent: Color
+
+    @Environment(\.dismiss) private var dismiss
+
+
+    // Filter hourly data to hours belonging to this calendar day in the location timezone
+    private func hoursForDay(_ hourly: [HourlyWeather], offset: Int) -> [HourlyWeather] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: offset) ?? .current
+        // Find the start of this day in local time (midnight local)
+        let localDayDate = Date(timeIntervalSince1970: myDaily.dt)
+        guard let dayStart = cal.dateInterval(of: .day, for: localDayDate)?.start,
+              let dayEnd   = cal.dateInterval(of: .day, for: localDayDate)?.end else {
+            return []
+        }
+        return hourly.filter { h in
+            let hDate = Date(timeIntervalSince1970: h.dt)
+            return hDate >= dayStart && hDate < dayEnd
+        }
+    }
+
+    private var myHours:  [HourlyWeather] { hoursForDay(myHourly,  offset: myOffset) }
+    private var herHours: [HourlyWeather] { hoursForDay(herHourly, offset: herOffset) }
+
+    private func hourLabel(_ h: HourlyWeather, offset: Int) -> String {
+        Fmt.haLabel(unix: h.dt, tz: offset)
+    }
+
+    private func fmtTemp(_ t: Double) -> String {
+        useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°"
+    }
+    private func fmtWind(_ s: Double) -> String {
+        useImperial ? "\(Int(s * 0.621371))mph" : "\(Int(s))km/h"
+    }
+
+    // Day title
+    private var dayTitle: String {
+        if isToday { return "Today" }
+        let f = DateFormatter()
+        f.dateFormat = "EEEE, MMM d"
+        f.timeZone = TimeZone(secondsFromGMT: myOffset)
+        return f.string(from: Date(timeIntervalSince1970: myDaily.dt + Double(myOffset)))
+    }
+
+    // Summary stats for header
+    @ViewBuilder
+    private func summaryLine(_ daily: DailyWeather, accent: Color) -> some View {
+        let high = fmtTemp(daily.temp.max)
+        let low  = fmtTemp(daily.temp.min)
+        let pop  = Int((daily.pop ?? 0) * 100)
+        let desc = daily.weather.first?.description.capitalized ?? ""
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(high) / \(low)")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+            Text(desc)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundColor(accent)
+            if pop > 0 {
+                Text("\(pop)% chance of rain")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.45))
+            }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.06, green: 0.07, blue: 0.16)
+                .ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+
+                    // ── Header ────────────────────────────────────────────
+                    VStack(spacing: 20) {
+                        // Day title
+                        HStack {
+                            Text(dayTitle.uppercased())
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white.opacity(0.5))
+                                .tracking(1.5)
+                            Spacer()
+                            Button(action: { dismiss() }) {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.white.opacity(0.4))
+                                    .padding(10)
+                                    .background(Color.white.opacity(0.08))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // Two-column summary
+                        HStack(alignment: .top, spacing: 0) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(myName.uppercased())
+                                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                    .foregroundColor(myAccent)
+                                summaryLine(myDaily, accent: myAccent)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Rectangle()
+                                .fill(Color.white.opacity(0.07))
+                                .frame(width: 1, height: 70)
+
+                            VStack(alignment: .trailing, spacing: 3) {
+                                Text(partnerName.uppercased())
+                                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                    .foregroundColor(partnerAccent)
+                                summaryLine(herDaily, accent: partnerAccent)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 28)
+                    .padding(.bottom, 24)
+
+                    // ── Hourly timeline ───────────────────────────────────
+                    HourlyTimelineView(
+                        myHours: myHours, herHours: herHours,
+                        myOffset: myOffset, herOffset: herOffset,
+                        myName: myName, partnerName: partnerName,
+                        myAccent: myAccent, partnerAccent: partnerAccent,
+                        useImperial: useImperial
+                    )
+                    .padding(.bottom, 40)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - HOURLY TIMELINE VIEW
+// Clean scrollable hour-by-hour rows — one per person, no charts
+struct HourlyTimelineView: View {
+    let myHours:      [HourlyWeather]
+    let herHours:     [HourlyWeather]
+    let myOffset:     Int
+    let herOffset:    Int
+    let myName:       String
+    let partnerName:  String
+    let myAccent:     Color
+    let partnerAccent: Color
+    let useImperial:  Bool
+
+    private func fmtTemp(_ t: Double) -> String {
+        useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°"
+    }
+    private func fmtWind(_ s: Double) -> String {
+        useImperial ? "\(Int(s * 0.621371))" : "\(Int(s))"
+    }
+    private func windUnit() -> String {
+        useImperial ? "mph" : "km/h"
+    }
+    private func popStr(_ pop: Double?) -> String {
+        let p = Int((pop ?? 0) * 100)
+        return p == 0 ? "" : "\(p)%"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if myHours.isEmpty && herHours.isEmpty {
+                // No hourly data — beyond 48hr window
+                VStack(spacing: 12) {
+                    Image(systemName: "calendar.badge.clock")
+                        .font(.system(size: 28))
+                        .foregroundColor(.white.opacity(0.2))
+                    Text("Hourly data not available")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.3))
+                    Text("Hourly forecasts cover the next 48 hours")
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundColor(.white.opacity(0.2))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+                .padding(.horizontal, 24)
+            } else {
+                // Column headers
+                HStack(spacing: 0) {
+                    Text("HOUR")
+                        .frame(width: 52, alignment: .leading)
+                    Text("")
+                        .frame(width: 28)
+                    Text("TEMP")
+                        .frame(maxWidth: .infinity)
+                    Text("FEEL")
+                        .frame(maxWidth: .infinity)
+                    Text("WIND")
+                        .frame(maxWidth: .infinity)
+                    Text("RAIN")
+                        .frame(maxWidth: .infinity)
+                }
+                .font(.system(size: 8, weight: .heavy, design: .rounded))
+                .foregroundColor(.white.opacity(0.2))
+                .tracking(0.8)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+
+                Divider().background(Color.white.opacity(0.06)).padding(.horizontal, 20)
+
+                if !myHours.isEmpty {
+                    personRows(hours: myHours, offset: myOffset,
+                               name: myName, accent: myAccent)
+                }
+                if !myHours.isEmpty && !herHours.isEmpty {
+                    Divider()
+                        .background(Color.white.opacity(0.06))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 4)
+                }
+                if !herHours.isEmpty {
+                    personRows(hours: herHours, offset: herOffset,
+                               name: partnerName, accent: partnerAccent)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func personRows(hours: [HourlyWeather], offset: Int,
+                             name: String, accent: Color) -> some View {
+        // Name label
+        Text(name.uppercased())
+            .font(.system(size: 9, weight: .heavy, design: .rounded))
+            .foregroundColor(accent)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+
+        ForEach(Array(hours.enumerated()), id: \.offset) { i, h in
+            let isNow = i == 0
+            HStack(spacing: 0) {
+                // Hour
+                Text(Fmt.haLabel(unix: h.dt, tz: offset))
+                    .font(.system(size: 12, weight: isNow ? .bold : .medium, design: .rounded))
+                    .foregroundColor(isNow ? accent : .white.opacity(0.4))
+                    .frame(width: 52, alignment: .leading)
+
+                // Icon
+                Image(systemName: getWeatherIcon(for: h.weather.first?.icon ?? "01d"))
+                    .font(.system(size: 14))
+                    .foregroundColor(accent.opacity(isNow ? 1 : 0.5))
+                    .frame(width: 28)
+
+                // Temp
+                Text(fmtTemp(h.temp))
+                    .font(.system(size: 13, weight: isNow ? .bold : .regular, design: .rounded))
+                    .foregroundColor(isNow ? .white : .white.opacity(0.7))
+                    .frame(maxWidth: .infinity)
+
+                // Feels like
+                Text(fmtTemp(h.feels_like))
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+                    .frame(maxWidth: .infinity)
+
+                // Wind
+                Text(fmtWind(h.wind_speed))
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                    .foregroundColor(.white.opacity(isNow ? 0.7 : 0.4))
+                    .frame(maxWidth: .infinity)
+
+                // Rain chance
+                let pop = popStr(h.pop)
+                Text(pop.isEmpty ? "—" : pop)
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                    .foregroundColor(pop.isEmpty ? .white.opacity(0.15) : .skyBlue)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 9)
+            .background(isNow ? accent.opacity(0.06) : Color.clear)
+
+            if i < hours.count - 1 {
+                Divider()
+                    .background(Color.white.opacity(0.04))
+                    .padding(.leading, 20)
+            }
+        }
+
+        // Wind unit footnote
+        Text("Wind in \(windUnit()). Feels = apparent temperature.")
+            .font(.system(size: 9, weight: .medium, design: .rounded))
+            .foregroundColor(.white.opacity(0.18))
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+    }
+}
 
 // MARK: - SUNRISE SYNC BAR (merged into sun arc section)
 struct SunriseSyncBar: View {
@@ -2534,7 +2966,7 @@ struct WeatherAlertBanner: View {
                                 .padding(.bottom, 10)
                         }
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
                 }
             }
             .background(
@@ -4234,7 +4666,7 @@ struct NotificationSettingsSection: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
                 }
             }
             .background(
@@ -4286,29 +4718,31 @@ struct RefreshIntervalSection: View {
     @AppStorage("refreshIntervalMinutes") private var refreshInterval = 30
 
     private let options: [(label: String, minutes: Int)] = [
-        ("15 min",  15),
-        ("30 min",  30),
-        ("1 hour",  60),
-        ("2 hours", 120),
-        ("Manual",  0),
+        ("15m", 15),
+        ("30m", 30),
+        ("1h",  60),
+        ("2h",  120),
+        ("Off", 0),
     ]
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.white.opacity(0.4))
-                Text("REFRESH")
+                Text("REFRESH INTERVAL")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
                     .foregroundColor(.white.opacity(0.4))
                     .tracking(1)
+                Spacer()
+                Text(options.first(where: { $0.minutes == refreshInterval })?.label ?? "")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundColor(myAccent)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
-            .padding(.bottom, 12)
 
-            VStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(options, id: \.minutes) { option in
                     let isSelected = option.minutes == refreshInterval
                     Button(action: {
@@ -4316,49 +4750,26 @@ struct RefreshIntervalSection: View {
                         refreshInterval = option.minutes
                         weatherService.scheduleBackgroundRefresh()
                     }) {
-                        HStack(spacing: 14) {
-                            ZStack {
-                                Circle()
-                                    .stroke(isSelected ? myAccent : Color.white.opacity(0.2), lineWidth: 1.5)
-                                    .frame(width: 20, height: 20)
-                                if isSelected {
-                                    Circle()
-                                        .fill(myAccent)
-                                        .frame(width: 12, height: 12)
-                                }
-                            }
-                            Text(option.label)
-                                .font(.system(size: 15, weight: isSelected ? .semibold : .regular, design: .rounded))
-                                .foregroundColor(isSelected ? .white : .white.opacity(0.6))
-                            Spacer()
-                            if option.minutes == 0 {
-                                Text("Pull to refresh only")
-                                    .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.3))
-                            } else if option.minutes <= 15 {
-                                Text("More accurate")
-                                    .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(myAccent.opacity(0.7))
-                            } else if option.minutes >= 120 {
-                                Text("Saves battery")
-                                    .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(.auroMint.opacity(0.7))
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(isSelected ? myAccent.opacity(0.08) : Color.white.opacity(0.04))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(isSelected ? myAccent.opacity(0.3) : Color.white.opacity(0.06), lineWidth: 1))
-                        )
+                        Text(option.label)
+                            .font(.system(size: 13, weight: isSelected ? .bold : .medium, design: .rounded))
+                            .foregroundColor(isSelected ? .white : .white.opacity(0.45))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(isSelected ? myAccent.opacity(0.25) : Color.white.opacity(0.05))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(isSelected ? myAccent.opacity(0.5) : Color.white.opacity(0.07), lineWidth: 1)
+                                    )
+                            )
                     }
                     .buttonStyle(.plain)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isSelected)
                 }
             }
 
-            Text("iOS controls actual background refresh frequency based on usage patterns. These are minimum intervals.")
+            Text("iOS may override intervals based on usage patterns.")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundColor(.white.opacity(0.25))
                 .padding(.horizontal, 4)
@@ -6056,7 +6467,7 @@ struct OnboardingCitySearch: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .stroke(accent.opacity(0.2), lineWidth: 1))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: completer.completions.count)
@@ -6488,7 +6899,7 @@ struct MoonPhaseCard: View {
                         }
                     }
                     .padding(.top, 12)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
                 }
             }
 
@@ -6536,6 +6947,71 @@ struct MoonPhaseCard: View {
     }
 }
 
+
+// MARK: - COZY INDEX CARD
+// Free function — used by VibeCheckView
+func computeCozyScore(_ weather: OneCallResponse) -> Int {
+    let temp     = weather.current.temp
+    let humidity = Double(weather.daily.first?.humidity ?? 50)
+    let wind     = weather.current.wind_speed
+    let icon     = weather.current.weather.first?.icon ?? "01d"
+    let tempScore: Double = {
+        if temp < -10 { return 0 }
+        if temp < 0   { return 10 + (temp + 10) * 2 }
+        if temp < 10  { return 30 + temp * 3 }
+        if temp < 18  { return 60 + (temp - 10) * 3.75 }
+        if temp <= 22 { return 90 + (temp - 18) * 2.5 }
+        if temp < 30  { return 100 - (temp - 22) * 4 }
+        return max(0, 68 - (temp - 30) * 5)
+    }()
+    let humScore: Double = {
+        if humidity < 20 { return 50 }
+        if humidity < 40 { return 50 + (humidity - 20) * 2.5 }
+        if humidity <= 60 { return 100 }
+        if humidity < 80 { return 100 - (humidity - 60) * 2.5 }
+        return max(0, 50 - (humidity - 80) * 2.5)
+    }()
+    let windScore: Double = {
+        if wind < 10  { return 100 }
+        if wind < 20  { return 100 - (wind - 10) * 3 }
+        if wind < 40  { return 70 - (wind - 20) * 2 }
+        return max(0, 30 - (wind - 40))
+    }()
+    let condScore: Double = {
+        if icon.contains("01") { return 100 }
+        if icon.contains("02") { return 90 }
+        if icon.contains("03") || icon.contains("04") { return 75 }
+        if icon.contains("13") { return 65 }
+        if icon.contains("09") || icon.contains("10") { return 40 }
+        if icon.contains("11") { return 20 }
+        if icon.contains("50") { return 55 }
+        return 70
+    }()
+    let raw = tempScore * 0.35 + humScore * 0.20 + windScore * 0.20 + condScore * 0.25
+    return min(100, max(0, Int(raw.rounded())))
+}
+func cozyScoreEmoji(_ score: Int) -> String {
+    switch score {
+    case 85...100: return "✨"
+    case 70..<85:  return "🌤"
+    case 55..<70:  return "🧣"
+    case 40..<55:  return "☕️"
+    case 20..<40:  return "🌧"
+    default:       return "🥶"
+    }
+}
+func cozyScoreLabel(_ score: Int) -> String {
+    switch score {
+    case 85...100: return "Perfect out"
+    case 70..<85:  return "Really nice"
+    case 55..<70:  return "Decent"
+    case 40..<55:  return "Stay inside"
+    case 20..<40:  return "Pretty rough"
+    default:       return "Extreme"
+    }
+}
+
+
 // MARK: - MOON ILLUSTRATION
 // Draws the actual illuminated/shadow shape for any phase 0..1
 struct MoonIllustration: View {
@@ -6557,61 +7033,56 @@ struct MoonIllustration: View {
                 Circle()
                     .fill(Color(red:0.12, green:0.13, blue:0.22))
                     .frame(width: size, height: size)
-                // Illuminated portion using Canvas
-                Canvas { ctx, cSize in
-                    let r = cSize.width * 0.5
-                    let cx = cSize.width * 0.5
-                    let cy = cSize.height * 0.5
+                // Illuminated portion — correct lune using two ZStack circles
+                // The lune shape is: lit semicircle + terminator ellipse
+                // terminator x-radius = r * |cos(phase * 2π)|
+                // This perfectly matches the illumination % at every phase
+                ZStack {
+                    let p       = phase
+                    let isWaxing = p < 0.5
+                    // cos goes +1→0→-1→0→+1 mapping phase 0→0.25→0.5→0.75→1
+                    // scaleX = |cos|: 1 at new/full, 0 at quarters
+                    let cosVal  = abs(cos(p * 2 * .pi))
+                    let moonLit = Color(red: 0.94, green: 0.94, blue: 0.82)
+                    let dark    = Color(red: 0.12, green: 0.13, blue: 0.22)
 
-                    // Phase math:
-                    // 0   = new (dark)
-                    // 0.25 = first quarter (right half lit)
-                    // 0.5  = full (all lit)
-                    // 0.75 = last quarter (left half lit)
-                    let p = phase
+                    if p > 0.02 && p < 0.98 {
+                        // Step 1: filled lit semicircle (right for waxing, left for waning)
+                        GeometryReader { g in
+                            let w = g.size.width
+                            let h = g.size.height
+                            moonLit
+                                .clipShape(
+                                    SemicircleShape(leftSide: !isWaxing)
+                                )
+                                .frame(width: w, height: h)
 
-                    var path = Path()
-                    // Always a full circle clip
-                    path.addEllipse(in: CGRect(x: cx-r, y: cy-r, width: r*2, height: r*2))
-                    ctx.clip(to: path)
-
-                    // Build the illuminated lune shape
-                    var lune = Path()
-                    if p < 0.5 {
-                        // Waxing: right side lit
-                        // Right semicircle
-                        lune.addArc(center: CGPoint(x:cx,y:cy), radius: r,
-                                    startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
-                        // Ellipse terminator — squash from full circle (new) to line (quarter) to full (full)
-                        let squash = CGFloat(abs(p * 2 - 0.5) * 2)  // 1 at new, 0 at quarter, 1 at full (negative = other side)
-                        let ex = squash * r
-                        if p < 0.25 {
-                            // New→First quarter: terminator bulges LEFT (dark side)
-                            lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
-                                        startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: false)
-                        } else {
-                            // First quarter→Full: terminator bulges RIGHT (light side)
-                            lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
-                                        startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: true)
+                            // Step 2: terminator — dark ellipse scaled in X, overlaid
+                            // For crescent (|cos|>0, inside-half): dark ellipse covers the inner half
+                            // For gibbous (|cos|>0, outside-half): lit ellipse extends the outer half
+                            // Crescent = terminator subtracts from semicircle (dark ellipse on lit side)
+                            // Gibbous  = terminator adds to semicircle (lit ellipse on dark side)
+                            let isGibbous = p > 0.25 && p < 0.75
+                            if isGibbous {
+                                // Add lit ellipse on the dark-side half
+                                moonLit
+                                    .clipShape(Ellipse())
+                                    .frame(width: w * cosVal, height: h)
+                                    .frame(width: w, height: h,
+                                           alignment: isWaxing ? .leading : .trailing)
+                            } else {
+                                // Subtract: dark ellipse on lit-side half
+                                dark
+                                    .clipShape(Ellipse())
+                                    .frame(width: w * cosVal, height: h)
+                                    .frame(width: w, height: h,
+                                           alignment: isWaxing ? .trailing : .leading)
+                            }
                         }
-                    } else {
-                        // Waning: left side lit (p=0.5 full → p=1.0 new)
-                        lune.addArc(center: CGPoint(x:cx,y:cy), radius: r,
-                                    startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: false)
-                        let pp = p - 0.5
-                        let squash = CGFloat(abs(pp * 2 - 0.5) * 2)
-                        let ex = squash * r
-                        // clockwise: true always subtracts — dark at new moon, bright at full ✓
-                        lune.addArc(center: CGPoint(x:cx,y:cy), radius: ex,
-                                    startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: true)
                     }
-                    lune.closeSubpath()
-
-                    // Fill illuminated area
-                    let illum = p < 0.03 || p > 0.97 ? 0.0 : 1.0
-                    ctx.fill(lune, with: .color(Color(red:0.94,green:0.94,blue:0.80).opacity(illum)))
                 }
                 .frame(width: size, height: size)
+                .clipShape(Circle())
 
                 // Surface texture — subtle craters
                 Circle()
@@ -6625,6 +7096,72 @@ struct MoonIllustration: View {
             }
         }
         .frame(width: size, height: size)
+    }
+}
+
+
+// Half-circle clip shape used by MoonIllustration
+private struct SemicircleShape: Shape {
+    let leftSide: Bool
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY),
+                 radius: rect.width * 0.5,
+                 startAngle: .degrees(leftSide ? 90 : -90),
+                 endAngle:   .degrees(leftSide ? -90 : 90),
+                 clockwise: false)
+        p.closeSubpath()
+        return p
+    }
+}
+
+
+// MARK: - FACETIME CONTACT PICKER
+// Presents the system CNContactPickerViewController — nothing is stored.
+// The user picks a contact, we extract a FaceTime-compatible identifier
+// (phone or email), open facetime:<identifier>, and dismiss immediately.
+// No contact data ever touches UserDefaults, logs, or any server.
+struct FaceTimeContactPicker: UIViewControllerRepresentable {
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> CNContactPickerViewController {
+        let picker = CNContactPickerViewController()
+        // Only show contacts that have a phone number or email — FaceTime requires one
+        picker.predicateForEnablingContact = NSPredicate(
+            format: "phoneNumbers.@count > 0 OR emailAddresses.@count > 0"
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: CNContactPickerViewController, context: Context) {}
+
+    class Coordinator: NSObject, CNContactPickerDelegate {
+        func contactPickerDidCancel(_ picker: CNContactPickerViewController) {}
+
+        func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+            // Prefer phone number for FaceTime video; fall back to email
+            let identifier: String? = {
+                if let phone = contact.phoneNumbers.first?.value.stringValue {
+                    // Strip non-numeric except leading + so facetime: scheme works
+                    let digits = phone.components(separatedBy: CharacterSet.decimalDigits.union(CharacterSet(charactersIn: "+")).inverted).joined()
+                    return digits.isEmpty ? nil : digits
+                }
+                if let email = contact.emailAddresses.first?.value as String? {
+                    return email
+                }
+                return nil
+            }()
+
+            guard let id = identifier,
+                  let url = URL(string: "facetime:\(id)") else { return }
+
+            // Open FaceTime video call — no data retained after this point
+            DispatchQueue.main.async {
+                UIApplication.shared.open(url)
+            }
+        }
     }
 }
 
@@ -7316,6 +7853,89 @@ struct NoPartnerCityCard: View {
     }
 }
 
+
+// MARK: - ERROR RETRY CARD
+struct ErrorRetryCard: View {
+    let error:     String
+    let isRetrying: Bool
+    let onRetry:   () -> Void
+
+    private let icons: [String: String] = [
+        "No internet":    "wifi.slash",
+        "timed out":      "clock.badge.xmark",
+        "API key":        "key.slash",
+        "not found":      "location.slash",
+        "Too many":       "exclamationmark.arrow.circlepath",
+    ]
+
+    private var sfIcon: String {
+        for (k, v) in icons { if error.lowercased().contains(k.lowercased()) { return v } }
+        return "cloud.slash.fill"
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            // Icon
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(width: 64, height: 64)
+                Image(systemName: sfIcon)
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+
+            VStack(spacing: 6) {
+                Text("Couldn\'t load weather")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.85))
+                Text(error)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+                    .multilineTextAlignment(.center)
+            }
+
+            // Retry button
+            Button(action: {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onRetry()
+            }) {
+                HStack(spacing: 8) {
+                    if isRetrying {
+                        ProgressView()
+                            .progressViewStyle(.circular)
+                            .tint(.white)
+                            .scaleEffect(0.8)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    Text(isRetrying ? "Retrying…" : "Try Again")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 12)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(isRetrying ? 0.08 : 0.14))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isRetrying)
+            .animation(.easeInOut(duration: 0.2), value: isRetrying)
+        }
+        .padding(.vertical, 36)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+}
+
 struct SkeletonHeroCard: View {
     @State private var shimmer = false
 
@@ -7629,17 +8249,26 @@ struct SnowCanvas: View {
 // ── FOG ───────────────────────────────────────────────────────────────────────
 struct FogCanvas: View {
     let t: Double; let size: CGFloat
-    private let lineY: [CGFloat] = [0.28, 0.50, 0.72]
-    private let phases: [Double] = [0.0, 0.5, 1.0]
+    // Three haze lines drifting slowly left/right
+    private let lineY:   [CGFloat] = [0.55, 0.68, 0.80]
+    private let phases:  [Double]  = [0.0, 0.9, 1.7]
+    private let widths:  [CGFloat] = [0.70, 0.55, 0.65]
     var body: some View {
+        let fog = Color(red: 0.78, green: 0.82, blue: 0.95)
         ZStack {
-            ForEach(0..<3, id:\.self) { i in
-                let offset = sin(t * 0.7 + phases[i]) * size * 0.06
-                let w      = size * (0.55 + 0.15 * sin(t * 0.5 + phases[i]))
+            // Cloud base
+            CloudDrawing(size: size * 0.72)
+                .fill(fog.opacity(0.55))
+                .frame(width: size * 0.72, height: size * 0.72 * 0.54)
+                .position(x: size * 0.50, y: size * 0.36)
+            // Drifting fog lines below cloud
+            ForEach(0..<3, id: \.self) { i in
+                let drift = sin(t * 0.55 + phases[i]) * size * 0.07
+                let w     = size * (widths[i] + 0.08 * sin(t * 0.4 + phases[i]))
                 Capsule()
-                    .fill(Color(red:0.75,green:0.78,blue:0.90).opacity(0.70))
-                    .frame(width: w, height: size * 0.09)
-                    .position(x: size * 0.50 + offset, y: size * lineY[i])
+                    .fill(fog.opacity(0.65))
+                    .frame(width: w, height: size * 0.075)
+                    .position(x: size * 0.50 + drift, y: size * lineY[i])
             }
         }
     }

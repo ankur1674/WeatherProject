@@ -65,6 +65,42 @@ struct DailyWeather: Codable, Identifiable {
     let moonrise: TimeInterval?
     let moonset: TimeInterval?
     let weather: [WeatherDescription]
+    let precip_mm: Double?   // daily precipitation total — Open-Meteo + WeatherKit only
+
+    // Custom init so OWM JSON (which lacks precip_mm) decodes without error
+    init(dt: TimeInterval, sunrise: TimeInterval?, sunset: TimeInterval?,
+         temp: DailyTemp, pop: Double?, wind_speed: Double, uvi: Double,
+         humidity: Int, moon_phase: Double?, moonrise: TimeInterval?,
+         moonset: TimeInterval?, weather: [WeatherDescription],
+         precip_mm: Double? = nil) {
+        self.dt = dt; self.sunrise = sunrise; self.sunset = sunset
+        self.temp = temp; self.pop = pop; self.wind_speed = wind_speed
+        self.uvi = uvi; self.humidity = humidity; self.moon_phase = moon_phase
+        self.moonrise = moonrise; self.moonset = moonset; self.weather = weather
+        self.precip_mm = precip_mm
+    }
+
+    // Codable — decodeIfPresent for precip_mm so OWM JSON works fine
+    enum CodingKeys: String, CodingKey {
+        case dt, sunrise, sunset, temp, pop, wind_speed, uvi, humidity
+        case moon_phase, moonrise, moonset, weather, precip_mm
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dt         = try c.decode(TimeInterval.self,          forKey: .dt)
+        sunrise    = try c.decodeIfPresent(TimeInterval.self, forKey: .sunrise)
+        sunset     = try c.decodeIfPresent(TimeInterval.self, forKey: .sunset)
+        temp       = try c.decode(DailyTemp.self,             forKey: .temp)
+        pop        = try c.decodeIfPresent(Double.self,       forKey: .pop)
+        wind_speed = try c.decode(Double.self,                forKey: .wind_speed)
+        uvi        = try c.decode(Double.self,                forKey: .uvi)
+        humidity   = try c.decode(Int.self,                   forKey: .humidity)
+        moon_phase = try c.decodeIfPresent(Double.self,       forKey: .moon_phase)
+        moonrise   = try c.decodeIfPresent(TimeInterval.self, forKey: .moonrise)
+        moonset    = try c.decodeIfPresent(TimeInterval.self, forKey: .moonset)
+        weather    = try c.decode([WeatherDescription].self,  forKey: .weather)
+        precip_mm  = try c.decodeIfPresent(Double.self,       forKey: .precip_mm)
+    }
 }
 
 struct DailyTemp: Codable {
@@ -240,7 +276,8 @@ private struct OpenMeteoResponse: Decodable {
                 weather:    [WeatherDescription(
                     description: Self.wmoDescription(code),
                     icon:        Self.wmoIcon(code, isDay: true)
-                )]
+                )],
+                precip_mm:  i < src.precipitation_sum.count ? src.precipitation_sum[i] : nil
             )
         }
 
@@ -365,6 +402,8 @@ class WeatherService: ObservableObject {
     @Published var isLocating: Bool = false
     @Published var lastGPSUpdate: Date = .distantPast
     @Published var weatherSourceNote: String? = nil   // shows fallback info to user
+    @Published var isFetching:        Bool    = false
+    @Published var fetchError:        String? = nil
     @Published var myWeatherSource: String = UserDefaults.standard.string(forKey: "myWeatherSource") ?? UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
     @Published var herWeatherSource: String = UserDefaults.standard.string(forKey: "herWeatherSource") ?? UserDefaults.standard.string(forKey: "weatherSource") ?? "open_meteo"
     @Published var pendingSourcePicker: (isMe: Bool, cityName: String, lat: Double, lon: Double)? = nil
@@ -484,6 +523,8 @@ class WeatherService: ObservableObject {
         let lat2 = herLat, lon2 = herLon
 
         print("🌤 fetchAllData — myLat:\(lat1) myLon:\(lon1) herLat:\(lat2) herLon:\(lon2) myCity:\(myCity) herCity:\(herCity) src:\(myWeatherSource)")
+        isFetching = true
+        fetchError = nil
 
         // Don't fetch if coords haven't been set yet (both must be 0 to skip)
         guard !(lat1 == 0 && lon1 == 0) else {
@@ -631,10 +672,33 @@ class WeatherService: ObservableObject {
 
                 WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
             }
+            isFetching = false
         } catch {
             print("🔴 API 3.0 Fetch Failed: \(error.localizedDescription)")
             print("🔴 Full error: \(error)")
+            isFetching = false
+            fetchError = friendlyError(error)
         }
+    }
+
+    private func friendlyError(_ error: Error) -> String {
+        let msg = error.localizedDescription.lowercased()
+        if msg.contains("offline") || msg.contains("internet") || msg.contains("network") || msg.contains("connection") {
+            return "No internet connection"
+        }
+        if msg.contains("timed out") || msg.contains("timeout") {
+            return "Request timed out"
+        }
+        if msg.contains("401") || msg.contains("403") || msg.contains("unauthorized") {
+            return "API key error"
+        }
+        if msg.contains("404") {
+            return "Location not found"
+        }
+        if msg.contains("429") {
+            return "Too many requests — try again shortly"
+        }
+        return "Couldn\'t load weather"
     }
 
     // MARK: - Timezone resolver
@@ -743,7 +807,8 @@ class WeatherService: ObservableObject {
                 weather:    [WeatherDescription(
                     description: d.condition.description,
                     icon:        wkIcon(d.condition, isDaytime: true)
-                )]
+                )],
+                precip_mm:  d.precipitationAmount.converted(to: .millimeters).value
             )
         }
 
