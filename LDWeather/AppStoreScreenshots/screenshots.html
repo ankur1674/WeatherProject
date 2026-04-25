@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OurSky — App Store Screenshots</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0a0a;
+  font-family: 'Inter', -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 60px;
+  padding: 40px 20px;
+  align-items: center;
+}
+
+.slide-label {
+  color: #444;
+  font-size: 11px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  font-family: 'Inter', sans-serif;
+  margin-bottom: -50px;
+}
+
+/* SLIDE BASE — 430 × 932 (screenshot at device pixel ratio for 1290×2796) */
+.slide {
+  width: 430px;
+  height: 932px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+/* PHONE FRAME */
+.phone {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 264px;
+  height: 572px;
+  border-radius: 46px;
+  background: #080808;
+  box-shadow:
+    0 0 0 1.5px #252525,
+    0 0 0 3px #0e0e0e,
+    0 60px 120px rgba(0,0,0,0.75),
+    0 20px 40px rgba(0,0,0,0.5);
+  z-index: 10;
+}
+
+/* Side buttons */
+.phone::before {
+  content: '';
+  position: absolute;
+  left: -3.5px;
+  top: 96px;
+  width: 3px;
+  height: 32px;
+  background: #1e1e1e;
+  border-radius: 2px 0 0 2px;
+  box-shadow: 0 46px 0 #1e1e1e, 0 84px 0 #1e1e1e;
+}
+.phone::after {
+  content: '';
+  position: absolute;
+  right: -3.5px;
+  top: 136px;
+  width: 3px;
+  height: 56px;
+  background: #1e1e1e;
+  border-radius: 0 2px 2px 0;
+}
+
+.phone-screen {
+  position: absolute;
+  top: 7px; left: 7px; right: 7px; bottom: 7px;
+  border-radius: 40px;
+  overflow: hidden;
+}
+
+.di { /* Dynamic Island */
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 26px;
+  border-radius: 20px;
+  background: #000;
+  z-index: 30;
+}
+
+/* SHARED TEXT STYLES */
+.hl {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1.05;
+  letter-spacing: -0.3px;
+  text-align: center;
+  position: absolute;
+  left: 0; right: 0;
+}
+
+.sl {
+  font-family: 'Inter', sans-serif;
+  font-weight: 400;
+  color: rgba(255,255,255,0.55);
+  line-height: 1.55;
+  text-align: center;
+  position: absolute;
+  left: 36px; right: 36px;
+}
+
+.brand-tag {
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  font-size: 11px;
+  text-align: center;
+  position: absolute;
+  left: 0; right: 0;
+}
+
+/* GLASS CARD */
+.gc {
+  background: rgba(255,255,255,0.055);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 14px;
+}
+
+/* COLORS */
+/* blue: #73C7FF  rose: #FF99BF  gold: #FFD966  mint: #66F2CC  lilac: #C9A0FF */
+
+/* ═══════════════════════════════════════════
+   SLIDE 1 — HERO
+═══════════════════════════════════════════ */
+.s1 {
+  background: #03070F;
+}
+.s1-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 18% 45%, rgba(115,199,255,0.22) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 50% at 82% 45%, rgba(255,153,191,0.22) 0%, transparent 65%),
+    radial-gradient(ellipse 80% 40% at 50% 110%, rgba(115,199,255,0.1) 0%, transparent 60%),
+    linear-gradient(180deg, #03070F 0%, #050B1C 50%, #04091A 100%);
+}
+.s1-stars {
+  position: absolute; inset: 0;
+  background-image:
+    radial-gradient(1.2px 1.2px at 8% 6%, rgba(255,255,255,0.7) 0%, transparent 100%),
+    radial-gradient(1px 1px at 22% 11%, rgba(255,255,255,0.45) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 38% 4%, rgba(255,255,255,0.65) 0%, transparent 100%),
+    radial-gradient(1px 1px at 54% 9%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 67% 3%, rgba(255,255,255,0.55) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 80% 13%, rgba(255,255,255,0.6) 0%, transparent 100%),
+    radial-gradient(1px 1px at 92% 7%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 14% 22%, rgba(255,255,255,0.35) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 30% 28%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 73% 19%, rgba(255,255,255,0.45) 0%, transparent 100%),
+    radial-gradient(1px 1px at 88% 26%, rgba(255,255,255,0.35) 0%, transparent 100%),
+    radial-gradient(1px 1px at 5% 35%, rgba(255,255,255,0.3) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 95% 38%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 47% 32%, rgba(115,199,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 62% 38%, rgba(255,153,191,0.4) 0%, transparent 100%);
+}
+/* Glow orbs */
+.s1-orb-l {
+  position: absolute;
+  width: 180px; height: 180px;
+  left: -40px; top: 180px;
+  background: rgba(115,199,255,0.15);
+  border-radius: 50%;
+  filter: blur(60px);
+}
+.s1-orb-r {
+  position: absolute;
+  width: 180px; height: 180px;
+  right: -40px; top: 180px;
+  background: rgba(255,153,191,0.15);
+  border-radius: 50%;
+  filter: blur(60px);
+}
+/* Connection line decoration */
+.s1-line {
+  position: absolute;
+  top: 870px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.s1-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+.s1-dash {
+  width: 40px; height: 1px;
+  background: linear-gradient(90deg, rgba(115,199,255,0.5), rgba(255,153,191,0.5));
+}
+
+/* SLIDE 1 PHONE SCREEN — Main Dashboard */
+.s1-screen {
+  background: linear-gradient(160deg, #050C20 0%, #080F28 40%, #06122E 100%);
+  width: 100%; height: 100%;
+  position: relative;
+}
+.s1-top-bar {
+  position: absolute;
+  top: 44px; left: 16px; right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.s1-logo {
+  font-family: 'Playfair Display', serif;
+  font-weight: 700;
+  font-size: 15px;
+  color: #fff;
+  letter-spacing: 0.5px;
+}
+.s1-share-btn {
+  width: 28px; height: 28px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px;
+}
+/* Two-city split */
+.s1-split {
+  position: absolute;
+  top: 78px; left: 10px; right: 10px;
+  display: flex;
+  gap: 8px;
+}
+.s1-city-card {
+  flex: 1;
+  border-radius: 18px;
+  padding: 14px 12px;
+  position: relative;
+  overflow: hidden;
+}
+.s1-city-l {
+  background: linear-gradient(135deg, rgba(115,199,255,0.18) 0%, rgba(115,199,255,0.06) 100%);
+  border: 1px solid rgba(115,199,255,0.2);
+}
+.s1-city-r {
+  background: linear-gradient(135deg, rgba(255,153,191,0.18) 0%, rgba(255,153,191,0.06) 100%);
+  border: 1px solid rgba(255,153,191,0.2);
+}
+.s1-person-name {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+.s1-city-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.7);
+  margin-bottom: 12px;
+}
+.s1-weather-icon {
+  font-size: 36px;
+  line-height: 1;
+  margin-bottom: 8px;
+  display: block;
+}
+.s1-temp {
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1;
+}
+.s1-feels {
+  font-size: 9px;
+  color: rgba(255,255,255,0.45);
+  margin-top: 3px;
+}
+.s1-condition {
+  font-size: 10px;
+  color: rgba(255,255,255,0.6);
+  margin-top: 4px;
+}
+
+/* Bottom data pills */
+.s1-pills {
+  position: absolute;
+  bottom: 24px; left: 10px; right: 10px;
+  display: flex;
+  gap: 6px;
+}
+.s1-pill {
+  flex: 1;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.s1-pill-label {
+  font-size: 7.5px;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 3px;
+}
+.s1-pill-val {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.85);
+  display: block;
+}
+
+/* Sun arc area */
+.s1-arc-area {
+  position: absolute;
+  top: 320px; left: 10px; right: 10px;
+  height: 90px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 10px;
+}
+
+/* ═══════════════════════════════════════════
+   SLIDE 2 — DATA COMPARISON
+═══════════════════════════════════════════ */
+.s2 {
+  background: #030810;
+}
+.s2-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 20%, rgba(115,199,255,0.14) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 10% 70%, rgba(115,199,255,0.08) 0%, transparent 60%),
+    linear-gradient(180deg, #030810 0%, #050B1C 100%);
+}
+.s2-screen {
+  background: linear-gradient(165deg, #050B1E 0%, #070E24 100%);
+  width: 100%; height: 100%;
+  position: relative;
+  padding: 48px 12px 12px;
+}
+.s2-section-title {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.35);
+  margin-bottom: 8px;
+  padding-left: 4px;
+}
+.s2-card {
+  background: rgba(255,255,255,0.055);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 7px;
+}
+.s2-card-header {
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.5);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.s2-compare-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.s2-val {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  min-width: 50px;
+}
+.s2-val-r { text-align: right; }
+.s2-bar-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.08);
+  position: relative;
+  overflow: hidden;
+}
+.s2-bar-fill-l {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  background: linear-gradient(90deg, #73C7FF, rgba(115,199,255,0.3));
+  border-radius: 3px;
+}
+.s2-bar-fill-r {
+  position: absolute;
+  right: 0; top: 0; bottom: 0;
+  background: linear-gradient(270deg, #FF99BF, rgba(255,153,191,0.3));
+  border-radius: 3px;
+}
+.s2-name-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.s2-name {
+  font-size: 8.5px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 0.5px;
+}
+.s2-delta {
+  font-size: 9px;
+  font-weight: 600;
+  background: linear-gradient(90deg, #73C7FF, #FF99BF);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-align: center;
+  margin-top: 6px;
+}
+.s2-pills-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.s2-mini-pill {
+  flex: 1;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 8px 8px;
+}
+.s2-mini-label {
+  font-size: 8px;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.s2-mini-vals {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.s2-mini-v {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+}
+
+/* ═══════════════════════════════════════════
+   SLIDE 3 — AI VIBE CHECK
+═══════════════════════════════════════════ */
+.s3 {
+  background: #050312;
+}
+.s3-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 30%, rgba(201,160,255,0.16) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 40% at 15% 60%, rgba(115,199,255,0.1) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 85% 60%, rgba(255,153,191,0.1) 0%, transparent 60%),
+    linear-gradient(180deg, #050312 0%, #060514 100%);
+}
+.s3-orb {
+  position: absolute;
+  width: 220px; height: 220px;
+  top: 60px; left: 50%; transform: translateX(-50%);
+  background: rgba(201,160,255,0.1);
+  border-radius: 50%;
+  filter: blur(80px);
+}
+.s3-screen {
+  background: linear-gradient(160deg, #080614 0%, #0A0820 100%);
+  width: 100%; height: 100%;
+  position: relative;
+  padding: 48px 12px 14px;
+}
+.s3-vc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.s3-vc-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.5);
+}
+.s3-spark {
+  font-size: 14px;
+}
+.s3-outfit-row {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.s3-outfit-pill {
+  flex: 1;
+  border-radius: 12px;
+  padding: 10px 10px;
+}
+.s3-outfit-l {
+  background: rgba(115,199,255,0.12);
+  border: 1px solid rgba(115,199,255,0.22);
+}
+.s3-outfit-r {
+  background: rgba(255,153,191,0.12);
+  border: 1px solid rgba(255,153,191,0.22);
+}
+.s3-outfit-icon {
+  font-size: 20px;
+  display: block;
+  margin-bottom: 4px;
+}
+.s3-outfit-who {
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+.s3-outfit-text {
+  font-size: 9.5px;
+  color: rgba(255,255,255,0.65);
+  line-height: 1.3;
+}
+.s3-msg-card {
+  background: rgba(201,160,255,0.08);
+  border: 1px solid rgba(201,160,255,0.18);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 10px;
+  position: relative;
+}
+.s3-quote-mark {
+  position: absolute;
+  top: 8px; left: 12px;
+  font-size: 30px;
+  color: rgba(201,160,255,0.2);
+  font-family: Georgia, serif;
+  line-height: 1;
+}
+.s3-msg-text {
+  font-size: 11px;
+  color: rgba(255,255,255,0.8);
+  line-height: 1.6;
+  padding-top: 6px;
+  font-style: italic;
+}
+.s3-btns {
+  display: flex;
+  gap: 7px;
+}
+.s3-btn {
+  flex: 1;
+  border-radius: 12px;
+  padding: 11px 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.s3-btn-ft {
+  background: linear-gradient(135deg, rgba(115,199,255,0.25), rgba(115,199,255,0.1));
+  border: 1px solid rgba(115,199,255,0.3);
+  color: #73C7FF;
+}
+.s3-btn-msg {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.7);
+}
+
+/* ═══════════════════════════════════════════
+   SLIDE 4 — FORECAST
+═══════════════════════════════════════════ */
+.s4 {
+  background: #030C0E;
+}
+.s4-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 15%, rgba(102,242,204,0.12) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 35% at 10% 50%, rgba(115,199,255,0.08) 0%, transparent 60%),
+    linear-gradient(180deg, #030C0E 0%, #040E12 100%);
+}
+.s4-screen {
+  background: linear-gradient(165deg, #040E12 0%, #060F14 100%);
+  width: 100%; height: 100%;
+  position: relative;
+  padding: 48px 12px 10px;
+}
+.s4-sec {
+  margin-bottom: 8px;
+}
+.s4-sec-title {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.35);
+  margin-bottom: 8px;
+  padding-left: 2px;
+}
+/* Hourly scroll */
+.s4-hourly-scroll {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+}
+.s4-hour-bubble {
+  min-width: 44px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px;
+  padding: 8px 4px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.s4-hour-time {
+  font-size: 8px;
+  color: rgba(255,255,255,0.4);
+  margin-bottom: 5px;
+  display: block;
+}
+.s4-hour-icon { font-size: 16px; display: block; margin-bottom: 4px; }
+.s4-hour-temp {
+  font-size: 10px;
+  font-weight: 600;
+  color: #73C7FF;
+  display: block;
+  margin-bottom: 2px;
+}
+.s4-hour-temp-r {
+  color: #FF99BF;
+}
+.s4-divider {
+  height: 1px;
+  background: rgba(255,255,255,0.06);
+  margin: 10px 0;
+}
+/* 5-day rows */
+.s4-day-row {
+  display: flex;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.s4-day-row:last-child { border-bottom: none; }
+.s4-day-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.7);
+  width: 32px;
+}
+.s4-day-icons {
+  display: flex;
+  gap: 2px;
+  font-size: 13px;
+  margin: 0 8px;
+  width: 38px;
+}
+.s4-day-temps {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.s4-day-temp-l {
+  font-size: 12px;
+  font-weight: 600;
+  color: #73C7FF;
+}
+.s4-day-sep {
+  font-size: 9px;
+  color: rgba(255,255,255,0.25);
+}
+.s4-day-temp-r {
+  font-size: 12px;
+  font-weight: 600;
+  color: #FF99BF;
+}
+
+/* ═══════════════════════════════════════════
+   SLIDE 5 — MOON PHASE
+═══════════════════════════════════════════ */
+.s5 {
+  background: #020408;
+}
+.s5-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 50% 30%, rgba(115,199,255,0.08) 0%, transparent 65%),
+    linear-gradient(180deg, #020408 0%, #030610 100%);
+}
+.s5-stars {
+  position: absolute; inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 8%, rgba(255,255,255,0.8) 0%, transparent 100%),
+    radial-gradient(1px 1px at 28% 4%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(2px 2px at 45% 12%, rgba(255,255,255,0.7) 0%, transparent 100%),
+    radial-gradient(1px 1px at 60% 6%, rgba(255,255,255,0.45) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 75% 9%, rgba(255,255,255,0.65) 0%, transparent 100%),
+    radial-gradient(1px 1px at 88% 4%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 7% 18%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 35% 22%, rgba(255,255,255,0.55) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 55% 16%, rgba(255,255,255,0.45) 0%, transparent 100%),
+    radial-gradient(1px 1px at 82% 20%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 20% 32%, rgba(200,220,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 70% 28%, rgba(200,220,255,0.4) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 93% 35%, rgba(255,255,255,0.55) 0%, transparent 100%),
+    radial-gradient(1px 1px at 5% 42%, rgba(255,255,255,0.35) 0%, transparent 100%),
+    radial-gradient(1px 1px at 40% 40%, rgba(255,255,255,0.3) 0%, transparent 100%);
+}
+.s5-moon-glow {
+  position: absolute;
+  width: 260px; height: 260px;
+  top: 80px; left: 50%; transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(255,245,200,0.06) 0%, transparent 70%);
+  border-radius: 50%;
+}
+.s5-screen {
+  background: linear-gradient(160deg, #03060E 0%, #040812 100%);
+  width: 100%; height: 100%;
+  position: relative;
+  padding: 48px 12px 14px;
+}
+/* Moon arc SVG area */
+.s5-moon-arc {
+  width: 100%;
+  height: 100px;
+  margin-bottom: 10px;
+}
+.s5-moon-card {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 7px;
+}
+.s5-moon-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.s5-moon-icon { font-size: 36px; }
+.s5-moon-info-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 2px;
+}
+.s5-moon-info-sub {
+  font-size: 10px;
+  color: rgba(255,255,255,0.5);
+}
+.s5-moon-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.s5-stat {
+  background: rgba(255,255,255,0.04);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.s5-stat-label {
+  font-size: 8px;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.s5-stat-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.9);
+}
+.s5-phase-bar {
+  margin-top: 10px;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.s5-phase-fill {
+  height: 100%;
+  width: 92%;
+  background: linear-gradient(90deg, rgba(255,245,180,0.3), rgba(255,245,180,0.8));
+  border-radius: 2px;
+}
+.s5-phase-label {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.s5-phase-text {
+  font-size: 8px;
+  color: rgba(255,255,255,0.35);
+}
+
+/* ═══════════════════════════════════════════
+   SLIDE 6 — PERSONALIZATION
+═══════════════════════════════════════════ */
+.s6 {
+  background: #050408;
+}
+.s6-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 50% 40% at 20% 40%, rgba(115,199,255,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 80% 40%, rgba(255,153,191,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 30% at 50% 70%, rgba(201,160,255,0.08) 0%, transparent 60%),
+    linear-gradient(180deg, #050408 0%, #06050C 100%);
+}
+.s6-color-orbs {
+  position: absolute;
+  top: 60px; left: 0; right: 0;
+  height: 300px;
+}
+.s6-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+}
+.s6-screen {
+  background: linear-gradient(165deg, #080610 0%, #090812 100%);
+  width: 100%; height: 100%;
+  position: relative;
+  padding: 48px 12px 14px;
+}
+.s6-people-section {
+  margin-bottom: 8px;
+}
+.s6-section-title {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.35);
+  margin-bottom: 8px;
+  padding-left: 2px;
+}
+.s6-person-row {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px;
+  padding: 12px 12px;
+  margin-bottom: 7px;
+}
+.s6-person-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.s6-avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.s6-person-name-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.s6-color-dots {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.s6-color-dot {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.s6-dot-selected {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px transparent;
+  outline: 2px solid rgba(255,255,255,0.4);
+  outline-offset: 2px;
+}
+.s6-prefs-section {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.s6-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.s6-pref-row:last-child { border-bottom: none; }
+.s6-pref-label {
+  font-size: 11px;
+  color: rgba(255,255,255,0.7);
+}
+.s6-pref-val {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.4);
+}
+.s6-toggle {
+  width: 36px; height: 20px;
+  border-radius: 10px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+}
+.s6-toggle-on {
+  background: #73C7FF;
+  justify-content: flex-end;
+}
+.s6-toggle-off {
+  background: rgba(255,255,255,0.12);
+  justify-content: flex-start;
+}
+.s6-toggle-knob {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+
+/* ═══════════════════════════════════════════
+   SLIDE 7 — WIDGETS & LIVE ACTIVITY
+═══════════════════════════════════════════ */
+.s7 {
+  background: #020509;
+}
+.s7-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 20%, rgba(115,199,255,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 35% at 20% 70%, rgba(255,153,191,0.08) 0%, transparent 55%),
+    linear-gradient(180deg, #020509 0%, #030710 100%);
+}
+.s7-screen {
+  background: linear-gradient(160deg, #03080F 0%, #040A14 100%);
+  width: 100%; height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+/* Dynamic Island with live content */
+.s7-di-content {
+  position: absolute;
+  top: 13px; left: 50%;
+  transform: translateX(-50%);
+  background: #000;
+  border-radius: 20px;
+  height: 26px;
+  width: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 30;
+}
+.s7-di-text {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.85);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.s7-di-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+}
+
+/* Home screen wallpaper inside phone */
+.s7-wallpaper {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(165deg, #04090F 0%, #050C1C 50%, #030810 100%);
+}
+.s7-wallpaper-blur {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 30% 40%, rgba(115,199,255,0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 35% at 70% 60%, rgba(255,153,191,0.06) 0%, transparent 55%);
+}
+
+/* Widget */
+.s7-widget-area {
+  position: absolute;
+  top: 55px;
+  left: 14px; right: 14px;
+}
+.s7-widget {
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 20px;
+  padding: 14px 14px;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+.s7-widget-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.s7-widget-logo {
+  font-family: 'Playfair Display', serif;
+  font-weight: 700;
+  font-size: 12px;
+  color: rgba(255,255,255,0.7);
+  letter-spacing: 0.5px;
+}
+.s7-widget-refresh {
+  font-size: 8px;
+  color: rgba(255,255,255,0.3);
+}
+.s7-widget-cities {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.s7-widget-city {
+  background: rgba(255,255,255,0.05);
+  border-radius: 12px;
+  padding: 10px 10px;
+}
+.s7-wc-name {
+  font-size: 8.5px;
+  font-weight: 600;
+  margin-bottom: 2px;
+  letter-spacing: 0.5px;
+}
+.s7-wc-city {
+  font-size: 8px;
+  color: rgba(255,255,255,0.45);
+  margin-bottom: 8px;
+}
+.s7-wc-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.s7-wc-icon { font-size: 18px; }
+.s7-wc-temp {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+.s7-wc-meta {
+  margin-top: 6px;
+  display: flex;
+  gap: 6px;
+}
+.s7-wc-meta-item {
+  font-size: 8px;
+  color: rgba(255,255,255,0.4);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Small widget preview */
+.s7-small-widget-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.s7-small-widget {
+  flex: 1;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 14px;
+  padding: 10px;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.s7-sw-label {
+  font-size: 8px;
+  color: rgba(255,255,255,0.4);
+  font-weight: 600;
+}
+.s7-sw-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.s7-sw-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.s7-sw-temp {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* App icons row */
+.s7-app-row {
+  position: absolute;
+  bottom: 20px;
+  left: 14px; right: 14px;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.s7-app-icon {
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1a2a4a, #0d1a30);
+  border: 1px solid rgba(115,199,255,0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+}
+
+/* ═══════════════════════════════════════════
+   EXPORT INSTRUCTIONS
+═══════════════════════════════════════════ */
+.instructions {
+  color: #666;
+  font-size: 12px;
+  line-height: 1.7;
+  max-width: 430px;
+  padding: 20px;
+  border: 1px solid #222;
+  border-radius: 8px;
+  text-align: center;
+}
+.instructions strong { color: #888; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ SLIDE 1 — HERO ═══════════ -->
+<p class="slide-label">Slide 01 — Hero</p>
+<div class="slide s1">
+  <div class="s1-bg"></div>
+  <div class="s1-stars"></div>
+  <div class="s1-orb-l"></div>
+  <div class="s1-orb-r"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <div class="s1-screen">
+        <!-- Dynamic Island -->
+        <div class="di" style="width:80px;"></div>
+        <!-- Top bar -->
+        <div class="s1-top-bar">
+          <div class="s1-logo" style="background:linear-gradient(90deg,#73C7FF,#FF99BF);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">OurSky</div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <div style="width:7px;height:7px;border-radius:50%;background:#66F2CC;box-shadow:0 0 6px rgba(102,242,204,0.6);"></div>
+            <div style="font-size:8px;color:rgba(255,255,255,0.4);">Connected</div>
+          </div>
+          <div class="s1-share-btn">⬆</div>
+        </div>
+        <!-- Split cities -->
+        <div class="s1-split">
+          <div class="s1-city-card s1-city-l">
+            <div class="s1-person-name" style="color:#73C7FF;">Ankur</div>
+            <div class="s1-city-name">New York</div>
+            <span class="s1-weather-icon">☀️</span>
+            <div class="s1-temp" style="color:#73C7FF;">72°F</div>
+            <div class="s1-feels">Feels like 69°</div>
+            <div class="s1-condition">Clear & Sunny</div>
+          </div>
+          <div class="s1-city-card s1-city-r">
+            <div class="s1-person-name" style="color:#FF99BF;">Priya</div>
+            <div class="s1-city-name">London</div>
+            <span class="s1-weather-icon">🌧️</span>
+            <div class="s1-temp" style="color:#FF99BF;">58°F</div>
+            <div class="s1-feels">Feels like 54°</div>
+            <div class="s1-condition">Light Rain</div>
+          </div>
+        </div>
+        <!-- Arc area placeholder -->
+        <div class="s1-arc-area" style="top:285px;">
+          <svg width="100%" height="80" viewBox="0 0 230 80">
+            <path d="M 15 70 Q 115 -10 215 70" fill="none" stroke="rgba(255,215,80,0.25)" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <circle cx="77" cy="32" r="8" fill="rgba(255,215,80,0.7)" filter="url(#glow)"/>
+            <circle cx="153" cy="32" r="5" fill="rgba(255,200,80,0.4)"/>
+            <text x="15" y="78" font-size="8" fill="rgba(255,255,255,0.3)" font-family="Inter">Sunrise</text>
+            <text x="185" y="78" font-size="8" fill="rgba(255,255,255,0.3)" font-family="Inter">Sunset</text>
+            <defs>
+              <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+          </svg>
+        </div>
+        <!-- Pills -->
+        <div class="s1-pills" style="bottom:14px;">
+          <div class="s1-pill">
+            <span class="s1-pill-label">AQI</span>
+            <span class="s1-pill-val" style="color:#66F2CC;">Good</span>
+          </div>
+          <div class="s1-pill">
+            <span class="s1-pill-label">UV</span>
+            <span class="s1-pill-val" style="color:#FFD966;">7</span>
+          </div>
+          <div class="s1-pill">
+            <span class="s1-pill-label">Rain</span>
+            <span class="s1-pill-val">5%</span>
+          </div>
+          <div class="s1-pill">
+            <span class="s1-pill-label">Rain</span>
+            <span class="s1-pill-val" style="color:#FF99BF;">70%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Marketing copy -->
+  <div class="hl" style="top:664px;font-size:38px;padding:0 24px;">Two Cities.<br><em style="font-style:italic;">One Heart.</em></div>
+  <div class="sl" style="top:772px;font-size:15px;">Share the sky with someone you love, no matter the distance.</div>
+
+  <!-- Brand + connection line -->
+  <div style="position:absolute;bottom:32px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div style="width:28px;height:1px;background:linear-gradient(90deg,transparent,rgba(115,199,255,0.5));"></div>
+      <div class="brand-tag" style="position:static;color:rgba(255,255,255,0.3);font-size:10px;">OurSky</div>
+      <div style="width:28px;height:1px;background:linear-gradient(90deg,rgba(255,153,191,0.5),transparent);"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ SLIDE 2 — DATA COMPARISON ═══════════ -->
+<p class="slide-label">Slide 02 — Weather Data</p>
+<div class="slide s2">
+  <div class="s2-bg"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <div class="s2-screen">
+        <div class="di" style="width:80px;"></div>
+        <div style="height:4px;"></div>
+        <div class="s2-section-title">Weather Comparison</div>
+
+        <!-- Temperature card -->
+        <div class="s2-card">
+          <div class="s2-card-header">🌡 Temperature</div>
+          <div class="s2-compare-row">
+            <div class="s2-val" style="color:#73C7FF;">72°F</div>
+            <div class="s2-bar-track">
+              <div class="s2-bar-fill-l" style="width:75%;"></div>
+              <div class="s2-bar-fill-r" style="width:50%;"></div>
+            </div>
+            <div class="s2-val s2-val-r" style="color:#FF99BF;">58°F</div>
+          </div>
+          <div class="s2-name-row">
+            <span class="s2-name" style="color:rgba(115,199,255,0.6);">Ankur · NYC</span>
+            <span class="s2-name" style="color:rgba(255,153,191,0.6);">Priya · LDN</span>
+          </div>
+          <div class="s2-delta">+14°F warmer on Ankur's side</div>
+        </div>
+
+        <!-- Rain card -->
+        <div class="s2-card">
+          <div class="s2-card-header">🌧 Rain Probability</div>
+          <div class="s2-compare-row">
+            <div class="s2-val" style="color:#73C7FF;font-size:16px;">5%</div>
+            <div class="s2-bar-track">
+              <div class="s2-bar-fill-l" style="width:8%;"></div>
+              <div class="s2-bar-fill-r" style="width:70%;"></div>
+            </div>
+            <div class="s2-val s2-val-r" style="color:#FF99BF;font-size:16px;">70%</div>
+          </div>
+          <div class="s2-name-row">
+            <span class="s2-name" style="color:rgba(115,199,255,0.6);">Sunny skies</span>
+            <span class="s2-name" style="color:rgba(255,153,191,0.6);">Bring an umbrella</span>
+          </div>
+        </div>
+
+        <!-- Wind card -->
+        <div class="s2-card">
+          <div class="s2-card-header">💨 Wind Speed</div>
+          <div class="s2-compare-row">
+            <div class="s2-val" style="color:#73C7FF;font-size:14px;">8 mph</div>
+            <div class="s2-bar-track">
+              <div class="s2-bar-fill-l" style="width:25%;"></div>
+              <div class="s2-bar-fill-r" style="width:50%;"></div>
+            </div>
+            <div class="s2-val s2-val-r" style="color:#FF99BF;font-size:14px;">15 mph</div>
+          </div>
+        </div>
+
+        <!-- Mini pills -->
+        <div class="s2-pills-row">
+          <div class="s2-mini-pill">
+            <div class="s2-mini-label">☀️ UV Index</div>
+            <div class="s2-mini-vals">
+              <span class="s2-mini-v" style="color:#FFD966;">7</span>
+              <span style="font-size:8px;color:rgba(255,255,255,0.2);">·</span>
+              <span class="s2-mini-v" style="color:#FFD966;">3</span>
+            </div>
+          </div>
+          <div class="s2-mini-pill">
+            <div class="s2-mini-label">💧 Humidity</div>
+            <div class="s2-mini-vals">
+              <span class="s2-mini-v">42%</span>
+              <span style="font-size:8px;color:rgba(255,255,255,0.2);">·</span>
+              <span class="s2-mini-v">78%</span>
+            </div>
+          </div>
+          <div class="s2-mini-pill">
+            <div class="s2-mini-label">🌿 AQI</div>
+            <div class="s2-mini-vals">
+              <span class="s2-mini-v" style="color:#66F2CC;">Good</span>
+              <span style="font-size:8px;color:rgba(255,255,255,0.2);">·</span>
+              <span class="s2-mini-v" style="color:#FFD966;">Mod</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy -->
+  <div class="hl" style="top:664px;font-size:34px;padding:0 28px;">Every Detail,<br><em>Side by Side</em></div>
+  <div class="sl" style="top:762px;font-size:14px;">Real-time weather data for both of you — temperature, rain, wind, UV, humidity, and air quality.</div>
+  <div class="brand-tag" style="bottom:32px;color:rgba(255,255,255,0.22);">OurSky</div>
+</div>
+
+<!-- ═══════════ SLIDE 3 — AI VIBE CHECK ═══════════ -->
+<p class="slide-label">Slide 03 — AI Vibe Check</p>
+<div class="slide s3">
+  <div class="s3-bg"></div>
+  <div class="s3-orb"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <div class="s3-screen">
+        <div class="di" style="width:80px;"></div>
+        <div style="height:4px;"></div>
+
+        <div class="s3-vc-header">
+          <div class="s3-vc-title">Vibe Check</div>
+          <div class="s3-spark">✨</div>
+        </div>
+
+        <!-- Outfit suggestions -->
+        <div class="s3-outfit-row">
+          <div class="s3-outfit-pill s3-outfit-l">
+            <span class="s3-outfit-icon">👕</span>
+            <div class="s3-outfit-who" style="color:#73C7FF;">Ankur</div>
+            <div class="s3-outfit-text">Light layers &amp; sunscreen</div>
+          </div>
+          <div class="s3-outfit-pill s3-outfit-r">
+            <span class="s3-outfit-icon">☔</span>
+            <div class="s3-outfit-who" style="color:#FF99BF;">Priya</div>
+            <div class="s3-outfit-text">Raincoat &amp; waterproof boots</div>
+          </div>
+        </div>
+
+        <!-- AI Message -->
+        <div class="s3-msg-card">
+          <div class="s3-quote-mark">"</div>
+          <div class="s3-msg-text">The sun is shining for Ankur in New York while Priya's got classic London drizzle. Maybe schedule a FaceTime — he can bask while you stay warm and cozy. ☀️🌧️</div>
+        </div>
+
+        <!-- Refresh indicator -->
+        <div style="display:flex;align-items:center;gap:5px;margin-bottom:10px;padding-left:2px;">
+          <div style="width:6px;height:6px;border-radius:50%;background:rgba(201,160,255,0.6);"></div>
+          <div style="font-size:8px;color:rgba(255,255,255,0.3);">AI-generated · Updated just now</div>
+        </div>
+
+        <!-- Action buttons -->
+        <div class="s3-btns">
+          <div class="s3-btn s3-btn-ft">
+            <span>📱</span>FaceTime
+          </div>
+          <div class="s3-btn s3-btn-msg">
+            <span>💬</span>Message
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy -->
+  <div class="hl" style="top:660px;font-size:34px;padding:0 24px;">The Sky Has<br><em>Something to Say</em></div>
+  <div class="sl" style="top:760px;font-size:14px;">AI-crafted messages that read the weather mood — for both of you, every time it changes.</div>
+  <div class="brand-tag" style="bottom:32px;color:rgba(201,160,255,0.3);">OurSky</div>
+</div>
+
+<!-- ═══════════ SLIDE 4 — FORECAST ═══════════ -->
+<p class="slide-label">Slide 04 — Full Forecast</p>
+<div class="slide s4">
+  <div class="s4-bg"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <div class="s4-screen">
+        <div class="di" style="width:80px;"></div>
+        <div style="height:4px;"></div>
+
+        <!-- Hourly -->
+        <div class="s4-sec">
+          <div class="s4-sec-title">Hourly Forecast</div>
+          <div class="s4-hourly-scroll">
+            <div class="s4-hour-bubble" style="border-color:rgba(115,199,255,0.2);">
+              <span class="s4-hour-time">8 AM</span>
+              <span class="s4-hour-icon">☀️</span>
+              <span class="s4-hour-temp">72°</span>
+              <span class="s4-hour-temp s4-hour-temp-r">58°</span>
+            </div>
+            <div class="s4-hour-bubble">
+              <span class="s4-hour-time">10 AM</span>
+              <span class="s4-hour-icon">☀️</span>
+              <span class="s4-hour-temp">74°</span>
+              <span class="s4-hour-temp s4-hour-temp-r">56°</span>
+            </div>
+            <div class="s4-hour-bubble">
+              <span class="s4-hour-time">12 PM</span>
+              <span class="s4-hour-icon">⛅</span>
+              <span class="s4-hour-temp">76°</span>
+              <span class="s4-hour-temp s4-hour-temp-r">59°</span>
+            </div>
+            <div class="s4-hour-bubble">
+              <span class="s4-hour-time">2 PM</span>
+              <span class="s4-hour-icon">🌤</span>
+              <span class="s4-hour-temp">75°</span>
+              <span class="s4-hour-temp s4-hour-temp-r">61°</span>
+            </div>
+            <div class="s4-hour-bubble">
+              <span class="s4-hour-time">4 PM</span>
+              <span class="s4-hour-icon">☀️</span>
+              <span class="s4-hour-temp">73°</span>
+              <span class="s4-hour-temp s4-hour-temp-r">60°</span>
+            </div>
+          </div>
+          <!-- Legend -->
+          <div style="display:flex;gap:12px;margin-top:6px;padding-left:4px;">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <div style="width:8px;height:8px;border-radius:2px;background:#73C7FF;opacity:0.7;"></div>
+              <span style="font-size:8px;color:rgba(255,255,255,0.35);">Ankur</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <div style="width:8px;height:8px;border-radius:2px;background:#FF99BF;opacity:0.7;"></div>
+              <span style="font-size:8px;color:rgba(255,255,255,0.35);">Priya</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="s4-divider"></div>
+
+        <!-- 5-day -->
+        <div class="s4-sec">
+          <div class="s4-sec-title">5-Day Forecast</div>
+          <div class="s4-day-row">
+            <div class="s4-day-name">Mon</div>
+            <div class="s4-day-icons"><span>☀️</span><span>🌧️</span></div>
+            <div class="s4-day-temps">
+              <span class="s4-day-temp-l">74°</span>
+              <span class="s4-day-sep">/</span>
+              <span class="s4-day-temp-r">58°</span>
+            </div>
+          </div>
+          <div class="s4-day-row">
+            <div class="s4-day-name">Tue</div>
+            <div class="s4-day-icons"><span>⛅</span><span>🌦️</span></div>
+            <div class="s4-day-temps">
+              <span class="s4-day-temp-l">68°</span>
+              <span class="s4-day-sep">/</span>
+              <span class="s4-day-temp-r">61°</span>
+            </div>
+          </div>
+          <div class="s4-day-row">
+            <div class="s4-day-name">Wed</div>
+            <div class="s4-day-icons"><span>🌤</span><span>☁️</span></div>
+            <div class="s4-day-temps">
+              <span class="s4-day-temp-l">71°</span>
+              <span class="s4-day-sep">/</span>
+              <span class="s4-day-temp-r">59°</span>
+            </div>
+          </div>
+          <div class="s4-day-row">
+            <div class="s4-day-name">Thu</div>
+            <div class="s4-day-icons"><span>☀️</span><span>⛅</span></div>
+            <div class="s4-day-temps">
+              <span class="s4-day-temp-l">76°</span>
+              <span class="s4-day-sep">/</span>
+              <span class="s4-day-temp-r">63°</span>
+            </div>
+          </div>
+          <div class="s4-day-row">
+            <div class="s4-day-name">Fri</div>
+            <div class="s4-day-icons"><span>🌩</span><span>☀️</span></div>
+            <div class="s4-day-temps">
+              <span class="s4-day-temp-l">65°</span>
+              <span class="s4-day-sep">/</span>
+              <span class="s4-day-temp-r">65°</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy -->
+  <div class="hl" style="top:664px;font-size:38px;padding:0 28px;">See What's<br><em>Coming</em></div>
+  <div class="sl" style="top:764px;font-size:14px;">Hourly and 5-day forecasts compared for both cities. Always know what the day holds.</div>
+  <div class="brand-tag" style="bottom:32px;color:rgba(102,242,204,0.25);">OurSky</div>
+</div>
+
+<!-- ═══════════ SLIDE 5 — MOON PHASE ═══════════ -->
+<p class="slide-label">Slide 05 — Moon & Cosmos</p>
+<div class="slide s5">
+  <div class="s5-bg"></div>
+  <div class="s5-stars"></div>
+  <div class="s5-moon-glow"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <div class="s5-screen">
+        <div class="di" style="width:80px;"></div>
+        <div style="height:4px;"></div>
+
+        <!-- Section label -->
+        <div style="font-size:9px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,0.35);margin-bottom:8px;padding-left:2px;">Moon Phase</div>
+
+        <!-- Moon arc SVG -->
+        <div class="s5-moon-arc">
+          <svg width="100%" height="100" viewBox="0 0 240 100">
+            <!-- Arc track -->
+            <path d="M 20 90 Q 120 -20 220 90" fill="none" stroke="rgba(255,245,180,0.12)" stroke-width="2"/>
+            <!-- Arc progress -->
+            <path d="M 20 90 Q 120 -20 210 85" fill="none" stroke="rgba(255,245,180,0.5)" stroke-width="2" stroke-linecap="round" stroke-dasharray="280" stroke-dashoffset="20"/>
+            <!-- Moon position marker -->
+            <circle cx="205" cy="82" r="3" fill="rgba(255,245,180,0.8)"/>
+            <!-- Glow -->
+            <circle cx="120" cy="14" r="20" fill="rgba(255,245,180,0.06)"/>
+            <!-- Full moon icon position -->
+            <text x="106" y="21" font-size="20" text-anchor="middle">🌕</text>
+            <!-- Labels -->
+            <text x="20" y="100" font-size="8" fill="rgba(255,255,255,0.3)" text-anchor="middle" font-family="Inter">New</text>
+            <text x="220" y="100" font-size="8" fill="rgba(255,255,255,0.3)" text-anchor="middle" font-family="Inter">Full</text>
+          </svg>
+        </div>
+
+        <!-- Moon main card -->
+        <div class="s5-moon-card">
+          <div class="s5-moon-main">
+            <div class="s5-moon-icon">🌖</div>
+            <div>
+              <div class="s5-moon-info-title">Waning Gibbous</div>
+              <div class="s5-moon-info-sub">92% Illuminated</div>
+            </div>
+          </div>
+          <!-- Stats grid -->
+          <div class="s5-moon-stats">
+            <div class="s5-stat">
+              <div class="s5-stat-label">Moonrise</div>
+              <div class="s5-stat-value">8:12 PM</div>
+            </div>
+            <div class="s5-stat">
+              <div class="s5-stat-label">Moonset</div>
+              <div class="s5-stat-value">6:47 AM</div>
+            </div>
+            <div class="s5-stat">
+              <div class="s5-stat-label">Next Full Moon</div>
+              <div class="s5-stat-value">May 12</div>
+            </div>
+            <div class="s5-stat">
+              <div class="s5-stat-label">Next New Moon</div>
+              <div class="s5-stat-value">May 27</div>
+            </div>
+          </div>
+          <!-- Phase progress bar -->
+          <div class="s5-phase-bar" style="margin-top:12px;">
+            <div class="s5-phase-fill"></div>
+          </div>
+          <div class="s5-phase-label">
+            <span class="s5-phase-text">🌑 New Moon</span>
+            <span class="s5-phase-text" style="color:rgba(255,245,180,0.5);">Waning 92%</span>
+            <span class="s5-phase-text">🌕 Full</span>
+          </div>
+        </div>
+
+        <!-- Sun arc summary -->
+        <div style="background:rgba(255,200,60,0.07);border:1px solid rgba(255,200,60,0.15);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="text-align:center;">
+            <div style="font-size:8px;color:rgba(255,255,255,0.4);letter-spacing:1px;text-transform:uppercase;margin-bottom:2px;">Sunrise</div>
+            <div style="font-size:12px;font-weight:600;color:#FFD966;">6:02 AM</div>
+          </div>
+          <div style="font-size:16px;">☀️</div>
+          <div style="flex:1;height:1px;background:linear-gradient(90deg,rgba(255,215,80,0.3),rgba(255,215,80,0.5),rgba(255,215,80,0.3));margin:0 8px;"></div>
+          <div style="font-size:16px;">🌇</div>
+          <div style="text-align:center;">
+            <div style="font-size:8px;color:rgba(255,255,255,0.4);letter-spacing:1px;text-transform:uppercase;margin-bottom:2px;">Sunset</div>
+            <div style="font-size:12px;font-weight:600;color:#FFD966;">7:48 PM</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy -->
+  <div class="hl" style="top:664px;font-size:36px;padding:0 24px;">Share the<br><em>Same Moon</em></div>
+  <div class="sl" style="top:762px;font-size:14px;">Lunar phases, sun arcs, moonrise times — because the sky connects you, even apart.</div>
+  <div class="brand-tag" style="bottom:32px;color:rgba(255,245,180,0.25);">OurSky</div>
+</div>
+
+<!-- ═══════════ SLIDE 6 — PERSONALIZATION ═══════════ -->
+<p class="slide-label">Slide 06 — Make It Yours</p>
+<div class="slide s6">
+  <div class="s6-bg"></div>
+  <!-- Floating color orbs in background -->
+  <div style="position:absolute;width:80px;height:80px;border-radius:50%;background:rgba(115,199,255,0.18);filter:blur(35px);top:120px;left:20px;"></div>
+  <div style="position:absolute;width:80px;height:80px;border-radius:50%;background:rgba(255,153,191,0.18);filter:blur(35px);top:120px;right:20px;"></div>
+  <div style="position:absolute;width:60px;height:60px;border-radius:50%;background:rgba(201,160,255,0.15);filter:blur(30px);top:220px;left:160px;"></div>
+  <div style="position:absolute;width:60px;height:60px;border-radius:50%;background:rgba(102,242,204,0.12);filter:blur(30px);top:300px;right:40px;"></div>
+  <div style="position:absolute;width:60px;height:60px;border-radius:50%;background:rgba(255,215,80,0.12);filter:blur(30px);top:340px;left:30px;"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <div class="s6-screen">
+        <div class="di" style="width:80px;"></div>
+        <div style="height:4px;"></div>
+
+        <!-- People & Colors section -->
+        <div class="s6-people-section">
+          <div class="s6-section-title">People &amp; Colors</div>
+
+          <!-- Person 1: Ankur -->
+          <div class="s6-person-row">
+            <div class="s6-person-top">
+              <div class="s6-avatar" style="background:rgba(115,199,255,0.2);border:1px solid rgba(115,199,255,0.3);">👤</div>
+              <div class="s6-person-name-text" style="color:#73C7FF;">Ankur</div>
+            </div>
+            <div class="s6-color-dots">
+              <div class="s6-color-dot s6-dot-selected" style="background:#73C7FF;outline-color:rgba(115,199,255,0.6);"></div>
+              <div class="s6-color-dot" style="background:#FF99BF;"></div>
+              <div class="s6-color-dot" style="background:#66F2CC;"></div>
+              <div class="s6-color-dot" style="background:#FFD966;"></div>
+              <div class="s6-color-dot" style="background:#C9A0FF;"></div>
+              <div class="s6-color-dot" style="background:#FF8066;"></div>
+            </div>
+          </div>
+
+          <!-- Person 2: Priya -->
+          <div class="s6-person-row">
+            <div class="s6-person-top">
+              <div class="s6-avatar" style="background:rgba(255,153,191,0.2);border:1px solid rgba(255,153,191,0.3);">👤</div>
+              <div class="s6-person-name-text" style="color:#FF99BF;">Priya</div>
+            </div>
+            <div class="s6-color-dots">
+              <div class="s6-color-dot" style="background:#73C7FF;"></div>
+              <div class="s6-color-dot s6-dot-selected" style="background:#FF99BF;outline-color:rgba(255,153,191,0.6);"></div>
+              <div class="s6-color-dot" style="background:#66F2CC;"></div>
+              <div class="s6-color-dot" style="background:#FFD966;"></div>
+              <div class="s6-color-dot" style="background:#C9A0FF;"></div>
+              <div class="s6-color-dot" style="background:#FF8066;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Preferences -->
+        <div class="s6-section-title" style="margin-top:4px;">Preferences</div>
+        <div class="s6-prefs-section">
+          <div class="s6-pref-row">
+            <span class="s6-pref-label">Temperature Unit</span>
+            <span class="s6-pref-val">Fahrenheit (°F)</span>
+          </div>
+          <div class="s6-pref-row">
+            <span class="s6-pref-label">Weather Source</span>
+            <span class="s6-pref-val">WeatherKit ✦</span>
+          </div>
+          <div class="s6-pref-row">
+            <span class="s6-pref-label">Live Activity</span>
+            <div class="s6-toggle s6-toggle-on"><div class="s6-toggle-knob"></div></div>
+          </div>
+          <div class="s6-pref-row">
+            <span class="s6-pref-label">Morning Alert</span>
+            <span class="s6-pref-val">8:00 AM</span>
+          </div>
+          <div class="s6-pref-row">
+            <span class="s6-pref-label">Same Weather Notify</span>
+            <div class="s6-toggle s6-toggle-on"><div class="s6-toggle-knob"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy -->
+  <div class="hl" style="top:664px;font-size:40px;padding:0 28px;"><em>Make It</em><br>Yours</div>
+  <div class="sl" style="top:762px;font-size:14px;">Choose your colors, set your names, and customize every detail to feel like it was made just for the two of you.</div>
+  <div class="brand-tag" style="bottom:32px;color:rgba(255,255,255,0.2);">OurSky</div>
+</div>
+
+<!-- ═══════════ SLIDE 7 — WIDGETS & LIVE ACTIVITY ═══════════ -->
+<p class="slide-label">Slide 07 — Always Connected</p>
+<div class="slide s7">
+  <div class="s7-bg"></div>
+
+  <!-- Phone -->
+  <div class="phone" style="top:54px;">
+    <div class="phone-screen">
+      <!-- Wallpaper -->
+      <div class="s7-wallpaper"></div>
+      <div class="s7-wallpaper-blur"></div>
+
+      <!-- Dynamic Island with live content -->
+      <div class="s7-di-content">
+        <div class="s7-di-text">
+          <span>☀️</span>
+          <span style="color:#73C7FF;">72°</span>
+          <div class="s7-di-dot" style="background:rgba(255,255,255,0.3);"></div>
+          <div class="s7-di-dot" style="background:rgba(255,255,255,0.3);"></div>
+          <div class="s7-di-dot" style="background:rgba(255,255,255,0.3);"></div>
+          <span>🌧️</span>
+          <span style="color:#FF99BF;">58°</span>
+        </div>
+      </div>
+
+      <!-- Widget area -->
+      <div class="s7-widget-area">
+        <!-- Large widget -->
+        <div class="s7-widget">
+          <div class="s7-widget-top">
+            <div class="s7-widget-logo" style="background:linear-gradient(90deg,#73C7FF,#FF99BF);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">OurSky</div>
+            <div class="s7-widget-refresh">Live ●</div>
+          </div>
+          <div class="s7-widget-cities">
+            <div class="s7-widget-city" style="border:1px solid rgba(115,199,255,0.15);">
+              <div class="s7-wc-name" style="color:#73C7FF;">Ankur</div>
+              <div class="s7-wc-city">New York</div>
+              <div class="s7-wc-main">
+                <span class="s7-wc-icon">☀️</span>
+                <span class="s7-wc-temp">72°F</span>
+              </div>
+              <div class="s7-wc-meta">
+                <span class="s7-wc-meta-item">💧 5%</span>
+                <span class="s7-wc-meta-item">💨 8mph</span>
+              </div>
+            </div>
+            <div class="s7-widget-city" style="border:1px solid rgba(255,153,191,0.15);">
+              <div class="s7-wc-name" style="color:#FF99BF;">Priya</div>
+              <div class="s7-wc-city">London</div>
+              <div class="s7-wc-main">
+                <span class="s7-wc-icon">🌧️</span>
+                <span class="s7-wc-temp">58°F</span>
+              </div>
+              <div class="s7-wc-meta">
+                <span class="s7-wc-meta-item">💧 70%</span>
+                <span class="s7-wc-meta-item">💨 15mph</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Small widgets row -->
+        <div class="s7-small-widget-row">
+          <div class="s7-small-widget">
+            <div class="s7-sw-label">OURSKY</div>
+            <div class="s7-sw-content">
+              <div class="s7-sw-row">☀️ <span class="s7-sw-temp" style="color:#73C7FF;">72°</span></div>
+              <div class="s7-sw-row">🌧️ <span class="s7-sw-temp" style="color:#FF99BF;">58°</span></div>
+            </div>
+          </div>
+          <div class="s7-small-widget">
+            <div class="s7-sw-label">RAIN</div>
+            <div class="s7-sw-content">
+              <div class="s7-sw-row" style="color:#73C7FF;font-size:11px;">NYC 5%</div>
+              <div class="s7-sw-row" style="color:#FF99BF;font-size:11px;">LDN 70%</div>
+            </div>
+          </div>
+          <div class="s7-small-widget">
+            <div class="s7-sw-label">WIND</div>
+            <div class="s7-sw-content">
+              <div class="s7-sw-row" style="color:#73C7FF;font-size:11px;">8 mph</div>
+              <div class="s7-sw-row" style="color:#FF99BF;font-size:11px;">15 mph</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- App icons row at bottom -->
+      <div class="s7-app-row">
+        <div class="s7-app-icon">🌤</div>
+        <div class="s7-app-icon" style="background:linear-gradient(135deg,#1a1030,#0d0820);border-color:rgba(201,160,255,0.2);">📱</div>
+        <div class="s7-app-icon" style="background:linear-gradient(135deg,#1a2810,#0d1a08);border-color:rgba(102,242,204,0.15);">📷</div>
+        <div class="s7-app-icon" style="background:linear-gradient(135deg,#2a1a10,#1a0d08);border-color:rgba(255,153,100,0.15);">🎵</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy -->
+  <div class="hl" style="top:664px;font-size:36px;padding:0 24px;">Always<br><em>Connected</em></div>
+  <div class="sl" style="top:754px;font-size:14px;">Live Activity on your Dynamic Island, Home Screen widgets, and morning weather alerts. Your love, woven into your day.</div>
+  <div class="brand-tag" style="bottom:32px;color:rgba(255,255,255,0.2);">OurSky</div>
+</div>
+
+<!-- Instructions -->
+<div class="instructions">
+  <strong>How to export App Store screenshots:</strong><br><br>
+  Open this file in Chrome or Safari. Right-click each slide → "Inspect" → Device toolbar → set to 430×932.<br><br>
+  Or use: <strong>⌘+Shift+4</strong> to screenshot each 430×932 slide individually.<br><br>
+  For 3× resolution (required for App Store): Use Chrome DevTools → Capture screenshot at device pixel ratio 3 → outputs 1290×2796 px.<br><br>
+  <strong>App Store sizes:</strong> iPhone 6.9" = 1320×2868 · iPhone 6.7" = 1290×2796 · Google Play = 1080×1920+
+</div>
+
+</body>
+</html>

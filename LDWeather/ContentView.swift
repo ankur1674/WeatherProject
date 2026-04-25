@@ -280,7 +280,6 @@ struct DashboardView: View {
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: weatherService.myWeather != nil)
             }
             .refreshable {
-                aiService.clearMessages()
                 await weatherService.fetchAllData()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 if let myW = weatherService.myWeather, let herW = weatherService.herWeather {
@@ -297,8 +296,7 @@ struct DashboardView: View {
                         herHumidity: herW.daily.first?.humidity ?? 0,
                         myWind:      Int(myW.current.wind_speed),
                         herWind:     Int(herW.current.wind_speed),
-                        isImperial:  useImperial,
-                        forceRefresh: true
+                        isImperial:  useImperial
                     )
                 }
             }
@@ -2081,7 +2079,7 @@ struct DayCardView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: activeMetric)
                 .frame(height: 18)
 
-            // Precipitation total — only on rain metric, only when available
+            // Precipitation total — rain metric only, when available
             if activeMetric == .rain, let mm = daily.precip_mm, mm > 0 {
                 Text(mm < 1 ? "<1mm" : "\(Int(mm.rounded()))mm")
                     .font(.system(size: 8, weight: .semibold, design: .rounded))
@@ -2117,38 +2115,25 @@ struct DayDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-
-    // Filter hourly data to hours belonging to this calendar day in the location timezone
-    private func hoursForDay(_ hourly: [HourlyWeather], offset: Int) -> [HourlyWeather] {
+    // Filter hourly to correct calendar day per person
+    private func hoursForDay(_ hourly: [HourlyWeather], dailyDt: TimeInterval, offset: Int) -> [HourlyWeather] {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: offset) ?? .current
-        // Find the start of this day in local time (midnight local)
-        let localDayDate = Date(timeIntervalSince1970: myDaily.dt)
-        guard let dayStart = cal.dateInterval(of: .day, for: localDayDate)?.start,
-              let dayEnd   = cal.dateInterval(of: .day, for: localDayDate)?.end else {
-            return []
-        }
-        return hourly.filter { h in
-            let hDate = Date(timeIntervalSince1970: h.dt)
-            return hDate >= dayStart && hDate < dayEnd
+        let dayDate = Date(timeIntervalSince1970: dailyDt)
+        guard let dayStart = cal.dateInterval(of: .day, for: dayDate)?.start,
+              let dayEnd   = cal.dateInterval(of: .day, for: dayDate)?.end else { return [] }
+        return hourly.filter {
+            let d = Date(timeIntervalSince1970: $0.dt)
+            return d >= dayStart && d < dayEnd
         }
     }
 
-    private var myHours:  [HourlyWeather] { hoursForDay(myHourly,  offset: myOffset) }
-    private var herHours: [HourlyWeather] { hoursForDay(herHourly, offset: herOffset) }
+    private var myHours:  [HourlyWeather] { hoursForDay(myHourly,  dailyDt: myDaily.dt,  offset: myOffset) }
+    private var herHours: [HourlyWeather] { hoursForDay(herHourly, dailyDt: herDaily.dt, offset: herOffset) }
 
-    private func hourLabel(_ h: HourlyWeather, offset: Int) -> String {
-        Fmt.haLabel(unix: h.dt, tz: offset)
-    }
+    private func fmtTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
+    private func fmtWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371))mph" : "\(Int(s))km/h" }
 
-    private func fmtTemp(_ t: Double) -> String {
-        useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°"
-    }
-    private func fmtWind(_ s: Double) -> String {
-        useImperial ? "\(Int(s * 0.621371))mph" : "\(Int(s))km/h"
-    }
-
-    // Day title
     private var dayTitle: String {
         if isToday { return "Today" }
         let f = DateFormatter()
@@ -2157,255 +2142,412 @@ struct DayDetailSheet: View {
         return f.string(from: Date(timeIntervalSince1970: myDaily.dt + Double(myOffset)))
     }
 
-    // Summary stats for header
-    @ViewBuilder
-    private func summaryLine(_ daily: DailyWeather, accent: Color) -> some View {
-        let high = fmtTemp(daily.temp.max)
-        let low  = fmtTemp(daily.temp.min)
-        let pop  = Int((daily.pop ?? 0) * 100)
-        let desc = daily.weather.first?.description.capitalized ?? ""
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(high) / \(low)")
-                .font(.system(size: 22, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
-            Text(desc)
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundColor(accent)
-            if pop > 0 {
-                Text("\(pop)% chance of rain")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.45))
-            }
+    private var storyLine: String {
+        let myPop  = Int((myDaily.pop  ?? 0) * 100)
+        let herPop = Int((herDaily.pop ?? 0) * 100)
+        let myHi   = Int(myDaily.temp.max)
+        let herHi  = Int(herDaily.temp.max)
+        let diff   = abs(myHi - herHi)
+        let myDesc  = myDaily.weather.first?.description.lowercased()  ?? ""
+        let herDesc = herDaily.weather.first?.description.lowercased() ?? ""
+        if myPop > 50 && herPop > 50  { return "You\'re both getting rained on today. Perfect excuse for a long call. ☔️" }
+        if myPop > 50 && herPop < 20  { return "\(myName) has rain while \(partnerName) gets the sunshine. Send them a photo. ☀️" }
+        if herPop > 50 && myPop < 20  { return "\(partnerName) is stuck in the rain while \(myName) enjoys clear skies. Check in. 🌧" }
+        if diff >= 10 {
+            let warmer = myHi > herHi ? myName : partnerName
+            return "\(warmer) has it \(diff)° warmer today. Hard to imagine the same weather. 🌡"
         }
+        if myDesc.contains("clear") && herDesc.contains("clear") { return "Clear skies for both of you. Wish you could share it. ✨" }
+        if diff <= 3 { return "Almost the same weather today — you\'re closer than you think. 💕" }
+        return "Different skies, same thought. 💭"
     }
+
+    // Sky gradient colors from actual weather icons
+    private var myTopColor:    Color { getSkyColor(for: myDaily.weather.first?.icon  ?? "01d", isTop: true) }
+    private var herTopColor:   Color { getSkyColor(for: herDaily.weather.first?.icon ?? "01d", isTop: true) }
 
     var body: some View {
         ZStack {
-            Color(red: 0.06, green: 0.07, blue: 0.16)
-                .ignoresSafeArea()
-
+            Color(red: 0.06, green: 0.07, blue: 0.16).ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
 
-                    // ── Header ────────────────────────────────────────────
-                    VStack(spacing: 20) {
-                        // Day title
-                        HStack {
-                            Text(dayTitle.uppercased())
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white.opacity(0.5))
-                                .tracking(1.5)
-                            Spacer()
-                            Button(action: { dismiss() }) {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.4))
-                                    .padding(10)
-                                    .background(Color.white.opacity(0.08))
-                                    .clipShape(Circle())
+                    // ── HERO: real sky gradient + glowing temps ───────────
+                    ZStack(alignment: .top) {
+                        // Sky background — stretches behind VStack content
+                        LinearGradient(
+                            colors: [myTopColor.opacity(0.85), Color(red:0.06,green:0.07,blue:0.16).opacity(0.3), herTopColor.opacity(0.85)],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                        LinearGradient(
+                            colors: [Color.clear, Color(red:0.06,green:0.07,blue:0.16)],
+                            startPoint: .init(x: 0.5, y: 0.45), endPoint: .bottom
+                        )
+                        VStack(spacing: 0) {
+                            // Top bar
+                            HStack {
+                                Text(isToday ? "TODAY" : dayTitle.uppercased())
+                                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.45))
+                                    .tracking(1.5)
+                                Spacer()
+                                Button(action: { dismiss() }) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white.opacity(0.4))
+                                        .padding(9)
+                                        .background(Color.white.opacity(0.08))
+                                        .clipShape(Circle())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        }
+                            .padding(.horizontal, 24)
+                            .padding(.top, 36)
 
-                        // Two-column summary
-                        HStack(alignment: .top, spacing: 0) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(myName.uppercased())
-                                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                    .foregroundColor(myAccent)
-                                summaryLine(myDaily, accent: myAccent)
+                            // Two-city comparison
+                            HStack(alignment: .center, spacing: 0) {
+                                // My side
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(myName.uppercased())
+                                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                        .foregroundColor(myAccent)
+                                    Image(systemName: getWeatherIcon(for: myDaily.weather.first?.icon ?? "01d"))
+                                        .font(.system(size: 32, weight: .light))
+                                        .foregroundColor(myAccent)
+                                        .frame(height: 40)
+                                    Text(fmtTemp(myDaily.temp.max))
+                                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                        .shadow(color: myAccent.opacity(0.6), radius: 20, x: 0, y: 0)
+                                    Text("Low \(fmtTemp(myDaily.temp.min))")
+                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.35))
+                                    Text(myDaily.weather.first?.description.capitalized ?? "")
+                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .foregroundColor(myAccent)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                // Heart divider
+                                VStack(spacing: 5) {
+                                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 28)
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 8))
+                                        .foregroundColor(.white.opacity(0.12))
+                                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 28)
+                                }
+                                .frame(width: 24)
+
+                                // Her side
+                                VStack(alignment: .trailing, spacing: 5) {
+                                    Text(partnerName.uppercased())
+                                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                        .foregroundColor(partnerAccent)
+                                    Image(systemName: getWeatherIcon(for: herDaily.weather.first?.icon ?? "01d"))
+                                        .font(.system(size: 32, weight: .light))
+                                        .foregroundColor(partnerAccent)
+                                        .frame(height: 40)
+                                    Text(fmtTemp(herDaily.temp.max))
+                                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                        .shadow(color: partnerAccent.opacity(0.6), radius: 20, x: 0, y: 0)
+                                    Text("Low \(fmtTemp(herDaily.temp.min))")
+                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.35))
+                                    Text(herDaily.weather.first?.description.capitalized ?? "")
+                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .foregroundColor(partnerAccent)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Rectangle()
-                                .fill(Color.white.opacity(0.07))
-                                .frame(width: 1, height: 70)
-
-                            VStack(alignment: .trailing, spacing: 3) {
-                                Text(partnerName.uppercased())
-                                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                    .foregroundColor(partnerAccent)
-                                summaryLine(herDaily, accent: partnerAccent)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 16)
+                            .padding(.bottom, 24)
                         }
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 28)
-                    .padding(.bottom, 24)
 
-                    // ── Hourly timeline ───────────────────────────────────
-                    HourlyTimelineView(
-                        myHours: myHours, herHours: herHours,
-                        myOffset: myOffset, herOffset: herOffset,
-                        myName: myName, partnerName: partnerName,
-                        myAccent: myAccent, partnerAccent: partnerAccent,
-                        useImperial: useImperial
-                    )
-                    .padding(.bottom, 40)
+                    // ── STORY LINE ────────────────────────────────────────
+                    Text(storyLine)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineSpacing(4)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 16)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.white.opacity(0.02))
+                        .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .top)
+                        .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .bottom)
+
+                    // ── METRIC TILES ──────────────────────────────────────
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        metricTile(label: "RAIN",     my: "\(Int((myDaily.pop ?? 0) * 100))%",      her: "\(Int((herDaily.pop ?? 0) * 100))%")
+                        metricTile(label: "WIND",     my: fmtWind(myDaily.wind_speed),               her: fmtWind(herDaily.wind_speed))
+                        metricTile(label: "HUMIDITY", my: "\(myDaily.humidity)%",                   her: "\(herDaily.humidity)%")
+                        metricTile(label: "UV INDEX", my: String(format: "%.0f", myDaily.uvi),        her: String(format: "%.0f", herDaily.uvi))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 14)
+
+                    // ── HOURLY ────────────────────────────────────────────
+                    if !myHours.isEmpty || !herHours.isEmpty {
+                        HStack {
+                            Image(systemName: "clock")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.white.opacity(0.25))
+                            Text("HOURLY")
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                                .tracking(1.5)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
+                        .padding(.bottom, 6)
+
+                        DayHourBands(
+                            myHours: myHours, herHours: herHours,
+                            myOffset: myOffset, herOffset: herOffset,
+                            myAccent: myAccent, partnerAccent: partnerAccent,
+                            useImperial: useImperial
+                        )
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "calendar.badge.clock")
+                                .font(.system(size: 28, weight: .light))
+                                .foregroundColor(.white.opacity(0.15))
+                            Text("No hourly data for this day")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 36)
+                    }
+
+                    Spacer().frame(height: 40)
                 }
             }
         }
     }
+
+    @ViewBuilder
+    private func metricTile(label: String, my: String, her: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label)
+                .font(.system(size: 8, weight: .heavy, design: .rounded))
+                .foregroundColor(.white.opacity(0.22))
+                .tracking(0.8)
+            HStack(spacing: 6) {
+                Text(my)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(myAccent)
+                Text("vs")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.2))
+                Text(her)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(partnerAccent)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.04))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
 }
 
-// MARK: - HOURLY TIMELINE VIEW
-// Clean scrollable hour-by-hour rows — one per person, no charts
-struct HourlyTimelineView: View {
+// MARK: - DAY HOUR BANDS
+// Thin split bands — icon · temp · wind spread across each half
+fileprivate struct DayHourBands: View {
     let myHours:      [HourlyWeather]
     let herHours:     [HourlyWeather]
     let myOffset:     Int
     let herOffset:    Int
-    let myName:       String
-    let partnerName:  String
     let myAccent:     Color
     let partnerAccent: Color
     let useImperial:  Bool
 
-    private func fmtTemp(_ t: Double) -> String {
-        useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°"
+    private let groups: [(name: String, range: ClosedRange<Int>)] = [
+        (name: "LATE NIGHT", range: 0...5),
+        (name: "MORNING",    range: 6...11),
+        (name: "AFTERNOON",  range: 12...17),
+        (name: "EVENING",    range: 18...21),
+        (name: "NIGHT",      range: 22...23),
+    ]
+
+    private func fmtTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
+    private func fmtWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371))mph" : "\(Int(s))km/h" }
+    private func popStr(_ p: Double?) -> String? {
+        let v = Int((p ?? 0) * 100)
+        return v >= 5 ? "\(v)%" : nil
     }
-    private func fmtWind(_ s: Double) -> String {
-        useImperial ? "\(Int(s * 0.621371))" : "\(Int(s))"
+
+    // Pair by UTC hour key, then deduplicate by display hour to avoid same-label duplicates
+    private var slots: [(my: HourlyWeather?, her: HourlyWeather?, dt: TimeInterval)] {
+        func key(_ dt: TimeInterval) -> TimeInterval { floor(dt / 3600) * 3600 }
+        let myMap  = Dictionary(uniqueKeysWithValues: myHours.map  { (key($0.dt), $0) })
+        let herMap = Dictionary(uniqueKeysWithValues: herHours.map { (key($0.dt), $0) })
+        let allPaired = Set(myMap.keys).union(herMap.keys).sorted().map { k in
+            (my: myMap[k], her: herMap[k], dt: k)
+        }
+        // Deduplicate by display hour — keep the slot where BOTH people have data if possible
+        var seen = Set<Int>()
+        var result: [(my: HourlyWeather?, her: HourlyWeather?, dt: TimeInterval)] = []
+        for slot in allPaired {
+            let h = localHour(slot.dt)
+            if seen.contains(h) {
+                // Prefer merging: if this slot fills in a nil from the last
+                if let last = result.last, last.dt != slot.dt {
+                    let merged = (
+                        my:  last.my  ?? slot.my,
+                        her: last.her ?? slot.her,
+                        dt:  last.dt
+                    )
+                    result[result.count - 1] = merged
+                }
+                continue
+            }
+            seen.insert(h)
+            result.append(slot)
+        }
+        return result
     }
-    private func windUnit() -> String {
-        useImperial ? "mph" : "km/h"
+
+    private func localHour(_ dt: TimeInterval) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: myOffset) ?? .current
+        return cal.component(.hour, from: Date(timeIntervalSince1970: dt))
     }
-    private func popStr(_ pop: Double?) -> String {
-        let p = Int((pop ?? 0) * 100)
-        return p == 0 ? "" : "\(p)%"
+
+    private func timeLabel(_ dt: TimeInterval) -> String {
+        Fmt.haLabel(unix: dt, tz: myOffset)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if myHours.isEmpty && herHours.isEmpty {
-                // No hourly data — beyond 48hr window
-                VStack(spacing: 12) {
-                    Image(systemName: "calendar.badge.clock")
-                        .font(.system(size: 28))
-                        .foregroundColor(.white.opacity(0.2))
-                    Text("Hourly data not available")
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.3))
-                    Text("Hourly forecasts cover the next 48 hours")
-                        .font(.system(size: 11, design: .rounded))
-                        .foregroundColor(.white.opacity(0.2))
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
-                .padding(.horizontal, 24)
-            } else {
-                // Column headers
-                HStack(spacing: 0) {
-                    Text("HOUR")
-                        .frame(width: 52, alignment: .leading)
-                    Text("")
-                        .frame(width: 28)
-                    Text("TEMP")
-                        .frame(maxWidth: .infinity)
-                    Text("FEEL")
-                        .frame(maxWidth: .infinity)
-                    Text("WIND")
-                        .frame(maxWidth: .infinity)
-                    Text("RAIN")
-                        .frame(maxWidth: .infinity)
-                }
-                .font(.system(size: 8, weight: .heavy, design: .rounded))
-                .foregroundColor(.white.opacity(0.2))
-                .tracking(0.8)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+        VStack(spacing: 0) {
+            ForEach(groups, id: \.name) { group in
+                let groupSlots = slots.filter { group.range.contains(localHour($0.dt)) }
+                if !groupSlots.isEmpty {
+                    // Group header
+                    HStack {
+                        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5)
+                        Text("— \(group.name) —")
+                            .font(.system(size: 8, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white.opacity(0.18))
+                            .tracking(0.8)
+                            .fixedSize()
+                        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
 
-                Divider().background(Color.white.opacity(0.06)).padding(.horizontal, 20)
+                    ForEach(Array(groupSlots.enumerated()), id: \.offset) { i, slot in
+                        HStack(spacing: 0) {
+                            // Time
+                            Text(timeLabel(slot.dt))
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                                .monospacedDigit()
+                                .frame(width: 36, alignment: .leading)
+                                .padding(.leading, 14)
 
-                if !myHours.isEmpty {
-                    personRows(hours: myHours, offset: myOffset,
-                               name: myName, accent: myAccent)
-                }
-                if !myHours.isEmpty && !herHours.isEmpty {
-                    Divider()
-                        .background(Color.white.opacity(0.06))
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 4)
-                }
-                if !herHours.isEmpty {
-                    personRows(hours: herHours, offset: herOffset,
-                               name: partnerName, accent: partnerAccent)
+                            // My band: icon · temp · wind (spread)
+                            HStack(spacing: 0) {
+                                Image(systemName: getWeatherIcon(for: slot.my?.weather.first?.icon ?? "01d"))
+                                    .font(.system(size: 13))
+                                    .foregroundColor(myAccent.opacity(0.9))
+                                Spacer()
+                                Text(fmtTemp(slot.my?.temp ?? 0))
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                                    .foregroundColor(myAccent)
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(fmtWind(slot.my?.wind_speed ?? 0))
+                                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                                        .foregroundColor(myAccent.opacity(0.5))
+                                    if let pop = popStr(slot.my?.pop) {
+                                        Text(pop)
+                                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                                            .foregroundColor(myAccent.opacity(0.75))
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 7)
+                            .frame(maxWidth: .infinity)
+                            .background(myAccent.opacity(0.07))
+                            .overlay(
+                                Rectangle().fill(myAccent.opacity(0.28)).frame(width: 1.5),
+                                alignment: .leading
+                            )
+                            .overlay(
+                                Rectangle().fill(myAccent.opacity(0.1)).frame(height: 0.5),
+                                alignment: .top
+                            )
+                            .overlay(
+                                Rectangle().fill(myAccent.opacity(0.1)).frame(height: 0.5),
+                                alignment: .bottom
+                            )
+
+
+                            // Hairline separator
+                            Rectangle()
+                                .fill(Color(red: 0.06, green: 0.07, blue: 0.16))
+                                .frame(width: 2)
+
+                            // Her band: wind · temp · icon (mirror)
+                            HStack(spacing: 0) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(fmtWind(slot.her?.wind_speed ?? 0))
+                                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                                        .foregroundColor(partnerAccent.opacity(0.5))
+                                    if let pop = popStr(slot.her?.pop) {
+                                        Text(pop)
+                                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                                            .foregroundColor(partnerAccent.opacity(0.75))
+                                    }
+                                }
+                                Spacer()
+                                Text(fmtTemp(slot.her?.temp ?? 0))
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                                    .foregroundColor(partnerAccent)
+                                Spacer()
+                                Image(systemName: getWeatherIcon(for: slot.her?.weather.first?.icon ?? "01d"))
+                                    .font(.system(size: 13))
+                                    .foregroundColor(partnerAccent.opacity(0.9))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 7)
+                            .frame(maxWidth: .infinity)
+                            .background(partnerAccent.opacity(0.07))
+                            .overlay(
+                                Rectangle().fill(partnerAccent.opacity(0.28)).frame(width: 1.5),
+                                alignment: .trailing
+                            )
+                            .overlay(
+                                Rectangle().fill(partnerAccent.opacity(0.1)).frame(height: 0.5),
+                                alignment: .top
+                            )
+                            .overlay(
+                                Rectangle().fill(partnerAccent.opacity(0.1)).frame(height: 0.5),
+                                alignment: .bottom
+                            )
+                            .padding(.trailing, 14)
+                        }
+
+                        if i < groupSlots.count - 1 {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.03))
+                                .frame(height: 0.5)
+                                .padding(.horizontal, 50)
+                        }
+                    }
                 }
             }
         }
-    }
-
-    @ViewBuilder
-    private func personRows(hours: [HourlyWeather], offset: Int,
-                             name: String, accent: Color) -> some View {
-        // Name label
-        Text(name.uppercased())
-            .font(.system(size: 9, weight: .heavy, design: .rounded))
-            .foregroundColor(accent)
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-
-        ForEach(Array(hours.enumerated()), id: \.offset) { i, h in
-            let isNow = i == 0
-            HStack(spacing: 0) {
-                // Hour
-                Text(Fmt.haLabel(unix: h.dt, tz: offset))
-                    .font(.system(size: 12, weight: isNow ? .bold : .medium, design: .rounded))
-                    .foregroundColor(isNow ? accent : .white.opacity(0.4))
-                    .frame(width: 52, alignment: .leading)
-
-                // Icon
-                Image(systemName: getWeatherIcon(for: h.weather.first?.icon ?? "01d"))
-                    .font(.system(size: 14))
-                    .foregroundColor(accent.opacity(isNow ? 1 : 0.5))
-                    .frame(width: 28)
-
-                // Temp
-                Text(fmtTemp(h.temp))
-                    .font(.system(size: 13, weight: isNow ? .bold : .regular, design: .rounded))
-                    .foregroundColor(isNow ? .white : .white.opacity(0.7))
-                    .frame(maxWidth: .infinity)
-
-                // Feels like
-                Text(fmtTemp(h.feels_like))
-                    .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
-                    .frame(maxWidth: .infinity)
-
-                // Wind
-                Text(fmtWind(h.wind_speed))
-                    .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(isNow ? 0.7 : 0.4))
-                    .frame(maxWidth: .infinity)
-
-                // Rain chance
-                let pop = popStr(h.pop)
-                Text(pop.isEmpty ? "—" : pop)
-                    .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundColor(pop.isEmpty ? .white.opacity(0.15) : .skyBlue)
-                    .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 9)
-            .background(isNow ? accent.opacity(0.06) : Color.clear)
-
-            if i < hours.count - 1 {
-                Divider()
-                    .background(Color.white.opacity(0.04))
-                    .padding(.leading, 20)
-            }
-        }
-
-        // Wind unit footnote
-        Text("Wind in \(windUnit()). Feels = apparent temperature.")
-            .font(.system(size: 9, weight: .medium, design: .rounded))
-            .foregroundColor(.white.opacity(0.18))
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
     }
 }
 

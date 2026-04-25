@@ -65,9 +65,8 @@ struct DailyWeather: Codable, Identifiable {
     let moonrise: TimeInterval?
     let moonset: TimeInterval?
     let weather: [WeatherDescription]
-    let precip_mm: Double?   // daily precipitation total — Open-Meteo + WeatherKit only
+    let precip_mm: Double?
 
-    // Custom init so OWM JSON (which lacks precip_mm) decodes without error
     init(dt: TimeInterval, sunrise: TimeInterval?, sunset: TimeInterval?,
          temp: DailyTemp, pop: Double?, wind_speed: Double, uvi: Double,
          humidity: Int, moon_phase: Double?, moonrise: TimeInterval?,
@@ -80,7 +79,6 @@ struct DailyWeather: Codable, Identifiable {
         self.precip_mm = precip_mm
     }
 
-    // Codable — decodeIfPresent for precip_mm so OWM JSON works fine
     enum CodingKeys: String, CodingKey {
         case dt, sunrise, sunset, temp, pop, wind_speed, uvi, humidity
         case moon_phase, moonrise, moonset, weather, precip_mm
@@ -245,7 +243,7 @@ private struct OpenMeteoResponse: Decodable {
                 )]
             )
         }
-        let hourlyWeather = Array(allHourly.prefix(48))
+        let hourlyWeather = Array(allHourly.prefix(168))
 
         // Build daily — use GFS override if provided, else fall back to self.daily
         guard let src = dailyOverride ?? daily else {
@@ -400,6 +398,7 @@ class WeatherService: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     @Published var locationDenied: Bool = false
     @Published var isLocating: Bool = false
+    var manualGPSTap: Bool = false   // set true on manual tap so removeDuplicates lets it through
     @Published var lastGPSUpdate: Date = .distantPast
     @Published var weatherSourceNote: String? = nil   // shows fallback info to user
     @Published var isFetching:        Bool    = false
@@ -423,24 +422,30 @@ class WeatherService: ObservableObject {
         // Reset isLocating spinner if GPS fails (location publishes nil)
         locationManager.$location
             .filter { $0 == nil }
-            .sink { [weak self] _ in self?.isLocating = false }
+            .sink { [weak self] _ in
+                self?.isLocating = false
+                self?.manualGPSTap = false
+            }
             .store(in: &cancellables)
 
         // Subscribe to GPS updates → reverse geocode → update myLat/myLon → fetch weather
         locationCancellable = locationManager.$location
-            .compactMap { $0 }                       // ignore nil
-            .removeDuplicates { prev, curr in
-                // Ignore updates less than 200m from the previous fix — prevents
-                // multiple rapid fetches when iOS delivers a cached location
-                // followed by a fresh one a few seconds later
-                prev.distance(from: curr) < 200
+            .compactMap { $0 }
+            .removeDuplicates { [weak self] prev, curr in
+                // Skip duplicates UNLESS it was a manual tap — that should always go through
+                guard let self else { return false }
+                if self.manualGPSTap {
+                    self.manualGPSTap = false   // consume the flag
+                    return false                 // always allow manual tap through
+                }
+                // Passive update: suppress if within 200m (prevents double-fetch on launch)
+                return prev.distance(from: curr) < 200
             }
             .sink { [weak self] newLocation in
                 guard let self else { return }
                 let coord = newLocation.coordinate
                 self.myLat = coord.latitude
                 self.myLon = coord.longitude
-                self.isLocating = false
                 self.lastGPSUpdate = Date()
 
                 // Persist raw coords so next cold-launch has them
@@ -473,9 +478,10 @@ class WeatherService: ObservableObject {
                     }
                 }
 
-                // Kick off weather fetch
+                // Kick off weather fetch — isLocating resets when fetch completes
                 Task { @MainActor in
                     await self.fetchAllData()
+                    self.isLocating = false   // reset AFTER fetch, not before
                 }
             }
 
@@ -497,6 +503,7 @@ class WeatherService: ObservableObject {
     /// Convenience wrapper so UI code doesn't need to reach into locationManager
     func requestLocationPermission() {
         isLocating = true
+        manualGPSTap = true
         locationManager.requestLocation()
     }
 
@@ -675,7 +682,6 @@ class WeatherService: ObservableObject {
             isFetching = false
         } catch {
             print("🔴 API 3.0 Fetch Failed: \(error.localizedDescription)")
-            print("🔴 Full error: \(error)")
             isFetching = false
             fetchError = friendlyError(error)
         }
@@ -683,21 +689,11 @@ class WeatherService: ObservableObject {
 
     private func friendlyError(_ error: Error) -> String {
         let msg = error.localizedDescription.lowercased()
-        if msg.contains("offline") || msg.contains("internet") || msg.contains("network") || msg.contains("connection") {
-            return "No internet connection"
-        }
-        if msg.contains("timed out") || msg.contains("timeout") {
-            return "Request timed out"
-        }
-        if msg.contains("401") || msg.contains("403") || msg.contains("unauthorized") {
-            return "API key error"
-        }
-        if msg.contains("404") {
-            return "Location not found"
-        }
-        if msg.contains("429") {
-            return "Too many requests — try again shortly"
-        }
+        if msg.contains("offline") || msg.contains("internet") || msg.contains("network") || msg.contains("connection") { return "No internet connection" }
+        if msg.contains("timed out") || msg.contains("timeout") { return "Request timed out" }
+        if msg.contains("401") || msg.contains("403") { return "API key error" }
+        if msg.contains("404") { return "Location not found" }
+        if msg.contains("429") { return "Too many requests — try again shortly" }
         return "Couldn\'t load weather"
     }
 
@@ -766,11 +762,11 @@ class WeatherService: ObservableObject {
             )]
         )
 
-        // Build hourly — cap at 48 hours from now
+        // Build hourly — cap at 168 hours (7 days) from now
         let now = Date()
         let hourlyWeather: [HourlyWeather] = hourly.forecast
             .filter { $0.date >= now }
-            .prefix(48)
+            .prefix(168)
             .map { h in
                 HourlyWeather(
                     dt:         h.date.timeIntervalSince1970,
@@ -894,7 +890,7 @@ class WeatherService: ObservableObject {
             .init(name: "longitude",       value: "\(lon)"),
             .init(name: "timezone",        value: "auto"),
             .init(name: "models",          value: "gfs_hrrr"),
-            .init(name: "forecast_days",   value: "2"),
+            .init(name: "forecast_days",   value: "7"),
             .init(name: "current",         value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
             .init(name: "hourly",          value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
             .init(name: "wind_speed_unit", value: "kmh"),
