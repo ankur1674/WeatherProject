@@ -204,7 +204,7 @@ private struct OpenMeteoResponse: Decodable {
     }
 
     func toOneCallResponse(dailyOverride: OMDaily? = nil) -> OneCallResponse {
-        let isDay  = current.is_day == 1
+        let isDay  = (current.is_day ?? 1) == 1
         let offset = utc_offset_seconds
         // Sunrise/sunset: prefer dailyOverride (GFS) since HRRR call has no daily
         let srSrc  = dailyOverride ?? daily
@@ -227,16 +227,20 @@ private struct OpenMeteoResponse: Decodable {
         let allHourly: [HourlyWeather] = hourly.time.indices.compactMap { i in
             let ts = Self.iso(hourly.time[i], utcOffset: offset)
             guard ts >= now - 3600 else { return nil } // skip past hours
-            let code = hourly.weather_code[i]
+            // Skip null slots (HRRR only covers ~48hrs, rest are null in 7-day request)
+            guard let temp     = hourly.temperature_2m[i],
+                  let feels    = hourly.apparent_temperature[i],
+                  let windSpd  = hourly.wind_speed_10m[i],
+                  let code     = hourly.weather_code[i] else { return nil }
             let hr = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: ts))
             let dayHour = hr >= 6 && hr < 21
             return HourlyWeather(
                 dt:         ts,
-                temp:       hourly.temperature_2m[i],
-                feels_like: hourly.apparent_temperature[i],
-                pop:        Double(hourly.precipitation_probability[i]) / 100.0,
-                wind_speed: hourly.wind_speed_10m[i],
-                wind_deg:   Double(hourly.wind_direction_10m[i]),
+                temp:       temp,
+                feels_like: feels,
+                pop:        hourly.precipitation_probability[i].map { Double($0) / 100.0 },
+                wind_speed: windSpd,
+                wind_deg:   hourly.wind_direction_10m[i].map { Double($0) },
                 weather:    [WeatherDescription(
                     description: Self.wmoDescription(code),
                     icon:        Self.wmoIcon(code, isDay: dayHour)
@@ -304,17 +308,17 @@ private struct OMCurrent: Decodable {
     let wind_speed_10m:      Double
     let wind_direction_10m:  Int
     let weather_code:        Int
-    let is_day:              Int
+    let is_day:              Int?
 }
 
 private struct OMHourly: Decodable {
     let time:                     [String]
-    let temperature_2m:           [Double]
-    let apparent_temperature:     [Double]
-    let precipitation_probability:[Int]
-    let wind_speed_10m:           [Double]
-    let wind_direction_10m:       [Int]
-    let weather_code:             [Int]
+    let temperature_2m:           [Double?]
+    let apparent_temperature:     [Double?]
+    let precipitation_probability:[Int?]
+    let wind_speed_10m:           [Double?]
+    let wind_direction_10m:       [Int?]
+    let weather_code:             [Int?]
 }
 
 private struct OMDaily: Decodable {
