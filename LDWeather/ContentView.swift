@@ -159,31 +159,26 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack {
-            TabView(selection: $selectedTab) {
-                DashboardView(weatherService: weatherService,
-                              mySearchQuery: $mySearchQuery,
-                              herSearchQuery: $herSearchQuery)
-                    .tabItem { Label("OurSky", systemImage: "cloud.sun.fill") }.tag(0)
-                SearchView(weatherService: weatherService,
+        TabView(selection: $selectedTab) {
+            DashboardView(weatherService: weatherService,
+                          mySearchQuery: $mySearchQuery,
+                          herSearchQuery: $herSearchQuery)
+                .tabItem { Label("OurSky", systemImage: "cloud.sun.fill") }.tag(0)
+            SearchView(weatherService: weatherService,
+                       mySearchQuery: $mySearchQuery,
+                       herSearchQuery: $herSearchQuery,
+                       selectedTab: $selectedTab)
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(1)
+            SettingsView(weatherService: weatherService)
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(2)
+        }
+        .tint(Color(hex: myAccentHex))
+        .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: .constant(!onboardingDone)) {
+            OnboardingView(weatherService: weatherService,
                            mySearchQuery: $mySearchQuery,
                            herSearchQuery: $herSearchQuery,
-                           selectedTab: $selectedTab)
-                    .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(1)
-                SettingsView(weatherService: weatherService)
-                    .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(2)
-            }
-            .tint(Color(hex: myAccentHex))
-            .preferredColorScheme(.dark)
-
-            if !onboardingDone {
-                OnboardingView(weatherService: weatherService,
-                               mySearchQuery: $mySearchQuery,
-                               herSearchQuery: $herSearchQuery,
-                               onDone: { onboardingDone = true })
-                    .transition(.opacity)
-                    .zIndex(10)
-            }
+                           onDone: { onboardingDone = true })
         }
     }
 }
@@ -5429,7 +5424,7 @@ struct SettingsView: View {
                                 Text("OurSky")
                                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                                     .foregroundColor(.white)
-                                Text("Version 1.4 build 6")
+                                Text("Version 1.4 build 5")
                                     .font(.system(size: 12, design: .rounded))
                                     .foregroundColor(.white.opacity(0.35))
                             }
@@ -5925,11 +5920,7 @@ struct PrivacySection: View {
                 )
 
                 // Privacy policy link
-                Button(action: {
-                    if let url = URL(string: "https://ankurdeshpande10.workers.dev/privacy") {
-                        UIApplication.shared.open(url)
-                    }
-                }) {
+                Button(action: { showPrivacySheet = true }) {
                     HStack {
                         Image(systemName: "arrow.up.right.square")
                             .font(.system(size: 13))
@@ -5951,6 +5942,11 @@ struct PrivacySection: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .sheet(isPresented: $showPrivacySheet) {
+            PrivacyPolicySheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -6767,6 +6763,95 @@ struct RainView: View {
     }
 }
 
+
+// MARK: - PRIVACY POLICY SHEET
+struct PrivacyPolicySheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private let sections: [(String, String)] = [
+        ("What we collect",
+         "OurSky collects only what's needed to show weather for two locations: the city names you enter, your names, your chosen accent colors, and optionally your GPS coordinates if you grant location access. Nothing else."),
+        ("Where it's stored",
+         "All your data — names, colors, cities, coordinates — is stored locally on your device using UserDefaults and App Groups. We do not have a server that stores your personal information."),
+        ("Weather data",
+         "Weather is fetched from Open-Meteo (open-source, no account required), OpenWeatherMap, and Apple WeatherKit. These services receive only your coordinates to return weather data. No personal information is sent."),
+        ("Location",
+         "GPS access is optional. If you grant it, your coordinates are used only to fetch weather for your location. Coordinates are stored locally on your device only."),
+        ("AI Vibe Check",
+         "The vibe check feature sends anonymised weather data (temperatures, conditions, city names) to a Cloudflare Worker which calls Google Gemini. No names or personal identifiers are included in the AI prompt."),
+        ("Live Activities & Widgets",
+         "Live Activity data (weather, distance, names) is shared between the app and widgets using App Groups on your device. This data never leaves your device."),
+        ("Third-party SDKs",
+         "OurSky does not include any advertising SDKs, analytics SDKs, or tracking libraries. There are no ads."),
+        ("Data deletion",
+         "To delete all your data, simply delete the app from your device. All locally stored data is removed automatically by iOS."),
+        ("Contact",
+         "Questions? Reach out at ankur@oursky.app"),
+    ]
+
+    var body: some View {
+        ZStack {
+            Color(red:0.06,green:0.07,blue:0.16).ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment:.leading, spacing:0) {
+                    // Header
+                    HStack {
+                        VStack(alignment:.leading, spacing:4) {
+                            Text("Privacy Policy")
+                                .font(.system(size:22, weight:.bold, design:.rounded))
+                                .foregroundColor(.white)
+                            Text("Last updated April 2026")
+                                .font(.system(size:12, design:.rounded))
+                                .foregroundColor(.white.opacity(0.3))
+                        }
+                        Spacer()
+                        Button(action:{ dismiss() }) {
+                            Image(systemName:"xmark")
+                                .font(.system(size:12, weight:.bold))
+                                .foregroundColor(.white.opacity(0.4))
+                                .padding(9)
+                                .background(Color.white.opacity(0.08))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal,24).padding(.top,28).padding(.bottom,24)
+
+                    // Intro
+                    Text("OurSky is built with privacy as a default, not an afterthought. Here is exactly what we do and don\'t do with your data.")
+                        .font(.system(size:14, design:.rounded))
+                        .foregroundColor(.white.opacity(0.5))
+                        .lineSpacing(4)
+                        .padding(.horizontal,24).padding(.bottom,24)
+
+                    // Sections
+                    ForEach(sections, id:\.0) { title, body in
+                        VStack(alignment:.leading, spacing:8) {
+                            Text(title)
+                                .font(.system(size:13, weight:.bold, design:.rounded))
+                                .foregroundColor(.white.opacity(0.85))
+                            Text(body)
+                                .font(.system(size:13, design:.rounded))
+                                .foregroundColor(.white.opacity(0.45))
+                                .lineSpacing(4)
+                                .fixedSize(horizontal:false, vertical:true)
+                        }
+                        .padding(16)
+                        .frame(maxWidth:.infinity, alignment:.leading)
+                        .background(Color.white.opacity(0.04))
+                        .overlay(RoundedRectangle(cornerRadius:12, style:.continuous)
+                            .stroke(Color.white.opacity(0.07), lineWidth:0.5))
+                        .clipShape(RoundedRectangle(cornerRadius:12, style:.continuous))
+                        .padding(.horizontal,24).padding(.bottom,8)
+                    }
+
+                    Spacer().frame(height:40)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - ONBOARDING
 // MARK: - ONBOARDING
 struct OnboardingView: View {
@@ -6853,225 +6938,219 @@ struct OnboardingView: View {
                 }
             }
 
-            // Progress dots — bottom
-            VStack {
-                Spacer()
-                HStack(spacing: 6) {
-                    ForEach(0..<4, id: \.self) { i in
-                        Capsule()
-                            .fill(i == step ? Color.white : Color.white.opacity(0.25))
-                            .frame(width: i == step ? 20 : 6, height: 6)
-                            .animation(.spring(response: 0.4, dampingFraction: 0.7), value: step)
-                    }
-                }
-                .padding(.bottom, 52)
-            }
+            // Progress indicators are handled per-screen
         }
         .preferredColorScheme(.dark)
     }
 }
 
 // MARK: - ONBOARDING BACKGROUND
+// Replaced by SplitSkyBackground embedded in OBWelcomeScreen
 struct OBBackground: View {
     let step: Int
     let myHex: String
     let herHex: String
-    @State private var phase: CGFloat = 0
-    @State private var pulse = false
-    @Environment(\.scenePhase) private var scenePhase
-
     var body: some View {
-        ZStack {
-            // Base gradient — shifts warmth as steps progress
-            LinearGradient(colors: [
-                Color(red: 0.04, green: 0.03, blue: 0.12),
-                Color(red: 0.09, green: 0.04, blue: 0.16),
-                Color(red: 0.06, green: 0.05, blue: 0.18),
-            ], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .ignoresSafeArea()
-
-            // Aurora layer — two slow-moving blobs
-            TimelineView(.animation(minimumInterval: 1/30, paused: scenePhase != .active)) { tl in
-                let t = tl.date.timeIntervalSinceReferenceDate
-                Canvas { ctx, size in
-                    // My color aurora — top left
-                    let x1 = size.width  * (0.2 + 0.08 * sin(t * 0.3))
-                    let y1 = size.height * (0.15 + 0.06 * cos(t * 0.25))
-                    let grad1 = Gradient(colors: [Color(hex: myHex).opacity(0.28), .clear])
-                    ctx.fill(Path(ellipseIn: CGRect(x: x1 - 160, y: y1 - 120, width: 320, height: 240)),
-                             with: .radialGradient(grad1, center: CGPoint(x: x1, y: y1),
-                                                   startRadius: 0, endRadius: 180))
-                    // Her color aurora — bottom right
-                    let x2 = size.width  * (0.75 + 0.07 * cos(t * 0.28))
-                    let y2 = size.height * (0.72 + 0.05 * sin(t * 0.32))
-                    let grad2 = Gradient(colors: [Color(hex: herHex).opacity(0.22), .clear])
-                    ctx.fill(Path(ellipseIn: CGRect(x: x2 - 140, y: y2 - 140, width: 280, height: 280)),
-                             with: .radialGradient(grad2, center: CGPoint(x: x2, y: y2),
-                                                   startRadius: 0, endRadius: 160))
-                }
-            }
-            .ignoresSafeArea()
-
-            // Stars
-            Canvas { ctx, size in
-                let stars: [(CGFloat, CGFloat, CGFloat, Double)] = [
-                    (0.08,0.06,1.2,0.7),(0.92,0.09,0.9,0.5),(0.18,0.18,1.5,0.9),
-                    (0.76,0.14,1.1,0.6),(0.42,0.04,1.3,0.8),(0.65,0.22,0.8,0.4),
-                    (0.88,0.35,1.0,0.7),(0.12,0.42,1.4,0.5),(0.55,0.08,1.6,0.9),
-                    (0.32,0.28,0.9,0.6),(0.78,0.48,1.2,0.8),(0.05,0.58,1.1,0.4),
-                    (0.94,0.62,0.8,0.7),(0.48,0.72,1.3,0.5),(0.22,0.82,1.0,0.9),
-                    (0.70,0.78,1.5,0.6),(0.38,0.90,0.9,0.8),(0.85,0.88,1.2,0.4),
-                ]
-                for (fx, fy, r, op) in stars {
-                    let rect = CGRect(x: fx * size.width - r, y: fy * size.height - r, width: r*2, height: r*2)
-                    ctx.fill(Path(ellipseIn: rect), with: .color(.white.opacity(op)))
-                }
-            }
-            .ignoresSafeArea()
-        }
-        .animation(.easeInOut(duration: 1.0), value: step)
+        // Each screen owns its own background — this is transparent for all steps
+        Color.clear
     }
 }
 
-// MARK: - STEP 0: WELCOME
+// MARK: - STEP 0: WELCOME — Split sky design
 struct OBWelcomeScreen: View {
     let myHex: String
     let herHex: String
     let onNext: () -> Void
 
-    @State private var appeared  = false
-    @State private var dot1pulse = false
-    @State private var dot2pulse = false
-    @State private var lineDash: CGFloat = 200
+    @State private var appeared   = false
+    @State private var heartPulse = false
+    @State private var seamGlow   = false
+
+    private var myAccent:  Color { Color(hex: myHex) }
+    private var herAccent: Color { Color(hex: herHex) }
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer()
 
-            // Globe with two pulsing dots connected by a thread
+            // ── SKY ───────────────────────────────────────────────────────
             ZStack {
-                // Soft globe ring
-                Circle()
-                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                    .frame(width: 220, height: 220)
-                Circle()
-                    .stroke(Color.white.opacity(0.03), lineWidth: 1)
-                    .frame(width: 160, height: 160)
-                // Latitude lines
-                ForEach([0.3, 0.5, 0.7], id: \.self) { f in
-                    Ellipse()
-                        .stroke(Color.white.opacity(0.04), lineWidth: 0.5)
-                        .frame(width: 220, height: 220 * f)
-                }
-                // Longitude lines
-                ForEach([0, 45, 90, 135], id: \.self) { deg in
-                    Ellipse()
-                        .stroke(Color.white.opacity(0.04), lineWidth: 0.5)
-                        .frame(width: 40, height: 220)
-                        .rotationEffect(.degrees(Double(deg)))
+                // Night left half
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [
+                        Color(red:0.02,green:0.05,blue:0.18),
+                        Color(red:0.04,green:0.08,blue:0.22),
+                        Color(red:0.05,green:0.10,blue:0.25),
+                    ], startPoint: .top, endPoint: .bottom)
+                    .frame(maxWidth: .infinity)
+                    // Sunrise right half
+                    LinearGradient(colors: [
+                        Color(red:0.22,green:0.07,blue:0.02),
+                        Color(red:0.48,green:0.18,blue:0.02),
+                        Color(red:0.72,green:0.36,blue:0.05),
+                    ], startPoint: .top, endPoint: .bottom)
+                    .frame(maxWidth: .infinity)
                 }
 
-                // Connection thread
-                GeometryReader { geo in
-                    let cx = geo.size.width / 2
-                    let cy = geo.size.height / 2
-                    let d1 = CGPoint(x: cx - 52, y: cy - 30)
-                    let d2 = CGPoint(x: cx + 48, y: cy + 35)
-                    Path { p in
-                        p.move(to: d1)
-                        p.addCurve(to: d2,
-                                   control1: CGPoint(x: cx - 10, y: cy - 60),
-                                   control2: CGPoint(x: cx + 10, y: cy + 70))
+                // Seam glow
+                LinearGradient(colors: [
+                    .clear,
+                    Color.white.opacity(seamGlow ? 0.45 : 0.25),
+                    Color(red:1,green:0.85,blue:0.45).opacity(seamGlow ? 0.7 : 0.4),
+                    Color(red:1,green:0.6,blue:0.15).opacity(0.3),
+                    .clear
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(width: 2)
+
+                RadialGradient(colors: [
+                    Color(red:1,green:0.82,blue:0.38).opacity(seamGlow ? 0.22 : 0.10),
+                    .clear
+                ], center: .center, startRadius: 0, endRadius: 90)
+                .frame(width: 180, height: 200)
+
+                // Moon (left side)
+                ZStack {
+                    Circle()
+                        .fill(RadialGradient(colors: [
+                            Color(red:0.96,green:0.92,blue:0.78),
+                            Color(red:0.80,green:0.72,blue:0.54)
+                        ], center: .init(x:0.35,y:0.35), startRadius:0, endRadius:18))
+                        .frame(width:30,height:30)
+                        .shadow(color: Color(red:0.9,green:0.82,blue:0.6).opacity(0.6), radius:14)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, 60).padding(.leading, 52)
+                .opacity(appeared ? 1 : 0)
+                .animation(.easeIn(duration:1.0).delay(0.1), value: appeared)
+
+                // Stars
+                GeometryReader { g in
+                    let halfW = g.size.width / 2
+                    ForEach([(0.12,0.15,1.3,0.85),(0.22,0.08,1.0,0.65),(0.32,0.22,1.5,0.75),
+                             (0.06,0.35,1.1,0.60),(0.28,0.40,0.9,0.45),(0.18,0.52,1.2,0.55),
+                             (0.38,0.30,0.8,0.40)], id: \.0) { fx, fy, r, op in
+                        Circle().fill(Color.white.opacity(op))
+                            .frame(width:r, height:r)
+                            .position(x: CGFloat(fx)*halfW, y: CGFloat(fy)*g.size.height)
                     }
-                    .stroke(
-                        LinearGradient(colors: [Color(hex: myHex).opacity(0.7), Color(hex: herHex).opacity(0.7)],
-                                       startPoint: .leading, endPoint: .trailing),
-                        style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
-                    )
-                    .opacity(appeared ? 1 : 0)
-                    .animation(.easeIn(duration: 1.0).delay(0.6), value: appeared)
                 }
+                .opacity(appeared ? 1 : 0)
+                .animation(.easeIn(duration:1.2).delay(0.05), value: appeared)
 
-                // My dot
+                // Sun (right side)
                 ZStack {
-                    Circle().fill(Color(hex: myHex).opacity(0.25))
-                        .frame(width: 28, height: 28)
-                        .scaleEffect(dot1pulse ? 1.6 : 1)
-                        .opacity(dot1pulse ? 0 : 0.6)
-                    Circle().fill(Color(hex: myHex))
-                        .frame(width: 11, height: 11)
-                        .shadow(color: Color(hex: myHex).opacity(0.8), radius: 6)
+                    Circle().fill(Color(red:1,green:0.62,blue:0.05).opacity(0.08)).frame(width:100,height:100)
+                    Circle().fill(Color(red:1,green:0.72,blue:0.12).opacity(0.14)).frame(width:72,height:72)
+                    Circle().fill(Color(red:1,green:0.82,blue:0.22).opacity(0.20)).frame(width:52,height:52)
+                    Circle().fill(RadialGradient(colors:[.white,
+                        Color(red:1,green:0.94,blue:0.65), Color(red:1,green:0.72,blue:0.08)],
+                        center:.center, startRadius:0, endRadius:18)).frame(width:36,height:36)
                 }
-                .offset(x: -52, y: -30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 52).padding(.trailing, 52)
+                .opacity(appeared ? 1 : 0)
+                .animation(.easeIn(duration:1.0).delay(0.1), value: appeared)
 
-                // Their dot
+                // Heart badge on seam
                 ZStack {
-                    Circle().fill(Color(hex: herHex).opacity(0.25))
-                        .frame(width: 28, height: 28)
-                        .scaleEffect(dot2pulse ? 1.6 : 1)
-                        .opacity(dot2pulse ? 0 : 0.6)
-                    Circle().fill(Color(hex: herHex))
-                        .frame(width: 11, height: 11)
-                        .shadow(color: Color(hex: herHex).opacity(0.8), radius: 6)
+                    Circle().fill(Color(red:0.04,green:0.04,blue:0.14).opacity(0.90)).frame(width:44,height:44)
+                    Circle().stroke(Color.white.opacity(0.18), lineWidth:1).frame(width:44,height:44)
+                    Image(systemName:"heart.fill").font(.system(size:16))
+                        .foregroundColor(.white.opacity(0.80))
+                        .scaleEffect(heartPulse ? 1.18 : 1.0)
                 }
-                .offset(x: 48, y: 35)
+                .shadow(color: Color(red:1,green:0.7,blue:0.3).opacity(0.5), radius:16)
+                .opacity(appeared ? 1 : 0)
+                .animation(.easeIn(duration:0.6).delay(0.5), value: appeared)
             }
-            .frame(width: 220, height: 220)
-            .opacity(appeared ? 1 : 0)
-            .scaleEffect(appeared ? 1 : 0.85)
-            .animation(.spring(response: 0.7, dampingFraction: 0.75).delay(0.1), value: appeared)
+            .frame(maxWidth: .infinity)
+            .frame(height: UIScreen.main.bounds.height * 0.48)
+            .animation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true), value: seamGlow)
 
-            Spacer().frame(height: 52)
+            // ── GLASS CARD ─────────────────────────────────────────────────
+            VStack(spacing: 0) {
+                // Shimmer top edge
+                Rectangle()
+                    .fill(LinearGradient(colors: [
+                        .clear, myAccent.opacity(0.4), Color.white.opacity(0.20),
+                        herAccent.opacity(0.4), .clear
+                    ], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 1)
 
-            // Text
-            VStack(spacing: 14) {
-                Text("OurSky")
-                    .font(.system(size: 48, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 16)
-                    .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.3), value: appeared)
+                VStack(spacing: 16) {
+                    Text("OURSKY")
+                        .font(.system(size:10, weight:.heavy, design:.rounded))
+                        .foregroundColor(.white.opacity(0.28)).tracking(0.2)
+                        .padding(.top, 28)
 
-                Text("Two cities.\nOne heart.\nOne sky.")
-                    .font(.system(size: 20, weight: .light, design: .rounded))
-                    .foregroundColor(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(6)
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 12)
-                    .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.5), value: appeared)
-            }
+                    VStack(spacing:5) {
+                        Text("Two skies,")
+                            .font(.system(size:30, weight:.bold, design:.rounded))
+                            .foregroundColor(.white)
+                        Text("one feeling.")
+                            .font(.system(size:30, weight:.light, design:.rounded))
+                            .foregroundColor(.white.opacity(0.55))
+                    }
+                    .shadow(color: Color(red:1,green:0.85,blue:0.4).opacity(0.2), radius:20)
 
-            Spacer().frame(height: 64)
+                    Text("The weather where you are. The weather where they are. Every day.")
+                        .font(.system(size:14, design:.rounded))
+                        .foregroundColor(.white.opacity(0.38))
+                        .multilineTextAlignment(.center).lineSpacing(4)
+                        .padding(.horizontal, 16)
 
-            // CTA
-            Button(action: onNext) {
-                HStack(spacing: 10) {
-                    Text("Begin")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 14, weight: .semibold))
+                    // Distance pill
+                    HStack(spacing:8) {
+                        Circle().fill(myAccent.opacity(0.8)).frame(width:6,height:6)
+                        Rectangle().fill(LinearGradient(colors:[myAccent.opacity(0.5),herAccent.opacity(0.5)],
+                                                        startPoint:.leading, endPoint:.trailing))
+                            .frame(width:28, height:1)
+                        Text("share the sky with someone")
+                            .font(.system(size:11, weight:.medium, design:.rounded))
+                            .foregroundColor(.white.opacity(0.28))
+                        Rectangle().fill(LinearGradient(colors:[myAccent.opacity(0.5),herAccent.opacity(0.5)],
+                                                        startPoint:.leading, endPoint:.trailing))
+                            .frame(width:28, height:1)
+                        Circle().fill(herAccent.opacity(0.8)).frame(width:6,height:6)
+                    }
+
+                    // CTA
+                    Button(action:{
+                        UIImpactFeedbackGenerator(style:.medium).impactOccurred()
+                        onNext()
+                    }) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius:16, style:.continuous)
+                                .fill(LinearGradient(colors:[
+                                    myAccent.opacity(0.85),
+                                    Color(red:0.55,green:0.25,blue:0.85).opacity(0.85),
+                                    herAccent.opacity(0.85)
+                                ], startPoint:.leading, endPoint:.trailing))
+                            HStack(spacing:10) {
+                                Text("Connect our skies")
+                                    .font(.system(size:16, weight:.semibold, design:.rounded))
+                                Image(systemName:"arrow.right").font(.system(size:13, weight:.bold))
+                            }.foregroundColor(.white)
+                        }.frame(height:54)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 44)
                 }
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity).frame(height: 56)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: Color.white.opacity(0.2), radius: 20, y: 4)
+                .padding(.horizontal, 28)
             }
-            .padding(.horizontal, 36)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 20)
-            .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.7), value: appeared)
-
-            Spacer()
+            .background(Color(red:0.04,green:0.04,blue:0.13))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .ignoresSafeArea()
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 30)
+        .animation(.spring(response:0.7, dampingFraction:0.85).delay(0.1), value: appeared)
         .onAppear {
             appeared = true
-            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false).delay(0.8)) {
-                dot1pulse = true
+            withAnimation(.easeInOut(duration:2.2).repeatForever(autoreverses:true).delay(1.2)) {
+                heartPulse = true
             }
-            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false).delay(1.3)) {
-                dot2pulse = true
+            withAnimation(.easeInOut(duration:3.0).repeatForever(autoreverses:true)) {
+                seamGlow = true
             }
         }
     }
@@ -7117,12 +7196,12 @@ struct OBInfoStep: View {
     let onBack: () -> Void
     let onNext: (String) -> Void
 
-    @State private var nameDraft       = ""
-    @State private var cityDraft       = ""
+    @State private var nameDraft        = ""
+    @State private var cityDraft        = ""
     @State private var selectedFullCity = ""
-    @State private var selectedPlace:  PlaceResult? = nil
-    @State private var isLoading       = false
-    @State private var appeared        = false
+    @State private var selectedPlace:   PlaceResult? = nil
+    @State private var isLoading        = false
+    @State private var appeared         = false
 
     private var accentHex: String { isMe ? myAccentHex : partnerAccentHex }
     private var accent:    Color  { Color(hex: accentHex) }
@@ -7132,7 +7211,6 @@ struct OBInfoStep: View {
         ("66F2CC","Mint"),("FFD966","Gold"),("FF8066","Coral"),
     ]
 
-    // Initials from name draft
     private var initials: String {
         nameDraft.trimmingCharacters(in: .whitespaces)
             .components(separatedBy: " ")
@@ -7141,333 +7219,442 @@ struct OBInfoStep: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                // Back button
-                HStack {
-                    Button(action: onBack) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("Back")
-                                .font(.system(size: 15, weight: .medium, design: .rounded))
-                        }
-                        .foregroundColor(.white.opacity(0.45))
-                    }
-                    Spacer()
+        VStack(spacing: 0) {
+
+            // ── SKY ───────────────────────────────────────────────────────
+            ZStack {
+                // Sky gradient
+                if isMe {
+                    LinearGradient(colors: [
+                        Color(red:0.02,green:0.05,blue:0.18),
+                        Color(red:0.04,green:0.09,blue:0.24),
+                        Color(red:0.05,green:0.11,blue:0.26),
+                    ], startPoint: .top, endPoint: .bottom)
+                } else {
+                    LinearGradient(colors: [
+                        Color(red:0.22,green:0.06,blue:0.01),
+                        Color(red:0.50,green:0.18,blue:0.02),
+                        Color(red:0.68,green:0.32,blue:0.05),
+                    ], startPoint: .top, endPoint: .bottom)
                 }
-                .padding(.top, 20).padding(.horizontal, 28)
 
-                Spacer().frame(height: 32)
+                // Accent radial behind avatar
+                RadialGradient(colors: [accent.opacity(0.22), .clear],
+                               center: .center, startRadius:0, endRadius:80)
+                    .frame(width:200, height:200)
 
-                // Avatar — grows with initials
+                // Sky element
+                if isMe {
+                    // Moon top-left, stars
+                    ZStack {
+                        Circle().fill(RadialGradient(colors:[
+                            Color(red:0.96,green:0.92,blue:0.78),
+                            Color(red:0.80,green:0.72,blue:0.54)
+                        ], center:.init(x:0.35,y:0.35), startRadius:0, endRadius:16))
+                        .frame(width:26,height:26)
+                        .shadow(color:Color(red:0.9,green:0.82,blue:0.6).opacity(0.5), radius:12)
+                    }
+                    .frame(maxWidth:.infinity, maxHeight:.infinity, alignment:.topLeading)
+                    .padding(.top, 20).padding(.leading, 36)
+
+                    GeometryReader { g in
+                        ForEach([(0.12,0.22,1.2,0.80),(0.24,0.12,1.0,0.60),(0.40,0.30,1.4,0.70),
+                                 (0.08,0.45,1.1,0.55),(0.55,0.18,0.9,0.50),(0.70,0.35,1.2,0.65),
+                                 (0.82,0.12,1.0,0.45),(0.65,0.50,0.8,0.40)], id:\.0) { fx,fy,r,op in
+                            Circle().fill(Color.white.opacity(op)).frame(width:r,height:r)
+                                .position(x:CGFloat(fx)*g.size.width, y:CGFloat(fy)*g.size.height)
+                        }
+                    }
+                } else {
+                    // Sun — positioned away from status bar (lower)
+                    ZStack {
+                        Circle().fill(Color(red:1,green:0.62,blue:0.05).opacity(0.09)).frame(width:88,height:88)
+                        Circle().fill(Color(red:1,green:0.72,blue:0.12).opacity(0.15)).frame(width:64,height:64)
+                        Circle().fill(Color(red:1,green:0.82,blue:0.22).opacity(0.20)).frame(width:46,height:46)
+                        Circle().fill(RadialGradient(colors:[.white,
+                            Color(red:1,green:0.92,blue:0.60), Color(red:1,green:0.70,blue:0.08)],
+                            center:.center, startRadius:0, endRadius:16)).frame(width:32,height:32)
+                    }
+                    .frame(maxWidth:.infinity, maxHeight:.infinity, alignment:.topTrailing)
+                    .padding(.top, 28).padding(.trailing, 44)
+                }
+
+                // Avatar centered in sky
                 ZStack {
-                    // Outer glow
-                    Circle()
-                        .fill(RadialGradient(colors: [accent.opacity(0.35), .clear],
-                                             center: .center, startRadius: 0, endRadius: 70))
-                        .frame(width: 140, height: 140)
-                    // Ring
-                    Circle()
-                        .stroke(accent.opacity(0.4), lineWidth: 1.5)
-                        .frame(width: 88, height: 88)
-                    // Fill
-                    Circle()
-                        .fill(LinearGradient(colors: [accent.opacity(0.9), accent.opacity(0.5)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 80, height: 80)
-                        .shadow(color: accent.opacity(0.5), radius: 16, y: 6)
-                    // Initials / icon
+                    Circle().fill(RadialGradient(colors:[accent.opacity(0.40),.clear],
+                                                 center:.center, startRadius:0, endRadius:52))
+                        .frame(width:108,height:108)
+                    Circle().stroke(accent.opacity(0.40), lineWidth:1.5).frame(width:74,height:74)
+                    Circle().fill(LinearGradient(colors:[accent.opacity(0.95), accent.opacity(0.60)],
+                                                  startPoint:.topLeading, endPoint:.bottomTrailing))
+                        .frame(width:66,height:66)
+                        .shadow(color:accent.opacity(0.55), radius:16, y:4)
                     if initials.isEmpty {
                         Image(systemName: isMe ? "person.fill" : "heart.fill")
-                            .font(.system(size: 28, weight: .semibold))
-                            .foregroundColor(.white)
+                            .font(.system(size:24, weight:.semibold)).foregroundColor(.white)
                     } else {
                         Text(initials)
-                            .font(.system(size: initials.count > 1 ? 26 : 32,
-                                          weight: .black, design: .rounded))
+                            .font(.system(size:initials.count > 1 ? 24:30, weight:.black, design:.rounded))
                             .foregroundColor(.white)
                     }
                 }
-                .animation(.spring(response: 0.4, dampingFraction: 0.7), value: initials)
-                .opacity(appeared ? 1 : 0)
-                .scaleEffect(appeared ? 1 : 0.8)
-                .animation(.spring(response: 0.55, dampingFraction: 0.75).delay(0.1), value: appeared)
-
-                Spacer().frame(height: 24)
-
-                // Headline
-                VStack(spacing: 6) {
-                    Text(isMe ? "Your side of the sky" : "Their side of the sky")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text(isMe ? "Tell us your name and where you are."
-                              : "Now add your person.")
-                        .font(.system(size: 15, weight: .regular, design: .rounded))
-                        .foregroundColor(.white.opacity(0.45))
-                        .multilineTextAlignment(.center)
-                }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 10)
-                .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.2), value: appeared)
-                .padding(.horizontal, 28)
-
-                Spacer().frame(height: 32)
-
-                VStack(spacing: 14) {
-                    // Name field
-                    HStack(spacing: 14) {
-                        Image(systemName: isMe ? "person" : "heart")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(accent.opacity(0.8))
-                            .frame(width: 22)
-                        TextField(isMe ? "Your first name" : "Their first name", text: $nameDraft)
-                            .font(.system(size: 17, weight: .medium, design: .rounded))
-                            .foregroundColor(.white)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.words)
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 18)
-                    .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(nameDraft.isEmpty ? Color.white.opacity(0.1) : accent.opacity(0.5), lineWidth: 1))
-                    .animation(.easeInOut(duration: 0.2), value: nameDraft.isEmpty)
-
-                    // City search
-                    OnboardingCitySearch(
-                        accent: accent,
-                        cityDraft: $cityDraft,
-                        selectedFullCity: $selectedFullCity,
-                        selectedPlace: $selectedPlace
-                    )
-
-                    // Color picker label
-                    HStack {
-                        Text("Choose a colour")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.35))
-                            .tracking(0.5)
-                        Spacer()
-                    }
-                    .padding(.top, 4)
-
-                    // Swatches
-                    HStack(spacing: 10) {
-                        ForEach(swatches, id: \.0) { hex, _ in
-                            Button(action: {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
-                                    if isMe { myAccentHex = hex } else { partnerAccentHex = hex }
-                                }
-                            }) {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color(hex: hex))
-                                        .frame(width: 36, height: 36)
-                                        .shadow(color: Color(hex: hex).opacity(0.5),
-                                                radius: accentHex.uppercased() == hex ? 8 : 0)
-                                    if accentHex.uppercased() == hex {
-                                        Circle()
-                                            .stroke(Color.white, lineWidth: 2.5)
-                                            .frame(width: 36, height: 36)
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundColor(.white)
-                                    }
-                                }
-                                .scaleEffect(accentHex.uppercased() == hex ? 1.15 : 1.0)
-                                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: accentHex)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Spacer()
-                        // Custom colour picker
-                        ColorPicker("", selection: Binding(
-                            get: { Color(hex: accentHex) },
-                            set: { c in
-                                if isMe { myAccentHex = c.toHex() }
-                                else    { partnerAccentHex = c.toHex() }
-                            }
-                        ), supportsOpacity: false)
-                        .labelsHidden()
-                        .frame(width: 36, height: 36)
-                    }
-
-                    Spacer().frame(height: 8)
-
-                    // Continue button
-                    Button(action: {
-                        guard !nameDraft.trimmingCharacters(in: .whitespaces).isEmpty,
-                              !cityDraft.isEmpty else {
-                            UINotificationFeedbackGenerator().notificationOccurred(.error)
-                            return
-                        }
-                        isLoading = true
-                        let name = nameDraft.trimmingCharacters(in: .whitespaces)
-                        let full = selectedFullCity.isEmpty ? cityDraft : selectedFullCity
-                        searchQuery = cityDraft
-                        Task {
-                            if let p = selectedPlace {
-                                await weatherService.updateCityDirect(
-                                    cityName: p.title, lat: p.lat, lon: p.lon,
-                                    isMe: isMe, suppressPicker: true)
-                            } else {
-                                await weatherService.updateCity(
-                                    cityName: full, isMe: isMe, suppressPicker: true)
-                            }
-                            await MainActor.run { isLoading = false; onNext(name) }
-                        }
-                    }) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(accent)
-                                .shadow(color: accent.opacity(0.4), radius: 16, y: 6)
-                            if isLoading {
-                                ProgressView().tint(.black)
-                            } else {
-                                HStack(spacing: 10) {
-                                    Text(isMe ? "Continue" : "Almost there")
-                                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                                    Image(systemName: "arrow.right")
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .foregroundColor(.black)
-                            }
-                        }
-                        .frame(maxWidth: .infinity).frame(height: 56)
-                    }
-                    .disabled(isLoading)
-                }
-                .padding(.horizontal, 28)
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 20)
-                .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.3), value: appeared)
-
-                Spacer().frame(height: 100)
+                .animation(.spring(response:0.4, dampingFraction:0.7), value:initials)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: UIScreen.main.bounds.height * 0.30)
+
+            // ── GLASS CARD ─────────────────────────────────────────────────
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    // Shimmer top edge
+                    Rectangle()
+                        .fill(LinearGradient(colors:[
+                            .clear, accent.opacity(0.35), Color.white.opacity(0.18),
+                            accent.opacity(0.35), .clear
+                        ], startPoint:.leading, endPoint:.trailing))
+                        .frame(height:1)
+
+                    VStack(spacing: 14) {
+                        // Back + step
+                        HStack {
+                            Button(action:onBack) {
+                                HStack(spacing:5) {
+                                    Image(systemName:"chevron.left").font(.system(size:12, weight:.semibold))
+                                    Text("Back").font(.system(size:14, weight:.medium, design:.rounded))
+                                }.foregroundColor(.white.opacity(0.38))
+                            }
+                            Spacer()
+                            Text(isMe ? "Step 1 of 2" : "Step 2 of 2")
+                                .font(.system(size:11, weight:.semibold, design:.rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                        }
+                        .padding(.top, 20)
+
+                        // Progress bar
+                        HStack(spacing: 6) {
+                            // Step 1 bar — always filled
+                            RoundedRectangle(cornerRadius:2).fill(isMe ? accent : accent)
+                                .frame(height:3).frame(maxWidth:.infinity)
+                            // Step 2 bar — only filled on step 2
+                            RoundedRectangle(cornerRadius:2)
+                                .fill(isMe ? Color.white.opacity(0.15) : accent)
+                                .frame(height:3).frame(maxWidth:.infinity)
+                        }
+
+                        // Headline
+                        VStack(alignment:.leading, spacing:4) {
+                            Text(isMe ? "Your side of the sky" : "Their side of the sky")
+                                .font(.system(size:22, weight:.bold, design:.rounded)).foregroundColor(.white)
+                            Text(isMe ? "Tell us your name and where you are." : "Now add your partner.")
+                                .font(.system(size:13, design:.rounded)).foregroundColor(.white.opacity(0.38))
+                        }
+                        .frame(maxWidth:.infinity, alignment:.leading)
+
+                        // Name field
+                        HStack(spacing:12) {
+                            Image(systemName: isMe ? "person" : "heart")
+                                .font(.system(size:15, weight:.medium))
+                                .foregroundColor(accent.opacity(0.8)).frame(width:20)
+                            TextField(isMe ? "Your first name" : "Their first name", text: $nameDraft)
+                                .font(.system(size:16, weight:.medium, design:.rounded))
+                                .foregroundColor(.white).autocorrectionDisabled()
+                                .textInputAutocapitalization(.words)
+                        }
+                        .padding(.horizontal,18).padding(.vertical,15)
+                        .background(Color.white.opacity(0.06))
+                        .overlay(RoundedRectangle(cornerRadius:14, style:.continuous)
+                            .stroke(nameDraft.isEmpty ? Color.white.opacity(0.09) : accent.opacity(0.55), lineWidth:1))
+                        .clipShape(RoundedRectangle(cornerRadius:14, style:.continuous))
+                        .animation(.easeInOut(duration:0.2), value:nameDraft.isEmpty)
+
+                        // City search
+                        OnboardingCitySearch(
+                            accent: accent,
+                            cityDraft: $cityDraft,
+                            selectedFullCity: $selectedFullCity,
+                            selectedPlace: $selectedPlace
+                        )
+
+                        // Color label
+                        HStack {
+                            Text("Pick your colour")
+                                .font(.system(size:11, weight:.semibold, design:.rounded))
+                                .foregroundColor(.white.opacity(0.3))
+                            Spacer()
+                        }
+
+                        // Swatches
+                        HStack(spacing:10) {
+                            ForEach(swatches, id:\.0) { hex, _ in
+                                Button(action:{
+                                    UIImpactFeedbackGenerator(style:.light).impactOccurred()
+                                    withAnimation(.spring(response:0.25, dampingFraction:0.6)) {
+                                        if isMe { myAccentHex=hex } else { partnerAccentHex=hex }
+                                    }
+                                }) {
+                                    ZStack {
+                                        Circle().fill(Color(hex:hex)).frame(width:36,height:36)
+                                            .shadow(color:Color(hex:hex).opacity(0.5),
+                                                    radius: accentHex.uppercased()==hex ? 8:0)
+                                        if accentHex.uppercased()==hex {
+                                            Circle().stroke(Color.white, lineWidth:2.5).frame(width:36,height:36)
+                                            Image(systemName:"checkmark").font(.system(size:11, weight:.bold)).foregroundColor(.white)
+                                        }
+                                    }
+                                    .scaleEffect(accentHex.uppercased()==hex ? 1.12:1.0)
+                                    .animation(.spring(response:0.25, dampingFraction:0.6), value:accentHex)
+                                }.buttonStyle(.plain)
+                            }
+                            Spacer()
+                            ColorPicker("", selection: Binding(
+                                get: { Color(hex: accentHex) },
+                                set: { c in if isMe { myAccentHex=c.toHex() } else { partnerAccentHex=c.toHex() } }
+                            ), supportsOpacity:false)
+                            .labelsHidden().frame(width:36,height:36)
+                        }
+
+                        // Continue CTA
+                        Button(action:{
+                            guard !nameDraft.trimmingCharacters(in:.whitespaces).isEmpty,
+                                  !cityDraft.isEmpty else {
+                                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                                return
+                            }
+                            isLoading = true
+                            let name  = nameDraft.trimmingCharacters(in:.whitespaces)
+                            let full  = selectedFullCity.isEmpty ? cityDraft : selectedFullCity
+                            searchQuery = cityDraft
+                            Task {
+                                if let p = selectedPlace {
+                                    await weatherService.updateCityDirect(
+                                        cityName:p.title, lat:p.lat, lon:p.lon,
+                                        isMe:isMe, suppressPicker:true)
+                                } else {
+                                    await weatherService.updateCity(
+                                        cityName:full, isMe:isMe, suppressPicker:true)
+                                }
+                                await MainActor.run { isLoading=false; onNext(name) }
+                            }
+                        }) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius:16, style:.continuous)
+                                    .fill(accent).shadow(color:accent.opacity(0.4), radius:14, y:5)
+                                if isLoading {
+                                    ProgressView().tint(.black)
+                                } else {
+                                    HStack(spacing:10) {
+                                        Text(isMe ? "Continue" : "Almost there")
+                                            .font(.system(size:16, weight:.semibold, design:.rounded))
+                                        Image(systemName:"arrow.right").font(.system(size:13, weight:.bold))
+                                    }.foregroundColor(.black)
+                                }
+                            }.frame(height:54)
+                        }
+                        .disabled(isLoading)
+                        .padding(.bottom, 32)
+                    }
+                    .padding(.horizontal, 24)
+                }
+            }
+            .background(Color(red:0.04,green:0.04,blue:0.13))
+            .frame(maxWidth:.infinity, maxHeight:.infinity)
+            .scrollDismissesKeyboard(.immediately)
         }
+        .ignoresSafeArea()
         .onAppear { appeared = true }
-        .scrollDismissesKeyboard(.immediately)
     }
 }
 
 // MARK: - STEP 3: READY
 struct OBReadyScreen: View {
-    let myName:  String
+    let myName:      String
     let partnerName: String
-    let myHex:   String
-    let herHex:  String
-    let onDone:  () -> Void
+    let myHex:       String
+    let herHex:      String
+    let onDone:      () -> Void
 
     @State private var appeared  = false
     @State private var heartbeat = false
 
+    private var myAccent:  Color { Color(hex: myHex) }
+    private var herAccent: Color { Color(hex: herHex) }
+
     var body: some View {
         VStack(spacing: 0) {
-            Spacer()
 
-            // Connected dots — my color left, her color right, heart centre
+            // ── SPLIT SKY ─────────────────────────────────────────────────
             ZStack {
-                // Glow blobs
-                Circle()
-                    .fill(Color(hex: myHex).opacity(0.3))
-                    .frame(width: 120, height: 120)
-                    .blur(radius: 24)
-                    .offset(x: -55)
-                Circle()
-                    .fill(Color(hex: herHex).opacity(0.3))
-                    .frame(width: 120, height: 120)
-                    .blur(radius: 24)
-                    .offset(x: 55)
-
-                // Connection line
-                Rectangle()
-                    .fill(LinearGradient(
-                        colors: [Color(hex: myHex).opacity(0.6),
-                                 Color.white.opacity(0.4),
-                                 Color(hex: herHex).opacity(0.6)],
-                        startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 100, height: 1.5)
-
-                // My dot
-                VStack(spacing: 8) {
-                    Circle()
-                        .fill(Color(hex: myHex))
-                        .frame(width: 18, height: 18)
-                        .shadow(color: Color(hex: myHex).opacity(0.7), radius: 8)
-                    Text(myName)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(hex: myHex))
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [
+                        Color(red:0.02,green:0.05,blue:0.18),
+                        Color(red:0.04,green:0.09,blue:0.24),
+                        Color(red:0.05,green:0.11,blue:0.26),
+                    ], startPoint:.top, endPoint:.bottom).frame(maxWidth:.infinity)
+                    LinearGradient(colors: [
+                        Color(red:0.22,green:0.06,blue:0.01),
+                        Color(red:0.50,green:0.18,blue:0.02),
+                        Color(red:0.68,green:0.32,blue:0.05),
+                    ], startPoint:.top, endPoint:.bottom).frame(maxWidth:.infinity)
                 }
-                .offset(x: -60)
 
-                // Heart centre
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .scaleEffect(heartbeat ? 1.15 : 1.0)
-                    .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: heartbeat)
+                // Seam
+                LinearGradient(colors: [
+                    .clear, Color.white.opacity(0.30),
+                    myAccent.opacity(0.5), herAccent.opacity(0.5), .clear
+                ], startPoint:.top, endPoint:.bottom).frame(width:1.5)
 
-                // Their dot
-                VStack(spacing: 8) {
-                    Circle()
-                        .fill(Color(hex: herHex))
-                        .frame(width: 18, height: 18)
-                        .shadow(color: Color(hex: herHex).opacity(0.7), radius: 8)
-                    Text(partnerName)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(hex: herHex))
+                // Stars
+                GeometryReader { g in
+                    let hw = g.size.width/2
+                    ForEach([(0.08,0.15,1.2,0.80),(0.22,0.08,1.0,0.60),(0.35,0.25,1.4,0.70),
+                             (0.12,0.40,1.0,0.55),(0.46,0.12,1.3,0.65)], id:\.0) { fx,fy,r,op in
+                        Circle().fill(Color.white.opacity(op)).frame(width:r,height:r)
+                            .position(x:CGFloat(fx)*hw, y:CGFloat(fy)*g.size.height)
+                    }
                 }
-                .offset(x: 60)
-            }
-            .frame(height: 100)
-            .opacity(appeared ? 1 : 0)
-            .scaleEffect(appeared ? 1 : 0.8)
-            .animation(.spring(response: 0.65, dampingFraction: 0.75).delay(0.15), value: appeared)
 
-            Spacer().frame(height: 48)
-
-            VStack(spacing: 12) {
-                Text("You're sharing the sky")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-                Text("\(myName) & \(partnerName) —\nnow connected under one sky.")
-                    .font(.system(size: 17, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(5)
-            }
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 14)
-            .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.35), value: appeared)
-            .padding(.horizontal, 36)
-
-            Spacer().frame(height: 60)
-
-            Button(action: onDone) {
-                HStack(spacing: 10) {
-                    Text("Open OurSky")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    Image(systemName: "cloud.sun.fill")
-                        .font(.system(size: 16))
-                        .symbolRenderingMode(.multicolor)
+                // Moon (left)
+                ZStack {
+                    Circle().fill(RadialGradient(colors:[
+                        Color(red:0.96,green:0.92,blue:0.78), Color(red:0.80,green:0.72,blue:0.54)
+                    ], center:.init(x:0.35,y:0.35), startRadius:0, endRadius:14))
+                    .frame(width:24,height:24)
+                    .shadow(color:Color(red:0.9,green:0.82,blue:0.6).opacity(0.5), radius:10)
                 }
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity).frame(height: 56)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: Color.white.opacity(0.2), radius: 20, y: 4)
-            }
-            .padding(.horizontal, 36)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 20)
-            .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.5), value: appeared)
+                .frame(maxWidth:.infinity, maxHeight:.infinity, alignment:.topLeading)
+                .padding(.top,28).padding(.leading,44)
 
-            Spacer()
+                // Sun (right)
+                ZStack {
+                    Circle().fill(Color(red:1,green:0.62,blue:0.05).opacity(0.08)).frame(width:70,height:70)
+                    Circle().fill(Color(red:1,green:0.72,blue:0.12).opacity(0.14)).frame(width:50,height:50)
+                    Circle().fill(RadialGradient(colors:[.white,Color(red:1,green:0.90,blue:0.55),Color(red:1,green:0.68,blue:0.08)],
+                                                 center:.center, startRadius:0, endRadius:14)).frame(width:28,height:28)
+                }
+                .frame(maxWidth:.infinity, maxHeight:.infinity, alignment:.topTrailing)
+                .padding(.top,28).padding(.trailing,44)
+
+                // Names on seam
+                HStack(spacing:0) {
+                    // My side
+                    VStack(spacing:8) {
+                        Circle().fill(myAccent).frame(width:12,height:12)
+                            .shadow(color:myAccent.opacity(0.7), radius:8)
+                        Text(myName)
+                            .font(.system(size:13, weight:.bold, design:.rounded))
+                            .foregroundColor(myAccent)
+                            .fixedSize()
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth:.infinity, alignment:.center)
+
+                    // Heart
+                    Image(systemName:"heart.fill")
+                        .font(.system(size:18)).foregroundColor(.white.opacity(0.75))
+                        .scaleEffect(heartbeat ? 1.18:1.0)
+                        .frame(width:36)
+
+                    // Their side
+                    VStack(spacing:8) {
+                        Circle().fill(herAccent).frame(width:12,height:12)
+                            .shadow(color:herAccent.opacity(0.7), radius:8)
+                        Text(partnerName)
+                            .font(.system(size:13, weight:.bold, design:.rounded))
+                            .foregroundColor(herAccent)
+                            .fixedSize()
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth:.infinity, alignment:.center)
+                }
+            }
+            .frame(maxWidth:.infinity)
+            .frame(height: UIScreen.main.bounds.height * 0.36)
+            .opacity(appeared ? 1:0)
+            .animation(.spring(response:0.65, dampingFraction:0.75).delay(0.1), value:appeared)
+
+            // ── GLASS CARD ─────────────────────────────────────────────────
+            VStack(spacing:0) {
+                Rectangle().fill(LinearGradient(colors:[
+                    .clear, myAccent.opacity(0.3), Color.white.opacity(0.18),
+                    herAccent.opacity(0.3), .clear
+                ], startPoint:.leading, endPoint:.trailing)).frame(height:1)
+
+                VStack(spacing:18) {
+                    VStack(spacing:6) {
+                        Text("You're sharing the sky")
+                            .font(.system(size:24, weight:.bold, design:.rounded))
+                            .foregroundColor(.white).multilineTextAlignment(.center)
+                        Text("\(myName) & \(partnerName) — connected under one sky, every day.")
+                            .font(.system(size:14, design:.rounded))
+                            .foregroundColor(.white.opacity(0.40))
+                            .multilineTextAlignment(.center).lineSpacing(4)
+                    }
+                    .padding(.top,28)
+
+                    // Side by side preview
+                    HStack(spacing:10) {
+                        VStack(spacing:4) {
+                            Text(myName.uppercased())
+                                .font(.system(size:9, weight:.heavy, design:.rounded))
+                                .foregroundColor(myAccent.opacity(0.8)).tracking(0.12)
+                            Image(systemName:"moon.stars.fill")
+                                .font(.system(size:20)).foregroundColor(myAccent.opacity(0.7))
+                        }
+                        .frame(maxWidth:.infinity).padding(.vertical,16)
+                        .background(myAccent.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius:14).stroke(myAccent.opacity(0.18), lineWidth:1))
+                        .clipShape(RoundedRectangle(cornerRadius:14))
+
+                        Image(systemName:"heart.fill")
+                            .font(.system(size:12)).foregroundColor(.white.opacity(0.18))
+
+                        VStack(spacing:4) {
+                            Text(partnerName.uppercased())
+                                .font(.system(size:9, weight:.heavy, design:.rounded))
+                                .foregroundColor(herAccent.opacity(0.8)).tracking(0.12)
+                            Image(systemName:"sun.horizon.fill")
+                                .font(.system(size:20)).foregroundColor(herAccent.opacity(0.7))
+                        }
+                        .frame(maxWidth:.infinity).padding(.vertical,16)
+                        .background(herAccent.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius:14).stroke(herAccent.opacity(0.18), lineWidth:1))
+                        .clipShape(RoundedRectangle(cornerRadius:14))
+                    }
+
+                    Button(action:onDone) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius:16, style:.continuous)
+                                .fill(LinearGradient(colors:[
+                                    myAccent.opacity(0.88),
+                                    Color(red:0.55,green:0.25,blue:0.85).opacity(0.88),
+                                    herAccent.opacity(0.88)
+                                ], startPoint:.leading, endPoint:.trailing))
+                            HStack(spacing:10) {
+                                Text("Open OurSky")
+                                    .font(.system(size:16, weight:.semibold, design:.rounded))
+                                Image(systemName:"cloud.sun.fill")
+                                    .font(.system(size:15)).symbolRenderingMode(.multicolor)
+                            }.foregroundColor(.white)
+                        }.frame(height:54)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom,40)
+                }
+                .padding(.horizontal,28)
+            }
+            .background(Color(red:0.04,green:0.04,blue:0.13))
+            .frame(maxWidth:.infinity, maxHeight:.infinity)
         }
-        .onAppear { appeared = true; heartbeat = true }
+        .ignoresSafeArea()
+        .opacity(appeared ? 1:0)
+        .offset(y: appeared ? 0:20)
+        .animation(.spring(response:0.7, dampingFraction:0.85).delay(0.2), value:appeared)
+        .onAppear {
+            appeared = true
+            withAnimation(.easeInOut(duration:0.9).repeatForever(autoreverses:true).delay(0.8)) {
+                heartbeat = true
+            }
+        }
     }
 }
 
