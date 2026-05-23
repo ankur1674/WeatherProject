@@ -5670,7 +5670,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 1.4 build 6")
+                                    Text("Version 2.0 build 1")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
