@@ -26,11 +26,28 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 struct LDWeatherApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var weatherService = WeatherService()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(weatherService)
+        }
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            // Push our location and pull partner's every time app comes to foreground
+            Task {
+                let pls = PartnerLocationService.shared
+                guard pls.isLinked else { return }
+                let lat  = UserDefaults.standard.double(forKey: "lastMyLat")
+                let lon  = UserDefaults.standard.double(forKey: "lastMyLon")
+                let city = UserDefaults.standard.string(forKey: "lastMyCity") ?? ""
+                if lat != 0 || lon != 0 {
+                    guard !UserDefaults.standard.bool(forKey: "pauseLocationSharing") else { return }
+                    await pls.pushMyLocation(lat: lat, lon: lon, cityName: city)
+                }
+                await weatherService.fetchAllData()
+            }
         }
     }
 }

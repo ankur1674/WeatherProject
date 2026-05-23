@@ -504,6 +504,21 @@ class WeatherService: ObservableObject {
     private let apiKey = "bf23645eac54adfe68a946cddcbee547"
 
     func fetchAllData() async {
+        // Always poll CloudKit for partner location before computing weather
+        if PartnerLocationService.shared.isLinked {
+            if let loc = await PartnerLocationService.shared.fetchPartnerLocation(),
+               loc.lat != 0, loc.lon != 0 {
+                herLat  = loc.lat
+                herLon  = loc.lon
+                if !loc.cityName.isEmpty {
+                    herCity = loc.cityName
+                    UserDefaults.standard.set(loc.cityName, forKey: "lastHerCity")
+                }
+                UserDefaults.standard.set(loc.lat, forKey: "lastHerLat")
+                UserDefaults.standard.set(loc.lon, forKey: "lastHerLon")
+            }
+        }
+
         let lat1 = myLat, lon1 = myLon
         let lat2 = herLat, lon2 = herLon
 

@@ -54,9 +54,16 @@ final class PartnerLocationService: ObservableObject {
         pairCode = trimmed
         UserDefaults.standard.set(trimmed, forKey: "ck_pairCode")
         await subscribeToPartnerUpdates()
-        // Mark linked immediately for the person who typed the code
         isLinked = true
         UserDefaults.standard.set(true, forKey: "ck_isLinked")
+        // Push this device's last known location immediately so the partner
+        // can see it without waiting for the next GPS update
+        let lat  = UserDefaults.standard.double(forKey: "lastMyLat")
+        let lon  = UserDefaults.standard.double(forKey: "lastMyLon")
+        let city = UserDefaults.standard.string(forKey: "lastMyCity") ?? ""
+        if lat != 0 || lon != 0 {
+            await pushMyLocation(lat: lat, lon: lon, cityName: city)
+        }
     }
 
     // Write this device's GPS location to CloudKit
