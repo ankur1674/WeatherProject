@@ -202,22 +202,32 @@ struct WeatherProvider: TimelineProvider {
         return json.list.first?.main.aqi ?? 1
     }
 
+    private let widgetRegexes: [(NSRegularExpression, String)] = {
+        let n = #"-?\d+(?:\.\d+)?"#
+        let patterns: [(String, String)] = [
+            (#""wind_gust"\s*:\s*"# + n, ""),
+            (#""dew_point"\s*:\s*"# + n, ""),
+            (#""pressure"\s*:\s*"# + n, ""),
+            (#""visibility"\s*:\s*"# + n, ""),
+            (#""clouds"\s*:\s*"# + n, ""),
+            (#""sea_level"\s*:\s*"# + n, ""),
+            (#""grnd_level"\s*:\s*"# + n, ""),
+            (#""rain"\s*:\s*\{[^}]*\}"#, ""),
+            (#""snow"\s*:\s*\{[^}]*\}"#, ""),
+            (#",(\s*,)+"#, ","),
+            (#",(\s*[}\]])"#, "$1"),
+            (#"([{\[])\s*,"#, "$1")
+        ]
+        return patterns.compactMap { try? (NSRegularExpression(pattern: $0.0, options: []), $0.1) }
+    }()
+
     // Strips OWM fields that cause ARM IEEE 754 parse errors
     private func sanitiseWidgetJSON(_ data: Data) -> Data {
         guard var s = String(data: data, encoding: .utf8) else { return data }
-        let n = "-?[0-9]+(?:\\.[0-9]+)?"
-        s = s.replacingOccurrences(of: "\"wind_gust\"\\s*:\\s*" + n,  with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"dew_point\"\\s*:\\s*" + n,  with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"pressure\"\\s*:\\s*" + n,   with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"visibility\"\\s*:\\s*" + n, with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"clouds\"\\s*:\\s*" + n,     with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"sea_level\"\\s*:\\s*" + n,  with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"grnd_level\"\\s*:\\s*" + n, with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"rain\"\\s*:\\s*\\{[^}]*\\}", with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: "\"snow\"\\s*:\\s*\\{[^}]*\\}", with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: ",(\\s*,)+",        with: ",",   options: .regularExpression)
-        s = s.replacingOccurrences(of: ",(\\s*[}\\]])",  with: "$1",  options: .regularExpression)
-        s = s.replacingOccurrences(of: "([{\\[])\\s*,",  with: "$1",  options: .regularExpression)
+        for (regex, template) in widgetRegexes {
+            let range = NSRange(location: 0, length: s.utf16.count)
+            s = regex.stringByReplacingMatches(in: s, options: [], range: range, withTemplate: template)
+        }
         return s.data(using: .utf8) ?? data
     }
     // SF Symbol Mapper
