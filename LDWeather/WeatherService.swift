@@ -15,7 +15,6 @@ enum LocationState: String, Codable {
     case transit
     case proximity
 }
-
 // MARK: - ONE CALL 3.0 MODELS
 struct OneCallResponse: Codable {
     let lat: Double
@@ -947,7 +946,7 @@ class WeatherService: ObservableObject {
 // MARK: - LOCATION MANAGER
 class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    
+
     @Published var location: CLLocation?
     @Published var authorizationStatus: CLAuthorizationStatus
 
@@ -956,6 +955,7 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.allowsBackgroundLocationUpdates = true
     }
 
     func requestLocation() {
@@ -966,10 +966,16 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
+    func startSignificantLocationMonitoring() {
+        guard authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways else { return }
+        manager.startMonitoringSignificantLocationChanges()
+    }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorizationStatus = manager.authorizationStatus
         if authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways {
             manager.requestLocation()
+            manager.startMonitoringSignificantLocationChanges()
         }
     }
 

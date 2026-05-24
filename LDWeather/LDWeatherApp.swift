@@ -2,12 +2,20 @@ import SwiftUI
 import UIKit
 
 class AppDelegate: NSObject, UIApplicationDelegate {
+    let weatherService = WeatherService()
+    private var launchedFromLocation = false
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        // Register for remote notifications so CloudKit silent pushes are delivered
         application.registerForRemoteNotifications()
+        // iOS relaunches a terminated app with this key when a significant location change fires.
+        // Re-arm monitoring so the pending update is delivered to didUpdateLocations.
+        if launchOptions?[.location] != nil {
+            launchedFromLocation = true
+            weatherService.locationManager.startSignificantLocationMonitoring()
+        }
         return true
     }
 
@@ -25,8 +33,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct LDWeatherApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var weatherService = WeatherService()
     @Environment(\.scenePhase) private var scenePhase
+
+    private var weatherService: WeatherService { appDelegate.weatherService }
 
     var body: some Scene {
         WindowGroup {
