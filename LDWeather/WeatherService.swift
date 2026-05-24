@@ -846,19 +846,64 @@ class WeatherService: ObservableObject {
 
     func updateLiveActivity() {
         guard let myW = myWeather, let herW = herWeather else { return }
+        guard UserDefaults.standard.object(forKey: "liveActivityEnabled") as? Bool != false else { return }
         if #available(iOS 16.2, *) {
-            let attributes = SharedWeatherAttributes(myCity: myCity.uppercased(), herCity: herCity.uppercased())
-            let dist = haversineKm(lat1: myLat, lon1: myLon, lat2: herLat, lon2: herLon)
-            let contentState = SharedWeatherAttributes.ContentState(
-                myTemp: Int(myW.current.temp), herTemp: Int(herW.current.temp),
-                myFeelsLike: Int(myW.current.feels_like), herFeelsLike: Int(herW.current.feels_like),
-                myIcon: getWeatherIcon(for: myW.current.weather.first?.icon ?? "01d"), herIcon: getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d"),
-                myIconCode: myW.current.weather.first?.icon ?? "01d", herIconCode: herW.current.weather.first?.icon ?? "01d",
-                myPop: Int((myW.hourly.first?.pop ?? 0) * 100), herPop: Int((herW.hourly.first?.pop ?? 0) * 100),
-                distanceKm: dist, connectionBadge: "Under One Sky", badgeIcon: "moon.stars.fill",
-                myAccentHex: "73C7FF", herAccentHex: "FF99BF", myName: "Me", herName: "Them"
+            let ud = UserDefaults.standard
+            let myName      = ud.string(forKey: "myName")          ?? "Me"
+            let herName     = ud.string(forKey: "partnerName")     ?? "Them"
+            let myHex       = ud.string(forKey: "myAccentColorHex")  ?? "73C7FF"
+            let herHex      = ud.string(forKey: "partnerAccentHex")  ?? "FF99BF"
+
+            let attributes  = SharedWeatherAttributes(myCity: myCity, herCity: herCity)
+            let dist        = haversineKm(lat1: myLat, lon1: myLon, lat2: herLat, lon2: herLon)
+            let state       = SharedWeatherAttributes.ContentState(
+                myTemp:       Int(myW.current.temp.rounded()),
+                herTemp:      Int(herW.current.temp.rounded()),
+                myFeelsLike:  Int(myW.current.feels_like.rounded()),
+                herFeelsLike: Int(herW.current.feels_like.rounded()),
+                myIcon:       getWeatherIcon(for: myW.current.weather.first?.icon  ?? "01d"),
+                herIcon:      getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d"),
+                myIconCode:   myW.current.weather.first?.icon  ?? "01d",
+                herIconCode:  herW.current.weather.first?.icon ?? "01d",
+                myPop:        Int((myW.hourly.first?.pop  ?? 0) * 100),
+                herPop:       Int((herW.hourly.first?.pop ?? 0) * 100),
+                distanceKm:   dist,
+                connectionBadge: "Under One Sky",
+                badgeIcon:    "moon.stars.fill",
+                myAccentHex:  myHex,
+                herAccentHex: herHex,
+                myName:       myName,
+                herName:      herName
             )
-            Task { await Activity<SharedWeatherAttributes>.activities.first?.update(ActivityContent(state: contentState, staleDate: nil)) }
+            let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600))
+            Task {
+                // Update existing activity if one is running
+                if let existing = Activity<SharedWeatherAttributes>.activities.first {
+                    await existing.update(content)
+                    return
+                }
+                // Otherwise start a new one
+                guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+                do {
+                    _ = try Activity<SharedWeatherAttributes>.request(
+                        attributes: attributes,
+                        content: content,
+                        pushType: nil
+                    )
+                } catch {
+                    print("Live Activity start failed: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func endLiveActivity() {
+        if #available(iOS 16.2, *) {
+            Task {
+                for activity in Activity<SharedWeatherAttributes>.activities {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
+            }
         }
     }
     

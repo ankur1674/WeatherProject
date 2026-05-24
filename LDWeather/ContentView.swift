@@ -72,6 +72,9 @@ enum Fmt {
     static func shortDay(unix: TimeInterval, tz: Int) -> String {
         get(format: "EEE", tz: tz).string(from: Date(timeIntervalSince1970: unix))
     }
+    static func shortDayWithDate(unix: TimeInterval, tz: Int) -> String {
+        get(format: "EEE d", tz: tz).string(from: Date(timeIntervalSince1970: unix))
+    }
     static func chartTime(_ d: Date) -> String {
         get(format: "ha").string(from: d).lowercased()
     }
@@ -1227,6 +1230,8 @@ struct HourlySectionView: View {
     }
 }
 
+private struct SelectedDayIndex: Identifiable { let index: Int; var id: Int { index } }
+
 // MARK: - FIVE DAY SECTION
 struct FiveDaySectionView: View {
     let myDaily: [DailyWeather]; let herDaily: [DailyWeather]
@@ -1239,6 +1244,8 @@ struct FiveDaySectionView: View {
     let sharedWeatherMatch: String?
     var animation: Namespace.ID
     let myAccent: Color; let partnerAccent: Color
+
+    @State private var selectedDayIndex: Int? = nil
 
     private var count: Int { min(myDaily.count, herDaily.count) }
 
@@ -1261,7 +1268,8 @@ struct FiveDaySectionView: View {
                             myCity: myCity, herCity: herCity,
                             isToday: i == 0,
                             activeMetric: activeMetric, useImperial: useImperial,
-                            myAccent: myAccent, partnerAccent: partnerAccent
+                            myAccent: myAccent, partnerAccent: partnerAccent,
+                            onTap: { selectedDayIndex = i }
                         )
                     }
                 }
@@ -1272,6 +1280,23 @@ struct FiveDaySectionView: View {
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
+        .sheet(item: Binding(
+            get: { selectedDayIndex.map { SelectedDayIndex(index: $0) } },
+            set: { if $0 == nil { selectedDayIndex = nil } }
+        )) { selected in
+            DayDetailPageView(
+                allMyDaily: myDaily, allHerDaily: herDaily,
+                myHourly: myHourly, herHourly: herHourly,
+                myOffset: myOffset, herOffset: herOffset,
+                myName: myName, partnerName: partnerName,
+                myCity: myCity, herCity: herCity,
+                useImperial: useImperial,
+                myAccent: myAccent, partnerAccent: partnerAccent,
+                startIndex: selected.index
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
     }
 
     private var headerRow: some View {
@@ -2041,8 +2066,7 @@ struct DayCardView: View {
     let useImperial:   Bool
     let myAccent:      Color
     let partnerAccent: Color
-
-    @State private var showDetail = false
+    let onTap: () -> Void
 
     private var match: Bool {
         getWeatherIcon(for: myDaily.weather.first?.icon ?? "") ==
@@ -2056,16 +2080,6 @@ struct DayCardView: View {
         case .wind:     return useImperial ? "\(Int(d.wind_speed*0.621371))mph" : "\(Int(d.wind_speed))km/h"
         case .uvi:      return String(format: "%.1f", d.uvi)
         case .humidity: return "\(d.humidity)%"
-        }
-    }
-
-    private var accentColor: Color {
-        switch activeMetric {
-        case .temp:     return .white
-        case .rain:     return .skyBlue
-        case .wind:     return .sunGold
-        case .uvi:      return Color(red: 0.7, green: 0.3, blue: 1.0)
-        case .humidity: return .auroMint
         }
     }
 
@@ -2118,7 +2132,7 @@ struct DayCardView: View {
         VStack(spacing: 0) {
 
             // Day label
-            Text(isToday ? "Today" : getShortDay(from: myDaily.dt, offset: myOffset))
+            Text(isToday ? "Today" : Fmt.shortDayWithDate(unix: myDaily.dt, tz: myOffset))
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .foregroundColor(isToday ? .roseLight : .white.opacity(0.45))
                 .frame(height: 18)
@@ -2136,6 +2150,15 @@ struct DayCardView: View {
             }
             .frame(height: 10)
             .padding(.top, 3)
+
+            if let phase = myDaily.moon_phase {
+                Image(systemName: moonPhaseIconName(phase))
+                    .font(.system(size: 8))
+                    .foregroundColor(.white.opacity(0.25))
+                    .frame(height: 10)
+            } else {
+                Color.clear.frame(height: 10)
+            }
 
             // My side
             sideBlock(daily: myDaily, isMe: true)
@@ -2172,20 +2195,7 @@ struct DayCardView: View {
         )
         .onTapGesture {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            showDetail = true
-        }
-        .sheet(isPresented: $showDetail) {
-            DayDetailSheet(
-                myDaily: myDaily, herDaily: herDaily,
-                myHourly: myHourly, herHourly: herHourly,
-                myOffset: myOffset, herOffset: herOffset,
-                myName: myName, partnerName: partnerName,
-                myCity: myCity, herCity: herCity,
-                isToday: isToday, useImperial: useImperial,
-                myAccent: myAccent, partnerAccent: partnerAccent
-            )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
+            onTap()
         }
     }
 
@@ -2227,6 +2237,30 @@ struct DayCardView: View {
             } else if activeMetric == .rain {
                 Color.clear.frame(height: 10)
             }
+            if activeMetric == .temp {
+                let desc = shortDesc(daily.weather.first?.icon ?? "")
+                if !desc.isEmpty {
+                    Text(desc)
+                        .font(.system(size: 8, weight: .semibold, design: .rounded))
+                        .foregroundColor(personAccent.opacity(0.6))
+                        .frame(height: 10)
+                }
+            }
+        }
+    }
+
+    private func shortDesc(_ icon: String) -> String {
+        switch String(icon.prefix(2)) {
+        case "01": return "Clear"
+        case "02": return "Partly"
+        case "03": return "Cloudy"
+        case "04": return "Overcast"
+        case "09": return "Drizzle"
+        case "10": return "Rainy"
+        case "11": return "Stormy"
+        case "13": return "Snowy"
+        case "50": return "Foggy"
+        default:   return ""
         }
     }
 
@@ -2234,6 +2268,76 @@ struct DayCardView: View {
 
 
 
+
+private struct DayDetailPageView: View {
+    let allMyDaily:    [DailyWeather]
+    let allHerDaily:   [DailyWeather]
+    let myHourly:      [HourlyWeather]
+    let herHourly:     [HourlyWeather]
+    let myOffset:      Int
+    let herOffset:     Int
+    let myName:        String
+    let partnerName:   String
+    let myCity:        String
+    let herCity:       String
+    let useImperial:   Bool
+    let myAccent:      Color
+    let partnerAccent: Color
+    let startIndex:    Int
+
+    @State private var currentIndex: Int
+
+    init(allMyDaily: [DailyWeather], allHerDaily: [DailyWeather],
+         myHourly: [HourlyWeather], herHourly: [HourlyWeather],
+         myOffset: Int, herOffset: Int,
+         myName: String, partnerName: String,
+         myCity: String, herCity: String,
+         useImperial: Bool, myAccent: Color, partnerAccent: Color,
+         startIndex: Int) {
+        self.allMyDaily = allMyDaily; self.allHerDaily = allHerDaily
+        self.myHourly = myHourly; self.herHourly = herHourly
+        self.myOffset = myOffset; self.herOffset = herOffset
+        self.myName = myName; self.partnerName = partnerName
+        self.myCity = myCity; self.herCity = herCity
+        self.useImperial = useImperial
+        self.myAccent = myAccent; self.partnerAccent = partnerAccent
+        self.startIndex = startIndex
+        _currentIndex = State(initialValue: startIndex)
+    }
+
+    private var count: Int { min(allMyDaily.count, allHerDaily.count) }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            TabView(selection: $currentIndex) {
+                ForEach(0..<count, id: \.self) { i in
+                    DayDetailSheet(
+                        myDaily: allMyDaily[i], herDaily: allHerDaily[i],
+                        myHourly: myHourly, herHourly: herHourly,
+                        myOffset: myOffset, herOffset: herOffset,
+                        myName: myName, partnerName: partnerName,
+                        myCity: myCity, herCity: herCity,
+                        isToday: i == 0,
+                        useImperial: useImperial,
+                        myAccent: myAccent, partnerAccent: partnerAccent
+                    )
+                    .tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+
+            HStack(spacing: 6) {
+                ForEach(0..<count, id: \.self) { i in
+                    Circle()
+                        .fill(i == currentIndex ? Color.white.opacity(0.8) : Color.white.opacity(0.2))
+                        .frame(width: i == currentIndex ? 6 : 4, height: i == currentIndex ? 6 : 4)
+                        .animation(.spring(response: 0.3), value: currentIndex)
+                }
+            }
+            .padding(.bottom, 12)
+        }
+    }
+}
 
 // MARK: - DAY DETAIL SHEET
 struct DayDetailSheet: View {
@@ -2284,13 +2388,39 @@ struct DayDetailSheet: View {
 
     private func fmtTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
     private func fmtWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371))mph" : "\(Int(s))km/h" }
+    private func shortDesc(_ icon: String) -> String {
+        switch String(icon.prefix(2)) {
+        case "01": return "Clear"
+        case "02": return "Partly"
+        case "03": return "Cloudy"
+        case "04": return "Overcast"
+        case "09": return "Drizzle"
+        case "10": return "Rainy"
+        case "11": return "Stormy"
+        case "13": return "Snowy"
+        case "50": return "Foggy"
+        default:   return ""
+        }
+    }
+    private func moonPhaseName(_ phase: Double) -> String {
+        switch phase {
+        case 0..<0.03, 0.97...: return "New Moon"
+        case 0.03..<0.22:        return "Waxing Crescent"
+        case 0.22..<0.28:        return "First Quarter"
+        case 0.28..<0.47:        return "Waxing Gibbous"
+        case 0.47..<0.53:        return "Full Moon"
+        case 0.53..<0.72:        return "Waning Gibbous"
+        case 0.72..<0.78:        return "Last Quarter"
+        default:                 return "Waning Crescent"
+        }
+    }
 
     private var dayTitle: String {
         if isToday { return "Today" }
         let f = DateFormatter()
         f.dateFormat = "EEEE, MMM d"
         f.timeZone = TimeZone(secondsFromGMT: myOffset)
-        return f.string(from: Date(timeIntervalSince1970: myDaily.dt + Double(myOffset)))
+        return f.string(from: Date(timeIntervalSince1970: myDaily.dt))
     }
 
     private var storyLine: String {
@@ -2319,6 +2449,8 @@ struct DayDetailSheet: View {
 
     var body: some View {
         ZStack {
+            // ── Main day detail ────────────────────────────────────────────
+            ZStack {
             Color(red: 0.06, green: 0.07, blue: 0.16).ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
@@ -2467,6 +2599,94 @@ struct DayDetailSheet: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 14)
 
+                    // ── SUN & MOON ──────────────────────────────────────────────
+                    VStack(spacing: 0) {
+                        HStack {
+                            Image(systemName: "sun.horizon.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.sunGold.opacity(0.6))
+                            Text("SUN & MOON")
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                                .tracking(1.5)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
+                        .padding(.bottom, 8)
+
+                        HStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(myName.uppercased())
+                                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                    .foregroundColor(myAccent)
+                                if let sr = myDaily.sunrise {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "sunrise.fill").foregroundColor(.sunGold).font(.system(size: 12))
+                                        Text(Fmt.get(format: "h:mm a", tz: myOffset).string(from: Date(timeIntervalSince1970: sr)))
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white.opacity(0.75))
+                                    }
+                                }
+                                if let ss = myDaily.sunset {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "sunset.fill").foregroundColor(.roseLight).font(.system(size: 12))
+                                        Text(Fmt.get(format: "h:mm a", tz: myOffset).string(from: Date(timeIntervalSince1970: ss)))
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white.opacity(0.75))
+                                    }
+                                }
+                                if let phase = myDaily.moon_phase {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: moonPhaseIconName(phase)).foregroundColor(.white.opacity(0.55)).font(.system(size: 12))
+                                        Text(moonPhaseName(phase))
+                                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                                            .foregroundColor(.white.opacity(0.45))
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 60)
+
+                            VStack(alignment: .trailing, spacing: 6) {
+                                Text(partnerName.uppercased())
+                                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                    .foregroundColor(partnerAccent)
+                                if let sr = herDaily.sunrise {
+                                    HStack(spacing: 5) {
+                                        Text(Fmt.get(format: "h:mm a", tz: herOffset).string(from: Date(timeIntervalSince1970: sr)))
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white.opacity(0.75))
+                                        Image(systemName: "sunrise.fill").foregroundColor(.sunGold).font(.system(size: 12))
+                                    }
+                                }
+                                if let ss = herDaily.sunset {
+                                    HStack(spacing: 5) {
+                                        Text(Fmt.get(format: "h:mm a", tz: herOffset).string(from: Date(timeIntervalSince1970: ss)))
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white.opacity(0.75))
+                                        Image(systemName: "sunset.fill").foregroundColor(.roseLight).font(.system(size: 12))
+                                    }
+                                }
+                                if let phase = herDaily.moon_phase {
+                                    HStack(spacing: 5) {
+                                        Text(moonPhaseName(phase))
+                                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                                            .foregroundColor(.white.opacity(0.45))
+                                        Image(systemName: moonPhaseIconName(phase)).foregroundColor(.white.opacity(0.55)).font(.system(size: 12))
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 14)
+                    }
+                    .background(Color.white.opacity(0.02))
+                    .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .top)
+                    .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .bottom)
+
                     // ── HOURLY ────────────────────────────────────────────
                     if !myHours.isEmpty || !herHours.isEmpty {
                         HStack {
@@ -2505,20 +2725,25 @@ struct DayDetailSheet: View {
                     Spacer().frame(height: 40)
                 }
             }
+            } // inner ZStack (main content)
+
+            // ── Metric drill overlay — slides in over the main content ─────
+            if let metric = drillMetric {
+                MetricDrillSheet(
+                    metric: metric,
+                    myHours: myHourly, herHours: herHourly,
+                    myDaily: myDaily, herDaily: herDaily,
+                    myOffset: myOffset, herOffset: herOffset,
+                    myName: myName, partnerName: partnerName,
+                    myAccent: myAccent, partnerAccent: partnerAccent,
+                    useImperial: useImperial,
+                    onDismiss: { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { drillMetric = nil } }
+                )
+                .transition(.move(edge: .trailing))
+                .zIndex(1)
+            }
         }
-        .sheet(item: $drillMetric) { metric in
-            MetricDrillSheet(
-                metric: metric,
-                myHours: myHourly, herHours: herHourly,
-                myDaily: myDaily, herDaily: herDaily,
-                myOffset: myOffset, herOffset: herOffset,
-                myName: myName, partnerName: partnerName,
-                myAccent: myAccent, partnerAccent: partnerAccent,
-                useImperial: useImperial
-            )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: drillMetric != nil)
     }
 
     @ViewBuilder
@@ -2527,7 +2752,9 @@ struct DayDetailSheet: View {
         Button(action: {
             if let d = drill {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                drillMetric = d
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    drillMetric = d
+                }
             }
         }) {
             VStack(alignment: .leading, spacing: 7) {
@@ -2590,8 +2817,8 @@ struct MetricDrillSheet: View {
     let myAccent:     Color
     let partnerAccent: Color
     let useImperial:  Bool
+    var onDismiss: (() -> Void)? = nil
 
-    @Environment(\.dismiss) private var dismiss
     @State private var selectedHour: Int? = nil
 
     private func fmtTemp(_ t: Double) -> String { useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t))°" }
@@ -2657,12 +2884,10 @@ struct MetricDrillSheet: View {
         switch metric {
         case .rain:     return (h.pop ?? 0) * 100
         case .wind:     return useImperial ? h.wind_speed * 0.621371 : h.wind_speed
-        case .humidity: return 50 // not in hourly model
-        case .uv:       return 0
         case .temp:     return useImperial ? h.temp * 9/5 + 32 : h.temp
+        case .humidity, .uv: return 0  // no hourly data; these metrics use daily-only views
         }
     }
-    private func herValue(_ h: HourlyWeather) -> Double { myValue(h) } // same formula
 
     private func fmtVal(_ v: Double) -> String {
         switch metric {
@@ -2763,6 +2988,16 @@ struct MetricDrillSheet: View {
                     // ── Header ────────────────────────────────────────────
                     VStack(spacing: 16) {
                         HStack {
+                            Button(action: { onDismiss?() }) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 13, weight: .semibold))
+                                    Text("Back")
+                                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                }
+                                .foregroundColor(.white.opacity(0.65))
+                            }
+                            Spacer()
                             HStack(spacing: 8) {
                                 Image(systemName: icon)
                                     .font(.system(size: 14, weight: .semibold))
@@ -2773,15 +3008,6 @@ struct MetricDrillSheet: View {
                                     .tracking(1.5)
                             }
                             Spacer()
-                            Button(action: { dismiss() }) {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.4))
-                                    .padding(9)
-                                    .background(Color.white.opacity(0.08))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
                         }
 
                         // Big vs comparison
@@ -2844,18 +3070,26 @@ struct MetricDrillSheet: View {
                         .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .bottom)
                         .padding(.bottom, 4)
                     } else if metric == .uv {
-                        // UV — just a colored scale bar since we only have daily
                         UVScaleView(myUV: myDaily.uvi, herUV: herDaily.uvi,
                                     myAccent: myAccent, partnerAccent: partnerAccent,
                                     myName: myName, partnerName: partnerName)
                             .padding(.horizontal, 16)
+                            .padding(.bottom, 4)
+                        Text("Daily value · no hourly breakdown available")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.35))
+                            .frame(maxWidth: .infinity)
                             .padding(.bottom, 8)
                     } else {
-                        // Humidity — bar comparison since no hourly
                         HumidityBars(myH: myDaily.humidity, herH: herDaily.humidity,
                                      myAccent: myAccent, partnerAccent: partnerAccent,
                                      myName: myName, partnerName: partnerName)
                             .padding(.horizontal, 16)
+                            .padding(.bottom, 4)
+                        Text("Daily value · no hourly breakdown available")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.35))
+                            .frame(maxWidth: .infinity)
                             .padding(.bottom, 8)
                     }
 
@@ -5488,7 +5722,10 @@ struct SettingsView: View {
                             subtitle: "Dynamic Island & Lock Screen",
                             isOn: $isLiveActivityEnabled
                         )
-                        .onChange(of: isLiveActivityEnabled) { _ in weatherService.updateLiveActivity() }
+                        .onChange(of: isLiveActivityEnabled) { enabled in
+                            if enabled { weatherService.updateLiveActivity() }
+                            else { weatherService.endLiveActivity() }
+                        }
 
                         // Refresh interval chips — inline, no separate section needed
                         VStack(spacing: 8) {
@@ -5670,7 +5907,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 1")
+                                    Text("Version 2.0 build 2")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
@@ -5784,15 +6021,31 @@ struct SettingsView: View {
                     .animation(.spring(response: 0.3), value: accentHex.wrappedValue)
                     .animation(.spring(response: 0.3), value: draft.wrappedValue)
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(label.uppercased())
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
                             .foregroundColor(accent.opacity(0.8))
                             .tracking(1)
-                        TextField(placeholder, text: draft)
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                            .onSubmit { commit() }
+                        HStack(spacing: 8) {
+                            TextField(placeholder, text: draft)
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.words)
+                                .onSubmit { commit() }
+                            Image(systemName: "pencil")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(accent.opacity(0.5))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.06))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(draft.wrappedValue.isEmpty ? Color.white.opacity(0.1) : accent.opacity(0.5), lineWidth: 1.5)
+                        )
+                        .animation(.easeInOut(duration: 0.2), value: draft.wrappedValue.isEmpty)
                     }
                 }
 
@@ -5914,16 +6167,25 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            ColorPicker("", selection: Binding(
+                get: { Color(hex: selectedHex.wrappedValue) },
+                set: { selectedHex.wrappedValue = $0.toHex() }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .frame(width: 28, height: 28)
         }
     }
 
     private func commit() {
-        let a = myDraft.trimmingCharacters(in:.whitespaces)
-        let b = partnerDraft.trimmingCharacters(in:.whitespaces)
+        let a = myDraft.trimmingCharacters(in: .whitespaces)
+        let b = partnerDraft.trimmingCharacters(in: .whitespaces)
         if !a.isEmpty { storedMyName = a }
         if !b.isEmpty { storedPartnerName = b }
     }
 }
+
+
 
 // MARK: - NOTIFICATION SETTINGS SECTION
 struct NotificationSettingsSection: View {
@@ -10189,6 +10451,18 @@ struct CloudDrawing: Shape {
 func getAQIColor(_ a:Int)->Color { switch a { case 1: return .green; case 2: return Color(red:0.6,green:0.9,blue:0.2); case 3: return .yellow; case 4: return .orange; case 5: return .red; default: return .gray } }
 func getAQIText(_ a:Int)->String { switch a { case 1: return "Good"; case 2: return "Fair"; case 3: return "Moderate"; case 4: return "Poor"; case 5: return "Very Poor"; default: return "—" } }
 func getShortDay(from unix:TimeInterval,offset:Int)->String { Fmt.shortDay(unix: unix, tz: offset) }
+func moonPhaseIconName(_ phase: Double) -> String {
+    switch phase {
+    case 0..<0.03, 0.97...: return "moonphase.new.moon"
+    case 0.03..<0.22:        return "moonphase.waxing.crescent"
+    case 0.22..<0.28:        return "moonphase.first.quarter"
+    case 0.28..<0.47:        return "moonphase.waxing.gibbous"
+    case 0.47..<0.53:        return "moonphase.full.moon"
+    case 0.53..<0.72:        return "moonphase.waning.gibbous"
+    case 0.72..<0.78:        return "moonphase.last.quarter"
+    default:                 return "moonphase.waning.crescent"
+    }
+}
 func sendText(message:String) { if let url=URL(string:"sms:&body=\(message.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "")") { UIApplication.shared.open(url) } }
 func shiftedDate(unix:TimeInterval,offset:Int)->Date { Date(timeIntervalSince1970:unix+Double(offset)-Double(TimeZone.current.secondsFromGMT())) }
 func getChartTime(_ d:Date)->String { Fmt.chartTime(d) }
