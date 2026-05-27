@@ -364,6 +364,9 @@ class WeatherService: ObservableObject {
     @Published var locationDenied: Bool = false
     @Published var isLocating: Bool = false
     var manualGPSTap: Bool = false
+    @Published var isManualLocationSet: Bool = UserDefaults.standard.bool(forKey: "isManualLocationSet") {
+        didSet { UserDefaults.standard.set(isManualLocationSet, forKey: "isManualLocationSet") }
+    }
     @Published var lastGPSUpdate: Date = .distantPast
     @Published var weatherSourceNote: String? = nil
     @Published var isFetching:        Bool    = false
@@ -412,6 +415,13 @@ class WeatherService: ObservableObject {
             }
             .sink { [weak self] newLocation in
                 guard let self else { return }
+                
+                // If the user manually set a city, ignore background GPS updates
+                // UNLESS they explicitly tapped the GPS button.
+                if self.isManualLocationSet && !self.manualGPSTap {
+                    return
+                }
+                
                 let coord = newLocation.coordinate
                 self.myLat = coord.latitude
                 self.myLon = coord.longitude
@@ -469,8 +479,9 @@ class WeatherService: ObservableObject {
             .store(in: &cancellables)
 
         // Subscribe to CloudKit updates and do an initial partner sync
+        let _pls = PartnerLocationService.shared
         Task {
-            await PartnerLocationService.shared.subscribeToPartnerUpdates()
+            await _pls.subscribeToPartnerUpdates()
             await refreshFromPartnerLocation()
         }
     }
@@ -492,29 +503,40 @@ class WeatherService: ObservableObject {
     func requestLocationPermission() {
         isLocating = true
         manualGPSTap = true
+        isManualLocationSet = false
         locationManager.requestLocation()
     }
 
     func detectMyLocation() {
         isLocating = true
+        manualGPSTap = true
+        isManualLocationSet = false
         locationManager.requestLocation()
     }
     
     private let apiKey = "bf23645eac54adfe68a946cddcbee547"
 
-    func fetchAllData() async {
-        // Always poll CloudKit for partner location before computing weather
-        if PartnerLocationService.shared.isLinked {
-            if let loc = await PartnerLocationService.shared.fetchPartnerLocation(),
-               loc.lat != 0, loc.lon != 0 {
-                herLat  = loc.lat
-                herLon  = loc.lon
+    func fetchAllData(skipPartnerFetch: Bool = false) async {
+        // Fire CloudKit partner fetch concurrently so weather starts immediately.
+        // skipPartnerFetch = true when the caller just manually set herLat/herLon.
+        let pls = PartnerLocationService.shared
+        let shouldFetchPartner = !skipPartnerFetch
+        if shouldFetchPartner {
+            Task { [weak self] in
+                guard let self else { return }
+                guard let loc = await pls.fetchPartnerLocation(),
+                      loc.lat != 0, loc.lon != 0 else { return }
+                let changed = abs(loc.lat - self.herLat) > 0.001 || abs(loc.lon - self.herLon) > 0.001
+                self.herLat = loc.lat
+                self.herLon = loc.lon
                 if !loc.cityName.isEmpty {
-                    herCity = loc.cityName
+                    self.herCity = loc.cityName
                     UserDefaults.standard.set(loc.cityName, forKey: "lastHerCity")
                 }
                 UserDefaults.standard.set(loc.lat, forKey: "lastHerLat")
                 UserDefaults.standard.set(loc.lon, forKey: "lastHerLon")
+                // Only re-fetch weather if partner moved (avoids redundant network call)
+                if changed { await self.fetchAllData(skipPartnerFetch: true) }
             }
         }
 
@@ -907,6 +929,26 @@ class WeatherService: ObservableObject {
         }
     }
     
+    func clearPartnerData() {
+        herLat     = 0
+        herLon     = 0
+        herCity    = ""
+        herWeather = nil
+        herAQIForecast  = []
+        herMinuteForecast = nil
+        activeTransitDistanceKm = 0
+        locationState = .standard
+        UserDefaults.standard.removeObject(forKey: "lastHerLat")
+        UserDefaults.standard.removeObject(forKey: "lastHerLon")
+        UserDefaults.standard.removeObject(forKey: "lastHerCity")
+        // Clear from widget shared defaults too
+        let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather")
+        sharedDefaults?.removeObject(forKey: "herLat")
+        sharedDefaults?.removeObject(forKey: "herLon")
+        sharedDefaults?.removeObject(forKey: "herCity")
+        endLiveActivity()
+    }
+
     func checkSameWeatherAlert(my: OneCallResponse, her: OneCallResponse) {}
     func scheduleMorningReports() {}
     
@@ -928,10 +970,14 @@ class WeatherService: ObservableObject {
     
     func updateCityDirect(cityName: String, lat: Double, lon: Double, isMe: Bool, suppressPicker: Bool = false) async {
         if isMe {
+            self.isManualLocationSet = true
             self.myLat = lat; self.myLon = lon; self.myCity = cityName
             UserDefaults.standard.set(lat, forKey: "lastMyLat")
             UserDefaults.standard.set(lon, forKey: "lastMyLon")
             UserDefaults.standard.set(cityName, forKey: "lastMyCity")
+            if !UserDefaults.standard.bool(forKey: "pauseLocationSharing") {
+                await PartnerLocationService.shared.pushMyLocation(lat: lat, lon: lon, cityName: cityName)
+            }
         } else {
             self.herLat = lat; self.herLon = lon; self.herCity = cityName
             UserDefaults.standard.set(lat, forKey: "lastHerLat")
@@ -941,49 +987,76 @@ class WeatherService: ObservableObject {
         // Manual city change — reset transit state so the distance comparison starts fresh
         activeTransitDistanceKm = 0
         locationState = .standard
-        await fetchAllData()
+        // Skip partner CloudKit fetch — user just set the partner location manually
+        await fetchAllData(skipPartnerFetch: !isMe)
     }
 
     func updateCity(cityName: String, isMe: Bool, suppressPicker: Bool = false) async {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = cityName
-        // Global region prevents device location from biasing results toward nearby cities
-        request.region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
-            span: MKCoordinateSpan(latitudeDelta: 180, longitudeDelta: 360)
-        )
-        do {
-            let response = try await MKLocalSearch(request: request).start()
-            guard let mapItem = response.mapItems.first else { return }
-            let coord = mapItem.location.coordinate
-            let p = mapItem.placemark
-            let displayName: String = {
-                if let street = p.thoroughfare, !street.isEmpty { return street }
-                if let locality = p.locality, !locality.isEmpty { return locality }
-                return cityName
-            }()
-            if isMe {
-                self.myLat = coord.latitude; self.myLon = coord.longitude; self.myCity = displayName
-                UserDefaults.standard.set(coord.latitude, forKey: "lastMyLat")
-                UserDefaults.standard.set(coord.longitude, forKey: "lastMyLon")
-                UserDefaults.standard.set(displayName, forKey: "lastMyCity")
-            } else {
-                self.herLat = coord.latitude; self.herLon = coord.longitude; self.herCity = displayName
-                UserDefaults.standard.set(coord.latitude, forKey: "lastHerLat")
-                UserDefaults.standard.set(coord.longitude, forKey: "lastHerLon")
-                UserDefaults.standard.set(displayName, forKey: "lastHerCity")
+        // CLGeocoder handles city/country names far more reliably than MKLocalSearch
+        let placemarks = try? await CLGeocoder().geocodeAddressString(cityName)
+        guard let p = placemarks?.first, let loc = p.location else { return }
+        let coord = loc.coordinate
+        let displayName: String = {
+            if let locality = p.locality, !locality.isEmpty { return locality }
+            if let area = p.administrativeArea, !area.isEmpty { return area }
+            if let country = p.country, !country.isEmpty { return country }
+            return cityName
+        }()
+        if isMe {
+            self.isManualLocationSet = true
+            self.myLat = coord.latitude; self.myLon = coord.longitude; self.myCity = displayName
+            UserDefaults.standard.set(coord.latitude,  forKey: "lastMyLat")
+            UserDefaults.standard.set(coord.longitude, forKey: "lastMyLon")
+            UserDefaults.standard.set(displayName,     forKey: "lastMyCity")
+            if !UserDefaults.standard.bool(forKey: "pauseLocationSharing") {
+                await PartnerLocationService.shared.pushMyLocation(lat: coord.latitude, lon: coord.longitude, cityName: displayName)
             }
-        } catch { print("Search failure: \(error.localizedDescription)") }
+        } else {
+            self.herLat = coord.latitude; self.herLon = coord.longitude; self.herCity = displayName
+            UserDefaults.standard.set(coord.latitude,  forKey: "lastHerLat")
+            UserDefaults.standard.set(coord.longitude, forKey: "lastHerLon")
+            UserDefaults.standard.set(displayName,     forKey: "lastHerCity")
+        }
         // Manual city change — reset transit state so the distance comparison starts fresh
         activeTransitDistanceKm = 0
         locationState = .standard
-        await fetchAllData()
+        // Skip partner CloudKit fetch — user just set the partner location manually
+        await fetchAllData(skipPartnerFetch: !isMe)
     }
 
     func confirmSourceAndFetch(isMe: Bool, source: String) async { await fetchAllData() }
-    func addRecentSearch(_ query: String) {}
-    func toggleFavorite(_ query: String) {}
-    func clearRecentSearches() {}
+    
+    func addRecentSearch(_ query: String) {
+        var searches = recentSearches
+        searches.removeAll { $0 == query }
+        searches.insert(query, at: 0)
+        if searches.count > 20 { searches = Array(searches.prefix(20)) }
+        recentSearches = searches
+        UserDefaults.standard.set(searches, forKey: "recentSearches")
+    }
+
+    func toggleFavorite(_ query: String) {
+        var favs = favoriteLocations
+        if favs.contains(query) {
+            favs.removeAll { $0 == query }
+        } else {
+            favs.append(query)
+        }
+        favoriteLocations = favs
+        UserDefaults.standard.set(favs, forKey: "favoriteLocations")
+    }
+
+    func clearRecentSearches() {
+        recentSearches.removeAll()
+        UserDefaults.standard.removeObject(forKey: "recentSearches")
+    }
+    
+    func removeRecentSearch(_ query: String) {
+        var searches = recentSearches
+        searches.removeAll { $0 == query }
+        recentSearches = searches
+        UserDefaults.standard.set(searches, forKey: "recentSearches")
+    }    
     func registerBackgroundRefresh() {}
     func scheduleBackgroundRefresh() {}
 }
@@ -1005,7 +1078,7 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func requestLocation() {
         if authorizationStatus == .notDetermined {
-            manager.requestWhenInUseAuthorization()
+            manager.requestAlwaysAuthorization()
         } else if authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways {
             manager.requestLocation()
         }

@@ -5662,7 +5662,9 @@ struct SettingsView: View {
                 VStack(spacing: 20) {
 
                     // MARK: Partner — top of page, it's the core feature
-                    PairCodeSection(myAccent: myAccent, partnerAccent: partnerAccent)
+                    PairCodeSection(myAccent: myAccent, partnerAccent: partnerAccent,
+                                    onDisconnect: { weatherService.clearPartnerData() },
+                                    onConnect:    { weatherService.clearPartnerData() })
 
                     // MARK: People + Colors
                     VStack(spacing: 12) {
@@ -5907,7 +5909,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 2")
+                                    Text("Version 2.0 build 3")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
@@ -6343,8 +6345,16 @@ struct PairCodeSection: View {
     @ObservedObject private var service = PartnerLocationService.shared
     let myAccent: Color
     let partnerAccent: Color
+    var onDisconnect: () -> Void = {}
+    var onConnect: () -> Void = {}
 
     @AppStorage("pauseLocationSharing") private var pauseSharing = false
+
+    private var partnerLabel: String {
+        if !service.partnerDisplayName.isEmpty { return service.partnerDisplayName }
+        if !service.partnerCityName.isEmpty    { return service.partnerCityName }
+        return "Partner"
+    }
     @State private var enteredCode  = ""
     @State private var isConnecting = false
     @State private var showCopied   = false
@@ -6413,87 +6423,146 @@ struct PairCodeSection: View {
                 Divider().background(Color.white.opacity(0.08))
 
                 if service.isLinked {
-                    // Connected state
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
-                            .font(.system(size: 14))
-                        Text("Linked  ·  Code: \(service.pairCode)")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundColor(.green)
-                        Spacer()
-                        Button("Disconnect") {
-                            Task { await service.disconnect() }
-                        }
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundColor(.red.opacity(0.75))
-                    }
-
-                    // Pause sharing toggle
-                    HStack(spacing: 10) {
-                        Image(systemName: pauseSharing ? "location.slash.fill" : "location.fill")
-                            .font(.system(size: 13))
-                            .foregroundColor(pauseSharing ? .white.opacity(0.35) : partnerAccent)
-                            .frame(width: 20)
-                        Text("Share my location")
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundColor(pauseSharing ? .white.opacity(0.4) : .white)
-                        Spacer()
-                        Toggle("", isOn: Binding(
-                            get: { !pauseSharing },
-                            set: { pauseSharing = !$0 }
-                        ))
-                        .labelsHidden()
-                        .tint(partnerAccent)
-                        .scaleEffect(0.85)
-                    }
-
-                    if let seen = service.partnerLastSeen {
-                        HStack {
-                            Image(systemName: "location.fill")
-                                .font(.system(size: 10))
-                                .foregroundColor(partnerAccent.opacity(0.6))
-                            Text("Partner updated \(seen, style: .relative) ago")
-                                .font(.system(size: 11, design: .rounded))
-                                .foregroundColor(.white.opacity(0.3))
-                            Spacer()
-                        }
-                    }
-                } else {
-                    // Entry state
-                    HStack(spacing: 10) {
-                        TextField("Enter partner's code", text: $enteredCode)
-                            .font(.system(size: 16, weight: .medium, design: .monospaced))
-                            .foregroundColor(.white)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.characters)
-                            .onChange(of: enteredCode) { enteredCode = String($0.uppercased().prefix(8)) }
-                        Button {
-                            guard !enteredCode.isEmpty else { return }
-                            isConnecting = true
-                            Task {
-                                await service.connect(code: enteredCode)
-                                isConnecting = false
-                                enteredCode  = ""
+                    // ── LINKED STATE ──────────────────────────────────────
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                                .font(.system(size: 14))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Connected")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.green)
+                                Text("Synced with \(partnerLabel)")
+                                    .font(.system(size: 11, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.4))
                             }
-                        } label: {
-                            Group {
-                                if isConnecting {
-                                    ProgressView().tint(myAccent)
-                                } else {
-                                    Text("Connect")
-                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                        .foregroundColor(myAccent)
+                            Spacer()
+                            Button("Disconnect") {
+                                Task {
+                                    await service.disconnect()
+                                    onDisconnect()
                                 }
                             }
-                            .frame(width: 72, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(myAccent.opacity(0.12)))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundColor(.red.opacity(0.75))
                         }
-                        .disabled(enteredCode.isEmpty || isConnecting)
+
+                        // Partner last seen
+                        if let seen = service.partnerLastSeen {
+                            HStack(spacing: 5) {
+                                Image(systemName: "location.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(partnerAccent.opacity(0.6))
+                                Text(!service.partnerCityName.isEmpty
+                                     ? "\(service.partnerCityName)  ·  \(seen.formatted(.relative(presentation: .named)))"
+                                     : "Updated \(seen.formatted(.relative(presentation: .named)))")
+                                    .font(.system(size: 11, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.3))
+                                Spacer()
+                            }
+                        }
+
+                        Divider().background(Color.white.opacity(0.08))
+
+                        // Pause sharing toggle
+                        HStack(spacing: 10) {
+                            Image(systemName: pauseSharing ? "location.slash.fill" : "location.fill")
+                                .font(.system(size: 13))
+                                .foregroundColor(pauseSharing ? .white.opacity(0.35) : partnerAccent)
+                                .frame(width: 20)
+                            Text("Share my location")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundColor(pauseSharing ? .white.opacity(0.4) : .white)
+                            Spacer()
+                            Toggle("", isOn: Binding(
+                                get: { !pauseSharing },
+                                set: { pauseSharing = !$0 }
+                            ))
+                            .labelsHidden()
+                            .tint(partnerAccent)
+                            .scaleEffect(0.85)
+                        }
                     }
-                    Text("Share your code with your partner, then enter theirs here.")
-                        .font(.system(size: 11, design: .rounded))
-                        .foregroundColor(.white.opacity(0.28))
+
+                } else if service.isPendingLink {
+                    // ── PENDING STATE — code entered, waiting for partner ──
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .tint(.orange)
+                                .scaleEffect(0.8)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Waiting for partner...")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.orange)
+                                Text("They'll connect automatically when they open the app.")
+                                    .font(.system(size: 11, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.35))
+                            }
+                            Spacer()
+                            Button("Cancel") {
+                                Task {
+                                    await service.disconnect()
+                                    onDisconnect()
+                                }
+                            }
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundColor(.red.opacity(0.6))
+                        }
+                        HStack(spacing: 5) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.25))
+                            Text("Only one person needs to enter a code — your partner connects automatically once they open the app.")
+                                .font(.system(size: 10, design: .rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                        }
+                    }
+
+                } else {
+                    // ── ENTRY STATE ───────────────────────────────────────
+                    VStack(spacing: 8) {
+                        HStack(spacing: 10) {
+                            TextField("Enter partner's code", text: $enteredCode)
+                                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                                .foregroundColor(.white)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.characters)
+                                .onChange(of: enteredCode) { enteredCode = String($0.uppercased().prefix(6)) }
+                            Button {
+                                guard !enteredCode.isEmpty else { return }
+                                isConnecting = true
+                                Task {
+                                    await service.connect(code: enteredCode)
+                                    onConnect()
+                                    isConnecting = false
+                                    enteredCode  = ""
+                                }
+                            } label: {
+                                Group {
+                                    if isConnecting {
+                                        ProgressView().tint(myAccent)
+                                    } else {
+                                        Text("Connect")
+                                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                            .foregroundColor(myAccent)
+                                    }
+                                }
+                                .frame(width: 72, height: 32)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(myAccent.opacity(0.12)))
+                            }
+                            .disabled(enteredCode.isEmpty || isConnecting)
+                        }
+                        HStack(spacing: 5) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.25))
+                            Text("Share your 6-digit code above with your partner. Then enter theirs here — only one of you needs to do this.")
+                                .font(.system(size: 10, design: .rounded))
+                                .foregroundColor(.white.opacity(0.25))
+                        }
+                    }
                 }
             }
             .padding(14)
@@ -6503,7 +6572,9 @@ struct PairCodeSection: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(
-                                service.isLinked ? Color.green.opacity(0.35) : Color.white.opacity(0.08),
+                                service.isLinked      ? Color.green.opacity(0.35)  :
+                                service.isPendingLink ? Color.orange.opacity(0.35) :
+                                                        Color.white.opacity(0.08),
                                 lineWidth: 1
                             )
                     )
@@ -6621,7 +6692,7 @@ struct SearchView: View {
                                     showSheet    = true
                                 }, onDelete: {
                                     withAnimation(.spring(response: 0.3)) {
-                                        weatherService.recentSearches.removeAll { $0 == city }
+                                        weatherService.removeRecentSearch(city)
                                     }
                                 }, onFavorite: {
                                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -6714,12 +6785,17 @@ struct SearchView: View {
         .onTapGesture { focused = false }
         // Also dismiss when scrolling
         .scrollDismissesKeyboard(.immediately)
-        .sheet(isPresented: $showSheet) {
+        .sheet(isPresented: $showSheet, onDismiss: {
+            completer.searchQuery = ""
+            pendingPlace = nil
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }) {
             CityActionSheet(city: pendingCity, full: fullSearch,
                             place: pendingPlace,
                             myQ: $mySearchQuery, herQ: $herSearchQuery,
                             tab: $selectedTab, shown: $showSheet,
                             service: weatherService) {
+                // Now handled by onDismiss, but we keep this for the explicit success path
                 completer.searchQuery = ""
                 pendingPlace = nil
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -6871,22 +6947,19 @@ struct CityActionSheet: View {
                         accent: myAccent
                     ) {
                         shown = false
-                        
                         let safePlace = place
-                        let safeFull = full
-                        
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            myQ = city
-                            onSet()
-                            tab = 0
-                            
-                            Task {
-                                if let p = safePlace {
-                                    await service.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: true)
-                                } else {
-                                    await service.updateCity(cityName: safeFull, isMe: true)
-                                }
+                        let safeFull  = full
+                        // Start fetch immediately so it doesn't race with any in-flight startup fetch
+                        Task {
+                            if let p = safePlace {
+                                await service.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: true)
+                            } else {
+                                await service.updateCity(cityName: safeFull, isMe: true)
                             }
+                        }
+                        // Delay only the UI state changes to let the sheet dismiss animation finish
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            myQ = city; onSet(); tab = 0
                         }
                     }
 
@@ -6897,22 +6970,17 @@ struct CityActionSheet: View {
                         accent: partnerAccent
                     ) {
                         shown = false
-                        
                         let safePlace = place
-                        let safeFull = full
-                        
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            herQ = city
-                            onSet()
-                            tab = 0
-                            
-                            Task {
-                                if let p = safePlace {
-                                    await service.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: false)
-                                } else {
-                                    await service.updateCity(cityName: safeFull, isMe: false)
-                                }
+                        let safeFull  = full
+                        Task {
+                            if let p = safePlace {
+                                await service.updateCityDirect(cityName: p.title, lat: p.lat, lon: p.lon, isMe: false)
+                            } else {
+                                await service.updateCity(cityName: safeFull, isMe: false)
                             }
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            herQ = city; onSet(); tab = 0
                         }
                     }
                 }
@@ -7412,6 +7480,7 @@ struct OBBackground: View {
             TimelineView(.animation(minimumInterval: 1/30, paused: scenePhase != .active)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
+                    guard scenePhase == .active else { return }
                     let x1 = size.width  * (0.25 + 0.10 * sin(t * 0.22))
                     let y1 = size.height * (0.20 + 0.08 * cos(t * 0.18))
                     ctx.fill(Path(ellipseIn: CGRect(x: x1-200, y: y1-160, width: 400, height: 320)),

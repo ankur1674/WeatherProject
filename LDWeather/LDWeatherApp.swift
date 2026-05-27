@@ -47,7 +47,6 @@ struct LDWeatherApp: App {
             // Push our location and pull partner's every time app comes to foreground
             Task {
                 let pls = PartnerLocationService.shared
-                guard pls.isLinked else { return }
                 let lat  = UserDefaults.standard.double(forKey: "lastMyLat")
                 let lon  = UserDefaults.standard.double(forKey: "lastMyLon")
                 let city = UserDefaults.standard.string(forKey: "lastMyCity") ?? ""
