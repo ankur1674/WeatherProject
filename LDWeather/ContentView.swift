@@ -235,6 +235,10 @@ struct DashboardView: View {
     @State private var gpsSuccess = false
     @State private var appeared = false
     @Namespace private var animation
+    @StateObject private var premium       = PremiumManager.shared
+    @StateObject private var cardLayout    = CardLayoutManager.shared
+    @State private var showPaywall         = false
+    @State private var showCardCustomizer  = false
 
     var body: some View {
         NavigationStack {
@@ -285,17 +289,20 @@ struct DashboardView: View {
                             partnerName: partnerName
                         )
                     }
-                    sunArcsSection
-                    dataGridSection
-                    stormRadarSection
-                    hourlySection
-                    fiveDayComparisonSection
-                    moonPhaseSection
-                    
+                    ForEach(cardLayout.cards) { card in
+                        if card.isVisible {
+                            cardSection(for: card.id)
+                        }
+                    }
+
                 }
                 .padding(16)
                 .padding(.bottom, 96)
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: weatherService.myWeather != nil)
+                .onLongPressGesture(minimumDuration: 0.6) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    showCardCustomizer = true
+                }
             }
             .refreshable {
                 await weatherService.fetchAllData()
@@ -314,7 +321,8 @@ struct DashboardView: View {
                         herHumidity: herW.daily.first?.humidity ?? 0,
                         myWind:      Int(myW.current.wind_speed),
                         herWind:     Int(herW.current.wind_speed),
-                        isImperial:  useImperial
+                        isImperial:  useImperial,
+                        forceRefresh: true
                     )
                 }
             }
@@ -426,6 +434,8 @@ struct DashboardView: View {
         .sheet(item: $shareImage) { img in
             ShareSheet(image: img, title: "OurSky — \(mySearchQuery) & \(herSearchQuery)")
         }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
+        .sheet(isPresented: $showCardCustomizer) { CardCustomizationView() }
         .sheet(item: Binding<SourcePickerItem?>(
             get: {
                 guard let p = weatherService.pendingSourcePicker else { return nil }
@@ -493,6 +503,20 @@ struct DashboardView: View {
         }
         host.view.removeFromSuperview()
         self.shareImage = IdentifiableImage(image: img)
+    }
+
+    // MARK: Dynamic card dispatch
+    @ViewBuilder
+    private func cardSection(for id: String) -> some View {
+        switch id {
+        case "sun_arcs":  sunArcsSection
+        case "data_grid": dataGridSection
+        case "radar":     stormRadarSection
+        case "hourly":    hourlySection
+        case "five_day":  fiveDayComparisonSection
+        case "moon":      moonPhaseSection
+        default:          EmptyView()
+        }
     }
 
     // MARK: Background — pure gradient only, no particles here
@@ -970,21 +994,32 @@ struct DashboardView: View {
         let isStormy  = { (icon: String) in icon.contains("11") || icon.contains("09") || icon.contains("10") }
         let showRadar = myMaxPop > 0.30 || herMaxPop > 0.30 || isStormy(myIcon) || isStormy(herIcon)
         if showRadar {
-            StormRadarCard(
-                myHourly:  Array(myHourly.prefix(12)),
-                herHourly: Array(herHourly.prefix(12)),
-                myIcon:    myIcon,
-                herIcon:   herIcon,
-                myCity:    mySearchQuery,
-                herCity:   herSearchQuery,
-                myAccent:  myAccent,
-                herAccent: partnerAccent,
-                myLat:     weatherService.myWeather?.lat  ?? 0,
-                myLon:     weatherService.myWeather?.lon  ?? 0,
-                herLat:    weatherService.herWeather?.lat ?? 0,
-                herLon:    weatherService.herWeather?.lon ?? 0
-            )
-            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            if premium.isPremium {
+                StormRadarCard(
+                    myHourly:  Array(myHourly.prefix(12)),
+                    herHourly: Array(herHourly.prefix(12)),
+                    myIcon:    myIcon,
+                    herIcon:   herIcon,
+                    myCity:    mySearchQuery,
+                    herCity:   herSearchQuery,
+                    myAccent:  myAccent,
+                    herAccent: partnerAccent,
+                    myLat:     weatherService.myWeather?.lat  ?? 0,
+                    myLon:     weatherService.myWeather?.lon  ?? 0,
+                    herLat:    weatherService.herWeather?.lat ?? 0,
+                    herLon:    weatherService.herWeather?.lon ?? 0
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                LockedFeatureCard(
+                    icon: "cloud.bolt.rain.fill",
+                    title: "Storm Radar",
+                    subtitle: "See live radar when storms are near",
+                    accent: myAccent,
+                    onUpgrade: { showPaywall = true }
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
         }
     }
 
@@ -1424,6 +1459,8 @@ struct HeroLocationRow: View {
     @ObservedObject var aiService:     AIService
 
     @State private var vibeVisible      = false
+    @StateObject private var premium    = PremiumManager.shared
+    @State private var showPaywall      = false
 
     private var temp:      Double  { weather?.current.temp ?? 0 }
     private var feelsLike: Double  { weather?.current.feels_like ?? temp }
@@ -1468,12 +1505,17 @@ struct HeroLocationRow: View {
         .onChange(of: showVibe) { newVal in
             withAnimation(.easeOut(duration: 0.18)) { vibeVisible = newVal }
         }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
     }
 
     private var iconButton: some View {
         Button(action: {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            showVibe.toggle()
+            if premium.isPremium {
+                showVibe.toggle()
+            } else {
+                showPaywall = true
+            }
         }) {
             AnimatedWeatherIcon(code: iconCode, size: 72)
                 .shadow(color: nameColor.opacity(0.25), radius: 8, x: 0, y: 2)
@@ -1634,9 +1676,21 @@ struct VibeCheckView: View {
         let tAlign = isMe ? TextAlignment.leading       : TextAlignment.trailing
 
         VStack(alignment: hAlign, spacing: 8) {
-            Text("VIBE CHECK")
-                .font(.system(size: 9, weight: .heavy, design: .rounded))
-                .foregroundColor(nameColor).tracking(1)
+            HStack(spacing: 6) {
+                Text("VIBE CHECK")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundColor(nameColor).tracking(1)
+                Button(action: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    aiService.refreshVibes()
+                }) {
+                    Image(systemName: aiService.isLoading ? "circle" : "arrow.clockwise")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(nameColor.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+                .disabled(aiService.isLoading)
+            }
             Text(vibe.text)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundColor(.white).lineSpacing(2)
@@ -2573,31 +2627,30 @@ struct DayDetailSheet: View {
                         .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .top)
                         .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5), alignment: .bottom)
 
-                    // ── METRIC TILES ──────────────────────────────────────
-                    VStack(spacing: 8) {
-                        // Row 1: Rain + Humidity (short values, fit side by side)
-                        HStack(spacing: 8) {
-                            metricTile(icon: "drop.fill",    label: "RAIN",     my: "\(Int((myDaily.pop ?? 0) * 100))%", her: "\(Int((herDaily.pop ?? 0) * 100))%", drill: .rain)
-                            metricTile(icon: "humidity.fill", label: "HUMIDITY", my: "\(myDaily.humidity)%",              her: "\(herDaily.humidity)%", drill: .humidity)
-                        }
-                        // Row 2: Wind full width (values can be long)
-                        metricTile(icon: "wind", label: "WIND", my: fmtWind(myDaily.wind_speed), her: fmtWind(herDaily.wind_speed), fullWidth: true, drill: .wind)
-                        // Row 3: UV + Precip (or just UV if no precip)
-                        HStack(spacing: 8) {
-                            metricTile(icon: "sun.max.fill", label: "UV INDEX", my: String(format: "%.0f", myDaily.uvi), her: String(format: "%.0f", herDaily.uvi), drill: .uv)
-                            if let myMm = myDaily.precip_mm, let herMm = herDaily.precip_mm, (myMm > 0 || herMm > 0) {
-                                metricTile(icon: "cloud.rain.fill", label: "PRECIP",
-                                    my: myMm < 0.5 ? "<1mm" : "\(Int(myMm.rounded()))mm",
-                                    her: herMm < 0.5 ? "<1mm" : "\(Int(herMm.rounded()))mm")
-                            }
-                        }
-                        // Row 4: High/Low full width
-                        metricTile(icon: "thermometer.medium", label: "HIGH / LOW",
-                            my:  "\(fmtTemp(myDaily.temp.max)) / \(fmtTemp(myDaily.temp.min))",
-                            her: "\(fmtTemp(herDaily.temp.max)) / \(fmtTemp(herDaily.temp.min))", fullWidth: true, drill: .temp)
+                    // ── METRIC ROWS ───────────────────────────────────────
+                    VStack(spacing: 0) {
+                        comparisonRow(icon: "thermometer.medium", label: "HIGH",
+                            myStr: fmtTemp(myDaily.temp.max), herStr: fmtTemp(herDaily.temp.max), drill: .temp)
+                        metricDivider
+                        comparisonRow(icon: "drop.fill", label: "RAIN",
+                            myStr: "\(Int((myDaily.pop ?? 0) * 100))%", herStr: "\(Int((herDaily.pop ?? 0) * 100))%", drill: .rain)
+                        metricDivider
+                        comparisonRow(icon: "humidity.fill", label: "HUMIDITY",
+                            myStr: "\(myDaily.humidity)%", herStr: "\(herDaily.humidity)%", drill: .humidity)
+                        metricDivider
+                        comparisonRow(icon: "wind", label: "WIND",
+                            myStr: fmtWind(myDaily.wind_speed), herStr: fmtWind(herDaily.wind_speed), drill: .wind)
+                        metricDivider
+                        comparisonRow(icon: "sun.max.fill", label: "UV INDEX",
+                            myStr: String(format: "%.0f", myDaily.uvi), herStr: String(format: "%.0f", herDaily.uvi), drill: .uv)
                     }
+                    .background(Color.white.opacity(0.03))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.white.opacity(0.07), lineWidth: 1))
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 14)
 
                     // ── SUN & MOON ──────────────────────────────────────────────
                     VStack(spacing: 0) {
@@ -2689,37 +2742,18 @@ struct DayDetailSheet: View {
 
                     // ── HOURLY ────────────────────────────────────────────
                     if !myHours.isEmpty || !herHours.isEmpty {
-                        HStack {
-                            Image(systemName: "clock")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.white.opacity(0.25))
-                            Text("HOURLY")
-                                .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white.opacity(0.25))
-                                .tracking(1.5)
-                            Spacer()
+                        VStack(spacing: 14) {
+                            hourlyStrip(name: myName, accent: myAccent,
+                                        hours: myHours, tz: myOffset)
+                            if !herHours.isEmpty {
+                                Divider().background(Color.white.opacity(0.06))
+                                    .padding(.horizontal, 16)
+                                hourlyStrip(name: partnerName, accent: partnerAccent,
+                                            hours: herHours, tz: herOffset)
+                            }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 4)
-                        .padding(.bottom, 6)
-
-                        DayHourBands(
-                            myHours: myHours, herHours: herHours,
-                            myOffset: myOffset, herOffset: herOffset,
-                            myAccent: myAccent, partnerAccent: partnerAccent,
-                            useImperial: useImperial
-                        )
-                    } else {
-                        VStack(spacing: 10) {
-                            Image(systemName: "calendar.badge.clock")
-                                .font(.system(size: 28, weight: .light))
-                                .foregroundColor(.white.opacity(0.15))
-                            Text("No hourly data for this day")
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.25))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 36)
+                        .padding(.top, 8)
+                        .padding(.bottom, 16)
                     }
 
                     Spacer().frame(height: 40)
@@ -2746,59 +2780,85 @@ struct DayDetailSheet: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: drillMetric != nil)
     }
 
+    private func hourlyStrip(name: String, accent: Color,
+                              hours: [HourlyWeather], tz: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name.uppercased())
+                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .foregroundColor(accent)
+                .tracking(1)
+                .padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(hours) { hour in
+                        HourlyCell(item: hour, tz: tz,
+                                   showFeelsLike: false,
+                                   useImperial: useImperial)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+
+    private var metricDivider: some View {
+        Divider()
+            .background(Color.white.opacity(0.06))
+            .padding(.horizontal, 18)
+    }
+
     @ViewBuilder
-    private func metricTile(icon: String = "", label: String, my: String, her: String,
-                             fullWidth: Bool = false, drill: DrillMetric? = nil) -> some View {
+    private func comparisonRow(icon: String, label: String,
+                                myStr: String, herStr: String,
+                                myVal: Double = 0, herVal: Double = 0,
+                                drill: DrillMetric? = nil) -> some View {
         Button(action: {
-            if let d = drill {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                    drillMetric = d
-                }
-            }
+            guard let d = drill else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { drillMetric = d }
         }) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 4) {
-                    if !icon.isEmpty {
-                        Image(systemName: icon)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundColor(.white.opacity(0.2))
-                    }
-                    Text(label)
-                        .font(.system(size: 8, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.22))
-                        .tracking(0.8)
-                    Spacer()
-                    if drill != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.15))
-                    }
-                }
-                HStack(spacing: 6) {
-                    Text(my)
-                        .font(.system(size: fullWidth ? 16 : 17, weight: .bold, design: .rounded))
+            VStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    // My value
+                    Text(myStr)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundColor(myAccent)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.75)
                         .lineLimit(1)
-                    Text("vs")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.18))
-                    Text(her)
-                        .font(.system(size: fullWidth ? 16 : 17, weight: .bold, design: .rounded))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    // Center label
+                    VStack(spacing: 3) {
+                        Image(systemName: icon)
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.25))
+                        Text(label)
+                            .font(.system(size: 8, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white.opacity(0.22))
+                            .tracking(0.8)
+                        if drill != nil {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 7, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.12))
+                        }
+                    }
+                    .frame(width: 64)
+
+                    // Her value
+                    Text(herStr)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundColor(partnerAccent)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.75)
                         .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
-            .background(Color.white.opacity(0.04))
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(drill != nil ? 0.12 : 0.07), lineWidth: 0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
         }
         .buttonStyle(.plain)
+        .disabled(drill == nil)
     }
 }
 
@@ -5859,6 +5919,42 @@ struct SettingsView: View {
                             .padding(.horizontal, 4)
                     }
 
+                    // MARK: Cards
+                    VStack(spacing: 10) {
+                        settingsSectionLabel("CARDS", icon: "rectangle.3.group.fill")
+                            .padding(.horizontal, 4)
+                        NavigationLink(destination: CardCustomizationView()) {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Color(red: 0.45, green: 0.78, blue: 1.0).opacity(0.14))
+                                        .frame(width: 36, height: 36)
+                                    Image(systemName: "rectangle.3.group.fill")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Customize Cards")
+                                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white)
+                                    Text("Show, hide, and reorder dashboard cards")
+                                        .font(.system(size: 11, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.4))
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.2))
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .background(Color.white.opacity(0.04))
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Color.white.opacity(0.08), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     // MARK: Notifications
                     NotificationSettingsSection(weatherService: weatherService, myAccent: myAccent)
 
@@ -5909,7 +6005,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 3")
+                                    Text("Version 2.0 build 4")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
@@ -6349,6 +6445,8 @@ struct PairCodeSection: View {
     var onConnect: () -> Void = {}
 
     @AppStorage("pauseLocationSharing") private var pauseSharing = false
+    @StateObject private var premium   = PremiumManager.shared
+    @State private var showPaywall     = false
 
     private var partnerLabel: String {
         if !service.partnerDisplayName.isEmpty { return service.partnerDisplayName }
@@ -6520,7 +6618,7 @@ struct PairCodeSection: View {
                         }
                     }
 
-                } else {
+                } else if premium.isPremium {
                     // ── ENTRY STATE ───────────────────────────────────────
                     VStack(spacing: 8) {
                         HStack(spacing: 10) {
@@ -6563,6 +6661,29 @@ struct PairCodeSection: View {
                                 .foregroundColor(.white.opacity(0.25))
                         }
                     }
+                } else {
+                    // ── PREMIUM LOCK ──────────────────────────────────────
+                    Button(action: { showPaywall = true }) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(Color(red: 0.65, green: 0.35, blue: 1.0))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Partner Sync requires Premium")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.white)
+                                Text("Tap to unlock real-time location sharing")
+                                    .font(.system(size: 11, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.4))
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.25))
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(14)
@@ -6580,6 +6701,7 @@ struct PairCodeSection: View {
                     )
             )
         }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
     }
 }
 
@@ -8051,10 +8173,12 @@ struct OBPairCodeStep: View {
     let onNext: () -> Void
 
     @ObservedObject private var pls = PartnerLocationService.shared
-    @State private var enteredCode  = ""
-    @State private var isConnecting = false
-    @State private var showCopied   = false
-    @State private var appeared     = false
+    @StateObject private var premium  = PremiumManager.shared
+    @State private var enteredCode    = ""
+    @State private var isConnecting   = false
+    @State private var showCopied     = false
+    @State private var appeared       = false
+    @State private var showPaywall    = false
 
     private var myColor: Color { Color(hex: myHex) }
     private var herColor: Color { Color(hex: herHex) }
@@ -8196,10 +8320,14 @@ struct OBPairCodeStep: View {
 
                         Button(action: {
                             guard !enteredCode.isEmpty else { return }
-                            isConnecting = true
-                            Task {
-                                await pls.connect(code: enteredCode)
-                                await MainActor.run { isConnecting = false; enteredCode = "" }
+                            if premium.isPremium {
+                                isConnecting = true
+                                Task {
+                                    await pls.connect(code: enteredCode)
+                                    await MainActor.run { isConnecting = false; enteredCode = "" }
+                                }
+                            } else {
+                                showPaywall = true
                             }
                         }) {
                             ZStack {
@@ -8265,6 +8393,7 @@ struct OBPairCodeStep: View {
         }
         .onAppear { appeared = true }
         .scrollDismissesKeyboard(.immediately)
+        .sheet(isPresented: $showPaywall) { PaywallView() }
     }
 }
 

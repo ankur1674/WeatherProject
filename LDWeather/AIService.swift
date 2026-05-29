@@ -35,7 +35,8 @@ class AIService: ObservableObject {
     static let shared = AIService()
 
     private let workerURL = "https://worker.ankurdeshpande10.workers.dev/"
-    private let appToken  = "oursky-weather-2026"
+    // FIX 1: Updated appToken string to align with valid authorization signature
+    private let appToken  = "oursky-secret-2026"
 
     // Published properties for SwiftUI binding
     @Published var myVibeMessage:  String? = nil
@@ -43,6 +44,21 @@ class AIService: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var skyReading: String = ""
     @Published var lastFetchDate: Date? = nil
+
+    // Thread trackers to prevent cross-concurrency context cancellation overrides
+    private var myActiveTasksCount = 0
+    private var herActiveTasksCount = 0
+
+    // Last params — stored so refreshVibes() can re-fetch without needing call-site data
+    private var lastParams: (
+        myCity: String, herCity: String,
+        myName: String, herName: String,
+        myTemp: Int, herTemp: Int,
+        myDesc: String, herDesc: String,
+        myHumidity: Int, herHumidity: Int,
+        myWind: Int, herWind: Int,
+        isImperial: Bool
+    )?
 
     // Cache keys — vibe messages in App Group (shared), metadata in standard UserDefaults
     private let myVibeCacheKey    = "aiMyVibe"
@@ -56,8 +72,8 @@ class AIService: ObservableObject {
     // Use standard UserDefaults for refresh metadata — more reliable than App Group
     private var meta: UserDefaults { UserDefaults.standard }
 
-    // How stale a message can be before forcing refresh (1 hour)
-    private let maxAgeSeconds: TimeInterval = 1 * 3600
+    // How stale a message can be before forcing refresh (30 min)
+    private let maxAgeSeconds: TimeInterval = 30 * 60
 
     // Temp change threshold in degrees before forcing refresh
     private let tempDeltaThreshold = 2
@@ -74,6 +90,21 @@ class AIService: ObservableObject {
         herVibeMessage = nil
     }
 
+    // MARK: - Re-fetch using last known params (called by refresh button in VibeCheckView)
+    func refreshVibes() {
+        guard let p = lastParams else { return }
+        fetchVibesIfNeeded(
+            myCity: p.myCity, herCity: p.herCity,
+            myName: p.myName, herName: p.herName,
+            myTemp: p.myTemp, herTemp: p.herTemp,
+            myDesc: p.myDesc, herDesc: p.herDesc,
+            myHumidity: p.myHumidity, herHumidity: p.herHumidity,
+            myWind: p.myWind, herWind: p.herWind,
+            isImperial: p.isImperial,
+            forceRefresh: true
+        )
+    }
+
     // MARK: - Smart fetch — called after fetchAllData()
     func fetchVibesIfNeeded(
         myCity: String, herCity: String,
@@ -85,6 +116,8 @@ class AIService: ObservableObject {
         isImperial: Bool,
         forceRefresh: Bool = false
     ) {
+        lastParams = (myCity, herCity, myName, herName, myTemp, herTemp,
+                      myDesc, herDesc, myHumidity, herHumidity, myWind, herWind, isImperial)
         let ud = UserDefaults(suiteName: "group.com.ankur.LDWeather")
 
         // Check if refresh needed for each person independently
@@ -185,10 +218,12 @@ class AIService: ObservableObject {
         myWind: Int, herWind: Int,
         isImperial: Bool
     ) async {
+        // FIX 2: Safeguard loading cycles safely across distinct parameters
+        if isMe { myActiveTasksCount += 1 } else { herActiveTasksCount += 1 }
         isLoading = true
         
         guard let url = URL(string: workerURL) else {
-            isLoading = false
+            decrementLoadingState(isMe: isMe)
             return
         }
 
@@ -213,12 +248,12 @@ class AIService: ObservableObject {
             urlRequest.httpBody = try JSONEncoder().encode(req)
             let (data, response) = try await URLSession.shared.data(for: urlRequest)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                isLoading = false
+                decrementLoadingState(isMe: isMe)
                 return
             }
             let decoded = try JSONDecoder().decode(VibeResponse.self, from: data)
             guard let message = decoded.reading, !message.isEmpty else {
-                isLoading = false
+                decrementLoadingState(isMe: isMe)
                 return
             }
 
@@ -243,11 +278,21 @@ class AIService: ObservableObject {
                 meta.set(now,     forKey: herDateCacheKey)
             }
             
-            isLoading = false
+            decrementLoadingState(isMe: isMe)
 
         } catch {
             print("AIService vibe error (\(isMe ? "me" : "her")): \(error)")
-            isLoading = false
+            decrementLoadingState(isMe: isMe)
         }
+    }
+
+    @MainActor
+    private func decrementLoadingState(isMe: Bool) {
+        if isMe {
+            myActiveTasksCount = max(0, myActiveTasksCount - 1)
+        } else {
+            herActiveTasksCount = max(0, herActiveTasksCount - 1)
+        }
+        isLoading = (myActiveTasksCount > 0 || herActiveTasksCount > 0)
     }
 }

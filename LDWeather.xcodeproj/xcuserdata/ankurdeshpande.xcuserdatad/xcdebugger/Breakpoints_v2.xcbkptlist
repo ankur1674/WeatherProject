@@ -16,8 +16,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "6248"
             endingLineNumber = "6248"
-            landmarkName = "body"
-            landmarkType = "24">
+            landmarkName = "inlineSwatches(selectedHex:)"
+            landmarkType = "7">
          </BreakpointContent>
       </BreakpointProxy>
    </Breakpoints>
