@@ -54,6 +54,8 @@ struct HourlyWeather: Codable, Identifiable {
     let pop: Double?
     let wind_speed: Double
     let wind_deg: Double?
+    let wind_gust: Double?
+    let dew_point: Double?
     let weather: [WeatherDescription]
 }
 
@@ -72,38 +74,40 @@ struct DailyWeather: Codable, Identifiable {
     let moonset: TimeInterval?
     let weather: [WeatherDescription]
     let precip_mm: Double?
+    let wind_gust_max: Double?
 
     init(dt: TimeInterval, sunrise: TimeInterval?, sunset: TimeInterval?,
          temp: DailyTemp, pop: Double?, wind_speed: Double, uvi: Double,
          humidity: Int, moon_phase: Double?, moonrise: TimeInterval?,
          moonset: TimeInterval?, weather: [WeatherDescription],
-         precip_mm: Double? = nil) {
+         precip_mm: Double? = nil, wind_gust_max: Double? = nil) {
         self.dt = dt; self.sunrise = sunrise; self.sunset = sunset
         self.temp = temp; self.pop = pop; self.wind_speed = wind_speed
         self.uvi = uvi; self.humidity = humidity; self.moon_phase = moon_phase
         self.moonrise = moonrise; self.moonset = moonset; self.weather = weather
-        self.precip_mm = precip_mm
+        self.precip_mm = precip_mm; self.wind_gust_max = wind_gust_max
     }
 
     enum CodingKeys: String, CodingKey {
         case dt, sunrise, sunset, temp, pop, wind_speed, uvi, humidity
-        case moon_phase, moonrise, moonset, weather, precip_mm
+        case moon_phase, moonrise, moonset, weather, precip_mm, wind_gust_max
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        dt         = try c.decode(TimeInterval.self,          forKey: .dt)
-        sunrise    = try c.decodeIfPresent(TimeInterval.self, forKey: .sunrise)
-        sunset     = try c.decodeIfPresent(TimeInterval.self, forKey: .sunset)
-        temp       = try c.decode(DailyTemp.self,             forKey: .temp)
-        pop        = try c.decodeIfPresent(Double.self,       forKey: .pop)
-        wind_speed = try c.decode(Double.self,                forKey: .wind_speed)
-        uvi        = try c.decode(Double.self,                forKey: .uvi)
-        humidity   = try c.decode(Int.self,                   forKey: .humidity)
-        moon_phase = try c.decodeIfPresent(Double.self,       forKey: .moon_phase)
-        moonrise   = try c.decodeIfPresent(TimeInterval.self, forKey: .moonrise)
-        moonset    = try c.decodeIfPresent(TimeInterval.self, forKey: .moonset)
-        weather    = try c.decode([WeatherDescription].self,  forKey: .weather)
-        precip_mm  = try c.decodeIfPresent(Double.self,       forKey: .precip_mm)
+        dt            = try c.decode(TimeInterval.self,          forKey: .dt)
+        sunrise       = try c.decodeIfPresent(TimeInterval.self, forKey: .sunrise)
+        sunset        = try c.decodeIfPresent(TimeInterval.self, forKey: .sunset)
+        temp          = try c.decode(DailyTemp.self,             forKey: .temp)
+        pop           = try c.decodeIfPresent(Double.self,       forKey: .pop)
+        wind_speed    = try c.decode(Double.self,                forKey: .wind_speed)
+        uvi           = try c.decode(Double.self,                forKey: .uvi)
+        humidity      = try c.decode(Int.self,                   forKey: .humidity)
+        moon_phase    = try c.decodeIfPresent(Double.self,       forKey: .moon_phase)
+        moonrise      = try c.decodeIfPresent(TimeInterval.self, forKey: .moonrise)
+        moonset       = try c.decodeIfPresent(TimeInterval.self, forKey: .moonset)
+        weather       = try c.decode([WeatherDescription].self,  forKey: .weather)
+        precip_mm     = try c.decodeIfPresent(Double.self,       forKey: .precip_mm)
+        wind_gust_max = try c.decodeIfPresent(Double.self,       forKey: .wind_gust_max)
     }
 }
 
@@ -221,6 +225,10 @@ private struct OpenMeteoResponse: Decodable {
                   let code     = hourly.weather_code[i] else { return nil }
             let hr = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: ts))
             let dayHour = hr >= 6 && hr < 21
+            let gust: Double?
+            if let gusts = hourly.wind_gusts_10m, i < gusts.count { gust = gusts[i] } else { gust = nil }
+            let dewPt: Double?
+            if let dps = hourly.dew_point_2m, i < dps.count { dewPt = dps[i] } else { dewPt = nil }
             return HourlyWeather(
                 dt:         ts,
                 temp:       temp,
@@ -228,6 +236,8 @@ private struct OpenMeteoResponse: Decodable {
                 pop:        hourly.precipitation_probability[i].map { Double($0) / 100.0 },
                 wind_speed: windSpd,
                 wind_deg:   hourly.wind_direction_10m[i].map { Double($0) },
+                wind_gust:  gust,
+                dew_point:  dewPt,
                 weather:    [WeatherDescription(
                     description: Self.wmoDescription(code),
                     icon:        Self.wmoIcon(code, isDay: dayHour)
@@ -264,7 +274,8 @@ private struct OpenMeteoResponse: Decodable {
                     description: Self.wmoDescription(code),
                     icon:        Self.wmoIcon(code, isDay: true)
                 )],
-                precip_mm:  i < src.precipitation_sum.count ? src.precipitation_sum[i] : nil
+                precip_mm:     i < src.precipitation_sum.count ? src.precipitation_sum[i] : nil,
+                wind_gust_max: i < (src.wind_gusts_10m_max?.count ?? 0) ? src.wind_gusts_10m_max![i] : nil
             )
         }
 
@@ -289,11 +300,13 @@ private struct OMCurrent: Decodable {
 private struct OMHourly: Decodable {
     let time: [String]; let temperature_2m: [Double?]; let apparent_temperature: [Double?]
     let precipitation_probability: [Int?]; let wind_speed_10m: [Double?]; let wind_direction_10m: [Int?]; let weather_code: [Int?]
+    let wind_gusts_10m: [Double?]?; let dew_point_2m: [Double?]?
 }
 private struct OMDaily: Decodable {
     let time: [String]; let weather_code: [Int]; let temperature_2m_max: [Double]; let temperature_2m_min: [Double]
     let temperature_2m_mean: [Double]; let precipitation_probability_max: [Int]; let wind_speed_10m_max: [Double]
-    let uv_index_max: [Double]; let relative_humidity_2m_mean: [Int]; let sunrise: [String]; let sunset: [String]; let precipitation_sum: [Double]
+    let uv_index_max: [Double]; let relative_humidity_2m_mean: [Int]; let sunrise: [String]; let sunset: [String]
+    let precipitation_sum: [Double]; let wind_gusts_10m_max: [Double]?
 }
 
 private func lenientDecode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
@@ -685,6 +698,8 @@ class WeatherService: ObservableObject {
                     else { badge = "" }
                 }
                 sharedDefaults.set(badge, forKey: "connectionBadge")
+                sharedDefaults.set(myWeatherSource,  forKey: "myWeatherSource")
+                sharedDefaults.set(herWeatherSource, forKey: "herWeatherSource")
                 WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
             }
             isFetching = false
@@ -752,23 +767,26 @@ class WeatherService: ObservableObject {
                     pop:        h.precipitationChance,
                     wind_speed: h.wind.speed.converted(to: .kilometersPerHour).value,
                     wind_deg:   h.wind.direction.converted(to: .degrees).value,
+                    wind_gust:  h.wind.gust?.converted(to: .kilometersPerHour).value,
+                    dew_point:  h.dewPoint.converted(to: .celsius).value,
                     weather:    [WeatherDescription(description: h.condition.description, icon: wkIcon(h.condition, isDaytime: h.isDaylight))]
                 )
             }
 
         let dailyWeather: [DailyWeather] = daily.forecast.prefix(7).map { d in
             DailyWeather(
-                dt:         d.date.timeIntervalSince1970,
-                sunrise:    d.sun.sunrise?.timeIntervalSince1970,
-                sunset:     d.sun.sunset?.timeIntervalSince1970,
-                temp:       DailyTemp(min: d.lowTemperature.converted(to: .celsius).value, max: d.highTemperature.converted(to: .celsius).value, day: d.highTemperature.converted(to: .celsius).value),
-                pop:        d.precipitationChance,
-                wind_speed: d.wind.speed.converted(to: .kilometersPerHour).value,
-                uvi:        Double(d.uvIndex.value),
-                humidity:   Int(cur.humidity * 100),
-                moon_phase: nil, moonrise: nil, moonset: nil,
-                weather:    [WeatherDescription(description: d.condition.description, icon: wkIcon(d.condition, isDaytime: true))],
-                precip_mm:  d.precipitationAmount.converted(to: .millimeters).value
+                dt:            d.date.timeIntervalSince1970,
+                sunrise:       d.sun.sunrise?.timeIntervalSince1970,
+                sunset:        d.sun.sunset?.timeIntervalSince1970,
+                temp:          DailyTemp(min: d.lowTemperature.converted(to: .celsius).value, max: d.highTemperature.converted(to: .celsius).value, day: d.highTemperature.converted(to: .celsius).value),
+                pop:           d.precipitationChance,
+                wind_speed:    d.wind.speed.converted(to: .kilometersPerHour).value,
+                uvi:           Double(d.uvIndex.value),
+                humidity:      Int(cur.humidity * 100),
+                moon_phase:    nil, moonrise: nil, moonset: nil,
+                weather:       [WeatherDescription(description: d.condition.description, icon: wkIcon(d.condition, isDaytime: true))],
+                precip_mm:     d.precipitationAmount.converted(to: .millimeters).value,
+                wind_gust_max: d.wind.gust?.converted(to: .kilometersPerHour).value
             )
         }
 
@@ -806,7 +824,7 @@ class WeatherService: ObservableObject {
         gfsComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_seamless"), .init(name: "forecast_days", value: "7"),
-            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
+            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
 
@@ -816,7 +834,7 @@ class WeatherService: ObservableObject {
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_hrrr"),
             .init(name: "forecast_days", value: "2"),  // HRRR max is 48h
             .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
-            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
+            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
 
@@ -846,10 +864,10 @@ class WeatherService: ObservableObject {
         var gfsFullComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         gfsFullComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
-            .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_seamless"), .init(name: "forecast_days", value: "7"),
+            .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
             .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
-            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,weather_code"),
-            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
+            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code"),
+            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
         guard let gfsFullURL = gfsFullComps.url else { throw URLError(.badURL) }
@@ -861,7 +879,10 @@ class WeatherService: ObservableObject {
 
     static func mergeOWMData(base: OneCallResponse, owm: OneCallResponse) async -> OneCallResponse {
         let merged = zip(base.daily, owm.daily).map { (omDay, owmDay) -> DailyWeather in
-            DailyWeather(dt: omDay.dt, sunrise: omDay.sunrise, sunset: omDay.sunset, temp: omDay.temp, pop: omDay.pop, wind_speed: omDay.wind_speed, uvi: omDay.uvi, humidity: omDay.humidity, moon_phase: owmDay.moon_phase, moonrise: owmDay.moonrise, moonset: owmDay.moonset, weather: omDay.weather)
+            DailyWeather(dt: omDay.dt, sunrise: omDay.sunrise, sunset: omDay.sunset, temp: omDay.temp,
+                         pop: omDay.pop, wind_speed: omDay.wind_speed, uvi: omDay.uvi, humidity: omDay.humidity,
+                         moon_phase: owmDay.moon_phase, moonrise: owmDay.moonrise, moonset: owmDay.moonset,
+                         weather: omDay.weather, precip_mm: omDay.precip_mm, wind_gust_max: omDay.wind_gust_max)
         }
         return OneCallResponse(lat: base.lat, lon: base.lon, timezone: base.timezone, timezone_offset: base.timezone_offset, current: base.current, hourly: base.hourly, daily: merged, alerts: owm.alerts)
     }

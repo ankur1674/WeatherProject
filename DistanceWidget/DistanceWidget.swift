@@ -69,7 +69,31 @@ struct WeatherProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> ()) {
-        completion(placeholder(in: context))
+        let d = UserDefaults(suiteName: "group.com.ankur.LDWeather")
+        let myCity = d?.string(forKey: "myCity") ?? ""
+        guard !myCity.isEmpty else {
+            completion(placeholder(in: context))
+            return
+        }
+        completion(WeatherEntry(
+            date: Date(),
+            myCity: myCity,
+            herCity: d?.string(forKey: "herCity") ?? "Their City",
+            myTemp:       d?.integer(forKey: "myTemp")      ?? 0,
+            herTemp:      d?.integer(forKey: "herTemp")     ?? 0,
+            myIcon:       getWeatherIcon(for: d?.string(forKey: "myIconCode")  ?? "01d"),
+            herIcon:      getWeatherIcon(for: d?.string(forKey: "herIconCode") ?? "01d"),
+            myIconCode:   d?.string(forKey: "myIconCode")   ?? "01d",
+            herIconCode:  d?.string(forKey: "herIconCode")  ?? "01d",
+            myFeelsLike:  d?.integer(forKey: "myFeelsLike") ?? 0,
+            herFeelsLike: d?.integer(forKey: "herFeelsLike") ?? 0,
+            myPop:        d?.integer(forKey: "myPop")       ?? 0,
+            herPop:       d?.integer(forKey: "herPop")      ?? 0,
+            myWind:       d?.integer(forKey: "myWind")      ?? 0,
+            herWind:      d?.integer(forKey: "herWind")     ?? 0,
+            myAQI:        d?.integer(forKey: "myAQI")       ?? 1,
+            herAQI:       d?.integer(forKey: "herAQI")      ?? 1
+        ))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> ()) {
