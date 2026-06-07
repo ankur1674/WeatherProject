@@ -44,6 +44,8 @@ struct CurrentWeather: Codable {
     let feels_like: Double
     let wind_speed: Double
     let weather: [WeatherDescription]
+    var pressure: Double?
+    var visibility: Double?
 }
 
 struct HourlyWeather: Codable, Identifiable {
@@ -57,6 +59,7 @@ struct HourlyWeather: Codable, Identifiable {
     let wind_gust: Double?
     let dew_point: Double?
     let weather: [WeatherDescription]
+    var visibility: Double?
 }
 
 struct DailyWeather: Codable, Identifiable {
@@ -212,7 +215,9 @@ private struct OpenMeteoResponse: Decodable {
             weather:    [WeatherDescription(
                 description: Self.wmoDescription(current.weather_code),
                 icon:        Self.wmoIcon(current.weather_code, isDay: isDay)
-            )]
+            )],
+            pressure:   current.surface_pressure,
+            visibility: hourly.visibility?.first ?? nil
         )
 
         let now = Date().timeIntervalSince1970
@@ -229,6 +234,8 @@ private struct OpenMeteoResponse: Decodable {
             if let gusts = hourly.wind_gusts_10m, i < gusts.count { gust = gusts[i] } else { gust = nil }
             let dewPt: Double?
             if let dps = hourly.dew_point_2m, i < dps.count { dewPt = dps[i] } else { dewPt = nil }
+            let vis: Double?
+            if let viss = hourly.visibility, i < viss.count { vis = viss[i] } else { vis = nil }
             return HourlyWeather(
                 dt:         ts,
                 temp:       temp,
@@ -241,7 +248,8 @@ private struct OpenMeteoResponse: Decodable {
                 weather:    [WeatherDescription(
                     description: Self.wmoDescription(code),
                     icon:        Self.wmoIcon(code, isDay: dayHour)
-                )]
+                )],
+                visibility: vis
             )
         }
         let hourlyWeather = Array(allHourly.prefix(168))
@@ -296,11 +304,12 @@ private struct OpenMeteoDailyResponse: Decodable { let daily: OMDaily }
 private struct OMCurrent: Decodable {
     let temperature_2m: Double; let apparent_temperature: Double; let relative_humidity_2m: Int
     let wind_speed_10m: Double; let wind_direction_10m: Int; let weather_code: Int; let is_day: Int?
+    let surface_pressure: Double?
 }
 private struct OMHourly: Decodable {
     let time: [String]; let temperature_2m: [Double?]; let apparent_temperature: [Double?]
     let precipitation_probability: [Int?]; let wind_speed_10m: [Double?]; let wind_direction_10m: [Int?]; let weather_code: [Int?]
-    let wind_gusts_10m: [Double?]?; let dew_point_2m: [Double?]?
+    let wind_gusts_10m: [Double?]?; let dew_point_2m: [Double?]?; let visibility: [Double?]?
 }
 private struct OMDaily: Decodable {
     let time: [String]; let weather_code: [Int]; let temperature_2m_max: [Double]; let temperature_2m_min: [Double]
@@ -321,8 +330,6 @@ private let owmRegexes: [(NSRegularExpression, String)] = {
     let patterns: [(String, String)] = [
         (#""wind_gust"\s*:\s*"# + numPat, ""),
         (#""dew_point"\s*:\s*"# + numPat, ""),
-        (#""pressure"\s*:\s*"# + numPat, ""),
-        (#""visibility"\s*:\s*"# + numPat, ""),
         (#""clouds"\s*:\s*"# + numPat, ""),
         (#""rain"\s*:\s*\{[^}]*\}"#, ""),
         (#""rain"\s*:\s*"# + numPat, ""),
@@ -833,8 +840,8 @@ class WeatherService: ObservableObject {
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_hrrr"),
             .init(name: "forecast_days", value: "2"),  // HRRR max is 48h
-            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
-            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code"),
+            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure"),
+            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
 
@@ -865,8 +872,8 @@ class WeatherService: ObservableObject {
         gfsFullComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
-            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day"),
-            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code"),
+            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure"),
+            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]

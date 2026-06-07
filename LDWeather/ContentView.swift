@@ -239,6 +239,8 @@ struct DashboardView: View {
     @StateObject private var cardLayout    = CardLayoutManager.shared
     @State private var showPaywall         = false
     @State private var showCardCustomizer  = false
+    @State private var showSkyDetail       = false
+    @State private var skyDetailIsMe       = true
 
     var body: some View {
         NavigationStack {
@@ -434,6 +436,14 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showPaywall) { PaywallView() }
         .sheet(isPresented: $showCardCustomizer) { CardCustomizationView() }
+        .sheet(isPresented: $showSkyDetail) {
+            let daily  = skyDetailIsMe ? weatherService.myWeather?.daily  ?? [] : weatherService.herWeather?.daily  ?? []
+            let tzOff  = skyDetailIsMe ? weatherService.myWeather?.timezone_offset ?? 0 : weatherService.herWeather?.timezone_offset ?? 0
+            let name   = skyDetailIsMe ? myName : partnerName
+            let accent = skyDetailIsMe ? myAccent : partnerAccent
+            let city   = skyDetailIsMe ? mySearchQuery : herSearchQuery
+            SkyDetailSheet(daily: daily, timezoneOffset: tzOff, personName: name, cityName: city, accentColor: accent)
+        }
         .sheet(item: Binding<SourcePickerItem?>(
             get: {
                 guard let p = weatherService.pendingSourcePicker else { return nil }
@@ -861,23 +871,35 @@ struct DashboardView: View {
         return VStack(spacing: 0) {
             // Existing arcs
             HStack(spacing: 0) {
-                SunArcView(title: "\(myName.uppercased())'S SKY",
-                           accentColor: myAccent,
-                           sunrise: mySR, sunset: mySS,
-                           timezoneOffset: myTZ,
-                           moonrise:    weatherService.myWeather?.daily.first?.moonrise   ?? 0,
-                           moonset:     weatherService.myWeather?.daily.first?.moonset    ?? 0,
-                           moonPhase:   weatherService.myWeather?.daily.first?.moon_phase ?? 0,
-                           nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
+                Button {
+                    skyDetailIsMe = true
+                    showSkyDetail = true
+                } label: {
+                    SunArcView(title: "\(myName.uppercased())'S SKY",
+                               accentColor: myAccent,
+                               sunrise: mySR, sunset: mySS,
+                               timezoneOffset: myTZ,
+                               moonrise:    weatherService.myWeather?.daily.first?.moonrise   ?? 0,
+                               moonset:     weatherService.myWeather?.daily.first?.moonset    ?? 0,
+                               moonPhase:   weatherService.myWeather?.daily.first?.moon_phase ?? 0,
+                               nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
+                }
+                .buttonStyle(.plain)
                 Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 12)
-                SunArcView(title: "\(partnerName.uppercased())'S SKY",
-                           accentColor: partnerAccent,
-                           sunrise: herSR, sunset: herSS,
-                           timezoneOffset: herTZ,
-                           moonrise:    weatherService.herWeather?.daily.first?.moonrise   ?? 0,
-                           moonset:     weatherService.herWeather?.daily.first?.moonset    ?? 0,
-                           moonPhase:   weatherService.herWeather?.daily.first?.moon_phase ?? 0,
-                           nextSunrise: weatherService.herWeather?.daily.dropFirst().first?.sunrise ?? 0)
+                Button {
+                    skyDetailIsMe = false
+                    showSkyDetail = true
+                } label: {
+                    SunArcView(title: "\(partnerName.uppercased())'S SKY",
+                               accentColor: partnerAccent,
+                               sunrise: herSR, sunset: herSS,
+                               timezoneOffset: herTZ,
+                               moonrise:    weatherService.herWeather?.daily.first?.moonrise   ?? 0,
+                               moonset:     weatherService.herWeather?.daily.first?.moonset    ?? 0,
+                               moonPhase:   weatherService.herWeather?.daily.first?.moon_phase ?? 0,
+                               nextSunrise: weatherService.herWeather?.daily.dropFirst().first?.sunrise ?? 0)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.vertical, 16)
 
@@ -911,6 +933,10 @@ struct DashboardView: View {
         let herGust = weatherService.herWeather?.daily.first?.wind_gust_max
         let myDew   = weatherService.myWeather?.hourly.first?.dew_point
         let herDew  = weatherService.herWeather?.hourly.first?.dew_point
+        let myPressure  = weatherService.myWeather?.current.pressure
+        let herPressure = weatherService.herWeather?.current.pressure
+        let myVis   = weatherService.myWeather?.current.visibility
+        let herVis  = weatherService.herWeather?.current.visibility
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
@@ -965,10 +991,54 @@ struct DashboardView: View {
                         useImperial: useImperial
                     )
                 }
+                if myVis != nil || herVis != nil {
+                    GlassSquareView(
+                        icon: "eye.fill", title: "VISIBILITY",
+                        myValue:  myVis.map  { formatVisibility($0, imperial: useImperial) } ?? "—",
+                        herValue: herVis.map { formatVisibility($0, imperial: useImperial) } ?? "—",
+                        myCity:   mySearchQuery,
+                        herCity:  herSearchQuery,
+                        myAccentColor:  myAccent,
+                        herAccentColor: partnerAccent,
+                        myDetail:  visBarData(weatherService.myWeather, imperial: useImperial),
+                        herDetail: visBarData(weatherService.herWeather, imperial: useImperial),
+                        showHerFirst: (herVis ?? 0) < (myVis ?? 0)
+                    )
+                }
+                if myPressure != nil || herPressure != nil {
+                    PressureSquareView(
+                        myPressure:  myPressure,
+                        herPressure: herPressure,
+                        myCity:  mySearchQuery,
+                        herCity: herSearchQuery,
+                        myAccent:  myAccent,
+                        herAccent: partnerAccent
+                    )
+                }
             }
             .padding(.horizontal, 16)
         }
         .padding(.horizontal, -16)
+    }
+
+    private func formatVisibility(_ meters: Double, imperial: Bool) -> String {
+        if imperial {
+            let miles = meters / 1609.34
+            return miles >= 10 ? "\(Int(miles.rounded()))mi" : String(format: "%.1fmi", miles)
+        } else {
+            let km = meters / 1000
+            return km >= 10 ? "\(Int(km.rounded()))km" : String(format: "%.1fkm", km)
+        }
+    }
+
+    private func visBarData(_ weather: OneCallResponse?, imperial: Bool) -> [(value: Double, label: String)] {
+        guard let w = weather else { return [] }
+        let tz = w.timezone_offset
+        return Array(w.hourly.prefix(6)).compactMap { h -> (Double, String)? in
+            guard let vis = h.visibility else { return nil }
+            let km = vis / 1000
+            return (min(km, 20), formatHour(unix: h.dt, tz: tz))
+        }
     }
 
     private var rainBarData: [(value: Double, label: String)] {
@@ -2232,6 +2302,78 @@ struct DewSquareView: View {
                     .foregroundColor(comfortColor(dew))
             }
             Spacer()
+        }
+    }
+}
+
+// MARK: - PRESSURE SQUARE
+struct PressureSquareView: View {
+    let myPressure:  Double?
+    let herPressure: Double?
+    let myCity:      String
+    let herCity:     String
+    let myAccent:    Color
+    let herAccent:   Color
+
+    private func label(_ hpa: Double) -> String {
+        switch hpa {
+        case ..<1000:  return "Very Low"
+        case ..<1009:  return "Low"
+        case ..<1020:  return "Normal"
+        case ..<1030:  return "High"
+        default:       return "Very High"
+        }
+    }
+
+    private func fmt(_ hpa: Double) -> String { "\(Int(hpa.rounded())) hPa" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "gauge.with.dots.needle.33percent")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.5))
+                Text("PRESSURE")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+                    .tracking(0.5)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                pressureRow(city: myCity, hpa: myPressure, accent: myAccent)
+                Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5)
+                pressureRow(city: herCity, hpa: herPressure, accent: herAccent)
+            }
+
+            Spacer()
+        }
+        .padding(14)
+        .frame(width: 150, height: 150)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func pressureRow(city: String, hpa: Double?, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(city.uppercased())
+                .font(.system(size: 8, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.35))
+                .lineLimit(1)
+            if let p = hpa {
+                Text(fmt(p))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(accent)
+                Text(label(p))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+            } else {
+                Text("—")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.3))
+            }
         }
     }
 }
@@ -4538,6 +4680,300 @@ private struct MoonArcShape: View {
     }
 }
 
+// MARK: - SKY DETAIL SHEET
+struct SkyDetailSheet: View {
+    let daily: [DailyWeather]
+    let timezoneOffset: Int
+    let personName: String
+    let cityName: String
+    let accentColor: Color
+
+    @Environment(\.dismiss) private var dismiss
+
+    private var today: DailyWeather? { daily.first }
+
+    private func fmt(_ t: TimeInterval, format: String = "h:mm a") -> String {
+        Fmt.get(format: format, tz: timezoneOffset).string(from: Date(timeIntervalSince1970: t))
+    }
+
+    private func dayLength(_ d: DailyWeather) -> String {
+        guard let sr = d.sunrise, let ss = d.sunset, ss > sr else { return "—" }
+        let secs = Int(ss - sr)
+        return "\(secs / 3600)h \((secs % 3600) / 60)m"
+    }
+
+    private func dayLengthSecs(_ d: DailyWeather) -> Double {
+        guard let sr = d.sunrise, let ss = d.sunset, ss > sr else { return 0 }
+        return ss - sr
+    }
+
+    private func solarNoon(_ d: DailyWeather) -> String {
+        guard let sr = d.sunrise, let ss = d.sunset else { return "—" }
+        return fmt((sr + ss) / 2)
+    }
+
+    private func goldenHourStart(_ d: DailyWeather) -> String {
+        guard let ss = d.sunset else { return "—" }
+        return fmt(ss - 2700)   // 45 min before sunset
+    }
+
+    private func moonPhaseName(_ phase: Double) -> String {
+        switch phase {
+        case 0..<0.03, 0.97...1: return "New Moon"
+        case 0.03..<0.22:        return "Waxing Crescent"
+        case 0.22..<0.28:        return "First Quarter"
+        case 0.28..<0.47:        return "Waxing Gibbous"
+        case 0.47..<0.53:        return "Full Moon"
+        case 0.53..<0.72:        return "Waning Gibbous"
+        case 0.72..<0.78:        return "Last Quarter"
+        default:                  return "Waning Crescent"
+        }
+    }
+
+    private func moonIcon(_ phase: Double) -> String {
+        switch phase {
+        case 0..<0.03, 0.97...1: return "moonphase.new.moon"
+        case 0.03..<0.22:        return "moonphase.waxing.crescent"
+        case 0.22..<0.28:        return "moonphase.first.quarter"
+        case 0.28..<0.47:        return "moonphase.waxing.gibbous"
+        case 0.47..<0.53:        return "moonphase.full.moon"
+        case 0.53..<0.72:        return "moonphase.waning.gibbous"
+        case 0.72..<0.78:        return "moonphase.last.quarter"
+        default:                  return "moonphase.waning.crescent"
+        }
+    }
+
+    private func moonIllumination(_ phase: Double) -> Int {
+        Int((phase <= 0.5 ? phase * 2 : (1 - phase) * 2) * 100)
+    }
+
+    private func weekdayLabel(_ t: TimeInterval) -> String {
+        Fmt.get(format: "EEE", tz: timezoneOffset).string(from: Date(timeIntervalSince1970: t))
+    }
+
+    // Max day length across the visible days, for proportional bar scaling
+    private var maxDayLength: Double {
+        daily.prefix(5).compactMap { d -> Double? in
+            guard let sr = d.sunrise, let ss = d.sunset, ss > sr else { return nil }
+            return ss - sr
+        }.max() ?? 1
+    }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.06, green: 0.07, blue: 0.16), Color(red: 0.04, green: 0.04, blue: 0.10)],
+                startPoint: .top, endPoint: .bottom
+            ).ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Header
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(personName.uppercased())'S SKY")
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                .foregroundColor(accentColor)
+                                .tracking(1)
+                            Text(cityName)
+                                .font(.system(size: 22, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 28))
+                                .foregroundStyle(.white.opacity(0.3))
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
+
+                    // TODAY highlights
+                    if let d = today {
+                        VStack(spacing: 10) {
+                            sectionLabel("TODAY", icon: "sun.max.fill")
+
+                            HStack(spacing: 10) {
+                                statTile(icon: "hourglass", label: "Day Length", value: dayLength(d), accent: accentColor)
+                                statTile(icon: "sun.min.fill", label: "Solar Noon", value: solarNoon(d), accent: accentColor)
+                                statTile(icon: "camera.aperture", label: "Golden Hour", value: goldenHourStart(d), accent: Color.sunGold)
+                            }
+
+                            HStack(spacing: 10) {
+                                if let sr = d.sunrise {
+                                    statTile(icon: "sunrise.fill", label: "Sunrise", value: fmt(sr), accent: Color(red: 1.0, green: 0.75, blue: 0.35))
+                                }
+                                if let ss = d.sunset {
+                                    statTile(icon: "sunset.fill", label: "Sunset", value: fmt(ss), accent: Color(red: 1.0, green: 0.50, blue: 0.20))
+                                }
+                                if let ss = d.sunset {
+                                    statTile(icon: "moon.stars.fill", label: "Blue Hour", value: fmt(ss + 1800), accent: Color(red: 0.55, green: 0.70, blue: 1.0))
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+
+                    // MOON section
+                    if let d = today, let phase = d.moon_phase {
+                        VStack(spacing: 10) {
+                            sectionLabel("TONIGHT'S MOON", icon: "moon.stars.fill")
+
+                            HStack(spacing: 16) {
+                                Image(systemName: moonIcon(phase))
+                                    .font(.system(size: 44))
+                                    .foregroundColor(Color(red: 0.85, green: 0.92, blue: 1.0))
+                                    .frame(width: 64)
+
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(moonPhaseName(phase))
+                                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                    Text("\(moonIllumination(phase))% illuminated")
+                                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.5))
+
+                                    HStack(spacing: 12) {
+                                        if let mr = d.moonrise, mr > 0 {
+                                            Label(fmt(mr), systemImage: "moon.fill")
+                                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                                .foregroundColor(Color(red: 0.68, green: 0.82, blue: 1.0).opacity(0.85))
+                                        }
+                                        if let ms = d.moonset, ms > 0 {
+                                            Label(fmt(ms), systemImage: "moon")
+                                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                                .foregroundColor(.white.opacity(0.4))
+                                        }
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .padding(16)
+                            .background(.ultraThinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(Color(red: 0.68, green: 0.82, blue: 1.0).opacity(0.15), lineWidth: 1))
+                        }
+                        .padding(.horizontal, 20)
+                    }
+
+                    // NEXT DAYS
+                    let upcomingDays = Array(daily.prefix(5))
+                    if upcomingDays.count > 1 {
+                        VStack(spacing: 10) {
+                            sectionLabel("NEXT \(upcomingDays.count - 1) DAYS", icon: "calendar")
+
+                            VStack(spacing: 2) {
+                                ForEach(Array(upcomingDays.enumerated()), id: \.offset) { idx, d in
+                                    dayRow(d, isToday: idx == 0)
+                                    if idx < upcomingDays.count - 1 {
+                                        Divider()
+                                            .background(Color.white.opacity(0.06))
+                                            .padding(.horizontal, 12)
+                                    }
+                                }
+                            }
+                            .background(.ultraThinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(Color.white.opacity(0.10), lineWidth: 1))
+                        }
+                        .padding(.horizontal, 20)
+                    }
+
+                    Spacer(minLength: 40)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func dayRow(_ d: DailyWeather, isToday: Bool) -> some View {
+        let label = isToday ? "Today" : weekdayLabel(d.dt)
+        let lenSecs = dayLengthSecs(d)
+        let barRatio = maxDayLength > 0 ? lenSecs / maxDayLength : 0
+        let phase = d.moon_phase ?? 0
+
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.system(size: 13, weight: isToday ? .bold : .medium, design: .rounded))
+                .foregroundColor(isToday ? .white : .white.opacity(0.65))
+                .frame(width: 44, alignment: .leading)
+
+            // Day length bar
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.07)).frame(height: 5)
+                    Capsule()
+                        .fill(LinearGradient(colors: [accentColor.opacity(0.5), accentColor], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * barRatio, height: 5)
+                }
+            }
+            .frame(height: 5)
+
+            Text(dayLength(d))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.4))
+                .frame(width: 52, alignment: .trailing)
+
+            if let sr = d.sunrise {
+                Text(fmt(sr, format: "h:mm"))
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundColor(Color(red: 1.0, green: 0.75, blue: 0.35).opacity(0.8))
+                    .frame(width: 38, alignment: .center)
+            }
+            if let ss = d.sunset {
+                Text(fmt(ss, format: "h:mm"))
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundColor(Color(red: 1.0, green: 0.50, blue: 0.20).opacity(0.8))
+                    .frame(width: 38, alignment: .center)
+            }
+
+            Image(systemName: moonIcon(phase))
+                .font(.system(size: 14))
+                .foregroundColor(Color(red: 0.85, green: 0.92, blue: 1.0).opacity(0.7))
+                .frame(width: 22, alignment: .center)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+    }
+
+    private func statTile(icon: String, label: String, value: String, accent: Color) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(accent)
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+            Text(label)
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundColor(.white.opacity(0.4))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .stroke(accent.opacity(0.15), lineWidth: 1))
+    }
+
+    private func sectionLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white.opacity(0.35))
+            Text(title)
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .foregroundColor(.white.opacity(0.35))
+                .tracking(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 // MARK: - WEATHER ALERT BANNER
 struct WeatherAlertBanner: View {
     let alert: AlertWeather
@@ -4654,13 +5090,9 @@ struct WeatherAlertBanner: View {
                     .transition(.opacity)
                 }
             }
-            .background(
-                ZStack {
-                    Color.black.opacity(0.25)
-                    severityColor.opacity(0.08)
-                }
-            )
+            .background(.ultraThinMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(severityColor.opacity(0.08)))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(severityColor.opacity(0.35), lineWidth: 1)
@@ -5986,12 +6418,10 @@ struct SettingsView: View {
                                 .foregroundColor(.white.opacity(0.22))
                         }
                         .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color.white.opacity(0.04))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 1))
-                        )
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1))
                     }
 
                     // MARK: Weather Source
@@ -6041,19 +6471,12 @@ struct SettingsView: View {
                                         }
                                     }
                                     .padding(14)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                            .fill(isSelected
-                                                ? myAccent.opacity(0.08)
-                                                : Color.white.opacity(0.04))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                                    .stroke(isSelected
-                                                        ? myAccent.opacity(0.4)
-                                                        : Color.white.opacity(0.08),
-                                                        lineWidth: 1)
-                                            )
-                                    )
+                                    .background(.ultraThinMaterial)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .fill(isSelected ? myAccent.opacity(0.08) : Color.clear))
+                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(isSelected ? myAccent.opacity(0.4) : Color.white.opacity(0.12), lineWidth: 1))
                                     .shadow(color: isSelected ? myAccent.opacity(0.15) : .clear, radius: 12, y: 4)
                                 }
                                 .buttonStyle(.plain)
@@ -6172,12 +6595,10 @@ struct SettingsView: View {
                             }
                             .padding(14)
                         }
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color.white.opacity(0.04))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 1))
-                        )
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1))
                     }
                 }
                 .padding(16)
@@ -6334,12 +6755,10 @@ struct SettingsView: View {
                 .tint(iconColor)
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.white.opacity(0.04))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 1))
-        )
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
     /// Glass card wrapper
@@ -6546,12 +6965,10 @@ struct NotificationSettingsSection: View {
                     .transition(.opacity)
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.white.opacity(0.04))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1))
-            )
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1))
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: morningReportEnabled)
 
             // Same weather alert toggle
@@ -6578,12 +6995,10 @@ struct NotificationSettingsSection: View {
                     .tint(.roseLight)
             }
             .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.white.opacity(0.04))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1))
-            )
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1))
         }
     }
 }
@@ -6839,17 +7254,15 @@ struct PairCodeSection: View {
                 }
             }
             .padding(14)
-            .background(
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.white.opacity(0.04))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(
-                                service.isLinked      ? Color.green.opacity(0.35)  :
-                                service.isPendingLink ? Color.orange.opacity(0.35) :
-                                                        Color.white.opacity(0.08),
-                                lineWidth: 1
-                            )
+                    .stroke(
+                        service.isLinked      ? Color.green.opacity(0.35)  :
+                        service.isPendingLink ? Color.orange.opacity(0.35) :
+                                                Color.white.opacity(0.12),
+                        lineWidth: 1
                     )
             )
         }
@@ -7138,8 +7551,9 @@ struct SearchView: View {
             .buttonStyle(PlainButtonStyle())
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
-        .background(Color.white.opacity(0.04))
+        .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.5))
         .padding(.horizontal, 16).padding(.vertical, 2)
     }
 
