@@ -759,7 +759,9 @@ class WeatherService: ObservableObject {
             temp:       cur.temperature.converted(to: .celsius).value,
             feels_like: cur.apparentTemperature.converted(to: .celsius).value,
             wind_speed: cur.wind.speed.converted(to: .kilometersPerHour).value,
-            weather:    [WeatherDescription(description: cur.condition.description, icon: wkIcon(cur.condition, isDaytime: cur.isDaylight))]
+            weather:    [WeatherDescription(description: cur.condition.description, icon: wkIcon(cur.condition, isDaytime: cur.isDaylight))],
+            pressure:   cur.pressure.converted(to: .hectopascals).value,
+            visibility: cur.visibility.converted(to: .meters).value
         )
 
         let now = Date()
@@ -776,7 +778,8 @@ class WeatherService: ObservableObject {
                     wind_deg:   h.wind.direction.converted(to: .degrees).value,
                     wind_gust:  h.wind.gust?.converted(to: .kilometersPerHour).value,
                     dew_point:  h.dewPoint.converted(to: .celsius).value,
-                    weather:    [WeatherDescription(description: h.condition.description, icon: wkIcon(h.condition, isDaytime: h.isDaylight))]
+                    weather:    [WeatherDescription(description: h.condition.description, icon: wkIcon(h.condition, isDaytime: h.isDaylight))],
+                    visibility: h.visibility.converted(to: .meters).value
                 )
             }
 

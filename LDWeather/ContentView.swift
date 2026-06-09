@@ -2347,12 +2347,12 @@ struct PressureSquareView: View {
 
             Spacer()
         }
-        .padding(14)
-        .frame(width: 150, height: 150)
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
+        .frame(width: 160, height: 165)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(Color.white.opacity(0.1), lineWidth: 1))
+            .stroke(myAccent.opacity(0.25), lineWidth: 1))
     }
 
     @ViewBuilder
@@ -5934,6 +5934,178 @@ struct SourcePickerSheet: View {
 }
 
 // MARK: - STORM RADAR CARD
+// MARK: - RainViewer data model
+
+private struct RVFrame: Identifiable {
+    let id   = UUID()
+    let time: TimeInterval
+    let path: String
+
+    var ageLabel: String {
+        let mins = Int((Date().timeIntervalSince1970 - time) / 60)
+        if mins <= 0  { return "Live" }
+        if mins < 60  { return "\(mins)m ago" }
+        return "\(mins / 60)h \(mins % 60)m ago"
+    }
+}
+
+@MainActor
+private class RainViewerService: ObservableObject {
+    @Published var frames:    [RVFrame] = []
+    @Published var isLoading: Bool      = true
+    @Published var failed:    Bool      = false
+
+    func fetch() async {
+        guard let url = URL(string: "https://api.rainviewer.com/public/weather-maps.json") else { return }
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { failed = true; isLoading = false; return }
+        struct Root: Decodable {
+            struct Radar: Decodable {
+                struct Frame: Decodable { let time: TimeInterval; let path: String }
+                let past: [Frame]; let nowcast: [Frame]
+            }
+            let radar: Radar
+        }
+        guard let root = try? JSONDecoder().decode(Root.self, from: data) else { failed = true; isLoading = false; return }
+        frames = (root.radar.past + root.radar.nowcast).map { RVFrame(time: $0.time, path: $0.path) }
+        isLoading = false
+    }
+}
+
+// MARK: - City annotation
+
+private final class CityAnnotation: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
+    let title:      String?
+    let uiColor:    UIColor
+    init(_ title: String, lat: Double, lon: Double, color: UIColor) {
+        self.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        self.title = title; self.uiColor = color
+    }
+}
+
+// MARK: - Radar map (UIViewRepresentable)
+
+private struct RadarMapView: UIViewRepresentable {
+    let myLat:  Double; let myLon:  Double
+    let herLat: Double; let herLon: Double
+    let myCity: String; let herCity: String
+    let myColor: UIColor; let herColor: UIColor
+    let tilePath: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView()
+        map.overrideUserInterfaceStyle = .dark
+        map.isScrollEnabled  = false; map.isZoomEnabled   = false
+        map.isRotateEnabled  = false; map.isPitchEnabled   = false
+        map.showsCompass     = false; map.showsScale        = false
+        map.showsUserLocation = false
+        map.delegate = context.coordinator
+
+        // Strip all POI clutter — show only land/water shapes
+        if #available(iOS 16, *) {
+            let cfg = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+            cfg.pointOfInterestFilter = .excludingAll
+            cfg.showsTraffic = false
+            map.preferredConfiguration = cfg
+        } else {
+            map.mapType = .mutedStandard
+        }
+
+        // Dark tint overlay — sits above tiles, below annotations
+        let darkOverlay = UIView()
+        darkOverlay.backgroundColor = UIColor(white: 0, alpha: 0.55)
+        darkOverlay.isUserInteractionEnabled = false
+        darkOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        map.addSubview(darkOverlay)
+
+        let latMid  = (myLat + herLat) / 2
+        let lonMid  = (myLon + herLon) / 2
+        let latSpan = max(abs(myLat - herLat) * 2.2, 4.0)
+        let lonSpan = max(abs(myLon - herLon) * 2.2, 4.0)
+        map.setRegion(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: latMid, longitude: lonMid),
+            span:   MKCoordinateSpan(latitudeDelta: latSpan, longitudeDelta: lonSpan)
+        ), animated: false)
+
+        map.addAnnotations([
+            CityAnnotation(myCity,  lat: myLat,  lon: myLon,  color: myColor),
+            CityAnnotation(herCity, lat: herLat, lon: herLon, color: herColor),
+        ])
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) {
+        map.overlays.filter { $0 is MKTileOverlay }.forEach { map.removeOverlay($0) }
+        guard !tilePath.isEmpty else { return }
+        let overlay = MKTileOverlay(
+            urlTemplate: "https://tilecache.rainviewer.com\(tilePath)/256/{z}/{x}/{y}/6/1_1.png")
+        overlay.canReplaceMapContent = false
+        map.addOverlay(overlay, level: .aboveLabels)
+    }
+
+    class Coordinator: NSObject, MKMapViewDelegate {
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            guard let tile = overlay as? MKTileOverlay else { return MKOverlayRenderer(overlay: overlay) }
+            let r = MKTileOverlayRenderer(tileOverlay: tile)
+            r.alpha = 0.82
+            return r
+        }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let ann = annotation as? CityAnnotation else { return nil }
+            let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+            view.canShowCallout = false
+
+            let size: CGFloat = 12
+            let dot = UIView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+            dot.backgroundColor     = ann.uiColor
+            dot.layer.cornerRadius  = size / 2
+            dot.layer.borderWidth   = 1.5
+            dot.layer.borderColor   = UIColor.white.cgColor
+            dot.layer.shadowColor   = ann.uiColor.cgColor
+            dot.layer.shadowRadius  = 6
+            dot.layer.shadowOpacity = 1.0
+            dot.layer.shadowOffset  = .zero
+
+            let label = UILabel()
+            label.text      = String((ann.title ?? "").prefix(9)).uppercased()
+            label.font      = UIFont.systemFont(ofSize: 7.5, weight: .heavy)
+            label.textColor = UIColor.white.withAlphaComponent(0.9)
+            label.sizeToFit()
+
+            let pad: CGFloat = 4
+            let bgW = label.frame.width + pad * 2
+            let bgH = label.frame.height + pad
+            let bg  = UIView(frame: CGRect(x: 0, y: 0, width: bgW, height: bgH))
+            bg.backgroundColor    = UIColor(white: 0, alpha: 0.55)
+            bg.layer.cornerRadius = bgH / 2
+            label.center = CGPoint(x: bgW / 2, y: bgH / 2)
+            bg.addSubview(label)
+            bg.frame.origin = CGPoint(x: dot.frame.midX - bgW / 2, y: -(bgH + 4))
+
+            let container = UIView()
+            container.addSubview(bg)
+            container.addSubview(dot)
+            container.frame = CGRect(
+                x: 0, y: 0,
+                width: max(dot.frame.width, bgW),
+                height: dot.frame.maxY + (bg.frame.height + 4)
+            )
+            dot.center.x = container.frame.width / 2
+            bg.center.x  = container.frame.width / 2
+
+            view.addSubview(container)
+            view.frame = container.bounds
+            view.centerOffset = CGPoint(x: 0, y: -dot.frame.midY)
+            return view
+        }
+    }
+}
+
+// MARK: - Storm Radar Card
+
 struct StormRadarCard: View {
     let myHourly:  [HourlyWeather]
     let herHourly: [HourlyWeather]
@@ -5948,283 +6120,186 @@ struct StormRadarCard: View {
     let herLat:    Double
     let herLon:    Double
 
-    @State private var sweepAngle: Double = 0
-    @State private var appeared  = false
+    @StateObject private var radar     = RainViewerService()
+    @State private var frameIndex      = 0
+    @State private var isPlaying       = false
+    @State private var animTimer: Timer? = nil
 
-    // Storm intensity 0-3 from icon code
-    private func intensity(_ icon: String) -> Int {
-        if icon.contains("11") { return 3 }
-        if icon.contains("09") { return 2 }
-        if icon.contains("10") { return 1 }
-        return 0
-    }
+    private var currentFrame: RVFrame? { radar.frames.isEmpty ? nil : radar.frames[frameIndex] }
 
-    private var myIntensity:  Int { intensity(myIcon) }
-    private var herIntensity: Int { intensity(herIcon) }
-
-    private func intensityColor(_ level: Int, accent: Color) -> Color {
-        switch level {
-        case 3: return Color(red: 1.0, green: 0.85, blue: 0.2)   // lightning yellow
-        case 2: return Color(red: 0.4, green: 0.7,  blue: 1.0)   // heavy rain blue
-        case 1: return accent.opacity(0.8)
-        default: return accent.opacity(0.5)
+    private func startAnimation() {
+        guard !radar.frames.isEmpty else { return }
+        isPlaying = true
+        animTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { _ in
+            frameIndex = (frameIndex + 1) % radar.frames.count
         }
     }
 
-    private func intensityLabel(_ level: Int) -> String {
-        switch level { case 3: return "Severe"; case 2: return "Heavy"; case 1: return "Light"; default: return "Clear" }
-    }
-
-    // Bearing in degrees from city A to city B (0 = north, clockwise)
-    private func bearing(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double) -> Double {
-        let lat1 = fromLat * .pi / 180
-        let lat2 = toLat   * .pi / 180
-        let dLon = (toLon - fromLon) * .pi / 180
-        let x = sin(dLon) * cos(lat2)
-        let y = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
-        return (atan2(x, y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
-    }
-
-    // Normalised 0–1 distance for placing the dot on radar (capped at 0.85)
-    private var normalisedDistance: CGFloat {
-        let km = Double(haversineKm(lat1: myLat, lon1: myLon, lat2: herLat, lon2: herLon))
-        return CGFloat(min(0.85, km / 20000.0 * 2.5 + 0.35))
-    }
-
-    private var herBearing: Double {
-        bearing(fromLat: myLat, fromLon: myLon, toLat: herLat, toLon: herLon)
-    }
-
-    // Pop curve for next 12 hours — used for the ring fill
-    private func popCurve(_ hourly: [HourlyWeather]) -> [Double] {
-        hourly.prefix(12).map { ($0.pop ?? 0) }
+    private func stopAnimation() {
+        animTimer?.invalidate(); animTimer = nil; isPlaying = false
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header
-            HStack(spacing: 6) {
-                Image(systemName: "cloud.bolt.rain.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.yellow.opacity(0.85))
-                Text("STORM RADAR")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
-                    .tracking(1.5)
+
+            // ── Header ──────────────────────────────────────────────
+            HStack(spacing: 8) {
+                HStack(spacing: 5) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.green.opacity(0.9))
+                    Text("LIVE RADAR")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white.opacity(0.55))
+                        .tracking(1.5)
+                }
                 Spacer()
-                // Intensity badges
-                HStack(spacing: 6) {
-                    if myIntensity > 0 {
-                        stormBadge(city: myCity, level: myIntensity, accent: myAccent)
-                    }
-                    if herIntensity > 0 {
-                        stormBadge(city: herCity, level: herIntensity, accent: herAccent)
+                if !radar.isLoading, let frame = currentFrame {
+                    HStack(spacing: 4) {
+                        Circle().fill(.green).frame(width: 5, height: 5)
+                            .opacity(isPlaying ? 1 : 0.5)
+                        Text(frame.ageLabel)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.38))
+                            .contentTransition(.numericText())
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 14)
 
-            // Radar display
-            HStack(spacing: 0) {
-                // Radar canvas
-                GeometryReader { geo in
-                    let size   = min(geo.size.width, geo.size.height)
-                    let cx     = geo.size.width  / 2
-                    let cy     = geo.size.height / 2
-                    let r      = size * 0.42
-
+            // ── Map (with dark vignette mask) ────────────────────────
+            ZStack {
+                if radar.isLoading {
                     ZStack {
-                        // Concentric rings
-                        ForEach([1.0, 0.66, 0.33], id: \.self) { frac in
-                            Circle()
-                                .stroke(Color.white.opacity(0.07), lineWidth: 1)
-                                .frame(width: r * 2 * frac, height: r * 2 * frac)
-                                .position(x: cx, y: cy)
+                        Color.white.opacity(0.03)
+                        VStack(spacing: 10) {
+                            ProgressView().tint(.white.opacity(0.4))
+                            Text("Fetching radar…")
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundColor(.white.opacity(0.28))
                         }
-
-                        // Cross hairs
-                        Path { p in
-                            p.move(to: CGPoint(x: cx - r, y: cy))
-                            p.addLine(to: CGPoint(x: cx + r, y: cy))
-                            p.move(to: CGPoint(x: cx, y: cy - r))
-                            p.addLine(to: CGPoint(x: cx, y: cy + r))
+                    }
+                } else if radar.failed || radar.frames.isEmpty {
+                    ZStack {
+                        Color.white.opacity(0.03)
+                        Text("Radar unavailable")
+                            .font(.system(size: 13, design: .rounded))
+                            .foregroundColor(.white.opacity(0.28))
+                    }
+                } else {
+                    RadarMapView(
+                        myLat: myLat, myLon: myLon,
+                        herLat: herLat, herLon: herLon,
+                        myCity: myCity, herCity: herCity,
+                        myColor:  UIColor(myAccent),
+                        herColor: UIColor(herAccent),
+                        tilePath: currentFrame?.path ?? ""
+                    )
+                    // Gradient mask: fades map into card at top & bottom
+                    .mask(
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: 28)
+                            Color.black
+                            LinearGradient(colors: [.black, .clear],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: 28)
                         }
-                        .stroke(Color.white.opacity(0.05), lineWidth: 0.5)
+                    )
+                }
+            }
+            .frame(height: 190)
 
-                        // Rain probability arcs per city — drawn as coloured ring segments
-                        radarRing(cx: cx, cy: cy, radius: r * 0.66,
-                                  popCurve: popCurve(myHourly), accent: myAccent)
-                        radarRing(cx: cx, cy: cy, radius: r * 0.90,
-                                  popCurve: popCurve(herHourly), accent: herAccent)
-
-                        // Sweep arm
-                        Path { p in
-                            p.move(to: CGPoint(x: cx, y: cy))
-                            let angle = sweepAngle * .pi / 180
-                            p.addLine(to: CGPoint(
-                                x: cx + CGFloat(cos(angle)) * r,
-                                y: cy + CGFloat(sin(angle)) * r
-                            ))
-                        }
-                        .stroke(
-                            LinearGradient(
-                                colors: [.green.opacity(0.6), .green.opacity(0)],
-                                startPoint: .init(x: 0.5, y: 0.5),
-                                endPoint: .init(
-                                    x: 0.5 + 0.5 * cos(sweepAngle * .pi / 180),
-                                    y: 0.5 + 0.5 * sin(sweepAngle * .pi / 180)
-                                )
-                            ),
-                            lineWidth: 1.5
-                        )
-
-                        // Sweep fill wedge (fading trail)
-                        Path { p in
-                            p.move(to: CGPoint(x: cx, y: cy))
-                            p.addArc(
-                                center: CGPoint(x: cx, y: cy),
-                                radius: r,
-                                startAngle: .degrees(sweepAngle - 40),
-                                endAngle:   .degrees(sweepAngle),
-                                clockwise: false
-                            )
-                            p.closeSubpath()
-                        }
-                        .fill(
-                            AngularGradient(
-                                colors: [.clear, .green.opacity(0.08), .green.opacity(0.12)],
-                                center: .center,
-                                startAngle: .degrees(sweepAngle - 40),
-                                endAngle:   .degrees(sweepAngle)
-                            )
-                        )
-
-                        // My city dot — always at centre
-                        ZStack {
-                            Circle()
-                                .fill(myAccent.opacity(0.3))
-                                .frame(width: 18, height: 18)
-                            Circle()
-                                .fill(myAccent)
-                                .frame(width: 8, height: 8)
-                        }
-                        .position(x: cx, y: cy)
-
-                        // Partner city dot — placed by bearing + distance
-                        let bearRad  = (herBearing - 90) * .pi / 180
-                        let dotDist  = r * normalisedDistance
-                        let dotX     = cx + CGFloat(cos(bearRad)) * dotDist
-                        let dotY     = cy + CGFloat(sin(bearRad)) * dotDist
-                        ZStack {
-                            Circle()
-                                .fill(herAccent.opacity(0.3))
-                                .frame(width: 18, height: 18)
-                            Circle()
-                                .fill(herAccent)
-                                .frame(width: 8, height: 8)
-                        }
-                        .position(x: dotX, y: dotY)
-
-                        // City labels
-                        Text(myCity.prefix(8).uppercased())
-                            .font(.system(size: 7, weight: .heavy, design: .rounded))
-                            .foregroundColor(myAccent)
-                            .position(x: cx, y: cy - 16)
-
-                        Text(String(herCity.prefix(8)).uppercased())
-                            .font(.system(size: 7, weight: .heavy, design: .rounded))
-                            .foregroundColor(herAccent)
-                            .position(x: min(max(dotX, 30), geo.size.width - 30),
-                                      y: min(max(dotY - 16, 10), geo.size.height - 10))
+            // ── City legend overlaid at bottom of map ────────────────
+            if !radar.isLoading && !radar.failed {
+                HStack(spacing: 14) {
+                    cityChip(name: myCity, color: myAccent)
+                    cityChip(name: herCity, color: herAccent)
+                    Spacer()
+                    // Precipitation scale
+                    HStack(spacing: 4) {
+                        Text("Light")
+                            .font(.system(size: 8, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.28))
+                        LinearGradient(
+                            colors: [Color(red: 0.15, green: 0.75, blue: 0.35),
+                                     Color(red: 0.15, green: 0.45, blue: 1.0),
+                                     Color(red: 1.0, green: 0.75, blue: 0.0),
+                                     Color(red: 1.0, green: 0.18, blue: 0.0)],
+                            startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 44, height: 3)
+                        .clipShape(Capsule())
+                        Text("Heavy")
+                            .font(.system(size: 8, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.28))
                     }
                 }
-                .frame(width: 200, height: 200)
-                .padding(.leading, 20)
-
-                // Right panel — hourly pop bars
-                VStack(alignment: .leading, spacing: 10) {
-                    popBarPanel(title: myCity, hourly: myHourly, accent: myAccent)
-                    Divider().background(Color.white.opacity(0.08))
-                    popBarPanel(title: herCity, hourly: herHourly, accent: herAccent)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
             }
-            .padding(.bottom, 20)
+
+            // ── Timeline ─────────────────────────────────────────────
+            if !radar.isLoading && !radar.failed && !radar.frames.isEmpty {
+                HStack(spacing: 8) {
+                    // Play / pause
+                    Button {
+                        if isPlaying { stopAnimation() } else {
+                            // jump to start then play
+                            frameIndex = 0
+                            startAnimation()
+                        }
+                    } label: {
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.75))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color.white.opacity(0.1)))
+                            .overlay(Circle().stroke(Color.white.opacity(0.1), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    // Frame pills — tappable
+                    HStack(spacing: 3) {
+                        ForEach(Array(radar.frames.enumerated()), id: \.offset) { i, _ in
+                            let isCurrent = i == frameIndex
+                            Capsule()
+                                .fill(isCurrent ? Color.white : Color.white.opacity(0.18))
+                                .frame(width: isCurrent ? 18 : 6, height: 4)
+                                .animation(.spring(response: 0.28, dampingFraction: 0.8), value: frameIndex)
+                                .onTapGesture { stopAnimation(); frameIndex = i }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    Text(currentFrame?.ageLabel ?? "")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.35))
+                        .frame(width: 46, alignment: .trailing)
+                        .contentTransition(.numericText())
+                }
+                .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 18)
+            } else if radar.isLoading {
+                Spacer().frame(height: 18)
+            }
         }
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
-        .onAppear {
-            withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) {
-                sweepAngle = 360
-            }
-        }
-    }
-
-    // Radar ring: coloured arc segments per hour showing pop intensity
-    @ViewBuilder
-    private func radarRing(cx: CGFloat, cy: CGFloat, radius: CGFloat, popCurve: [Double], accent: Color) -> some View {
-        let count = popCurve.count
-        let slice = 360.0 / Double(count)
-        ForEach(0..<count, id: \.self) { i in
-            let start = Double(i) * slice - 90
-            let end   = start + slice - 1
-            let pop   = popCurve[i]
-            if pop > 0.05 {
-                Path { p in
-                    p.addArc(center: CGPoint(x: cx, y: cy), radius: radius,
-                             startAngle: .degrees(start), endAngle: .degrees(end), clockwise: false)
-                }
-                .stroke(accent.opacity(pop * 0.9), lineWidth: 5)
-            }
-        }
+        .task { await radar.fetch() }
+        .onDisappear { stopAnimation() }
     }
 
     @ViewBuilder
-    private func stormBadge(city: String, level: Int, accent: Color) -> some View {
-        let col = intensityColor(level, accent: accent)
-        HStack(spacing: 4) {
-            Image(systemName: level == 3 ? "bolt.fill" : "cloud.rain.fill")
-                .font(.system(size: 8, weight: .bold))
-            Text(intensityLabel(level))
-                .font(.system(size: 9, weight: .heavy, design: .rounded))
-        }
-        .foregroundColor(col)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(col.opacity(0.15))
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(col.opacity(0.3), lineWidth: 1))
-    }
-
-    @ViewBuilder
-    private func popBarPanel(title: String, hourly: [HourlyWeather], accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.prefix(12).uppercased())
-                .font(.system(size: 9, weight: .heavy, design: .rounded))
-                .foregroundColor(accent)
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(Array(hourly.prefix(8).enumerated()), id: \.offset) { i, h in
-                    let pop = h.pop ?? 0
-                    let barH = CGFloat(max(3, pop * 36))
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(LinearGradient(
-                            colors: [accent, accent.opacity(0.3)],
-                            startPoint: .top, endPoint: .bottom
-                        ))
-                        .frame(height: barH)
-                        .opacity(i == 0 ? 1.0 : 0.65)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 36)
-            Text("Next 8h precip probability")
-                .font(.system(size: 8, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.3))
+    private func cityChip(name: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+                .shadow(color: color.opacity(0.8), radius: 3)
+            Text(name.prefix(10))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.55))
+                .lineLimit(1)
         }
     }
 }
@@ -6278,6 +6353,7 @@ struct SettingsView: View {
     @AppStorage("hapticsEnabled")        private var hapticsEnabled        = true
     @AppStorage("refreshIntervalMinutes") private var refreshInterval      = 30
 
+    @StateObject private var premium    = PremiumManager.shared
     @State private var myAccent:      Color = Color(hex: "73C7FF")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
     @State private var myDraft      = ""
@@ -6533,6 +6609,56 @@ struct SettingsView: View {
                     // MARK: Notifications
                     NotificationSettingsSection(weatherService: weatherService, myAccent: myAccent)
 
+                    // MARK: Premium
+                    if premium.isPremium {
+                        VStack(spacing: 10) {
+                            settingsSectionLabel("PREMIUM", icon: "sparkles")
+                                .padding(.horizontal, 4)
+
+                            VStack(spacing: 0) {
+                                HStack(spacing: 16) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.18))
+                                            .frame(width: 44, height: 44)
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .font(.system(size: 18))
+                                            .foregroundStyle(LinearGradient(
+                                                colors: [Color(red: 0.65, green: 0.35, blue: 1.0),
+                                                         Color(red: 0.40, green: 0.65, blue: 1.0)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("OurSky Premium")
+                                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white)
+                                        Text("Active subscription")
+                                            .font(.system(size: 12, design: .rounded))
+                                            .foregroundColor(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.8))
+                                    }
+                                    Spacer()
+                                }
+                                .padding(14)
+
+                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
+
+                                Button(action: {
+                                    if let url = URL(string: "itms-apps://apps.apple.com/account/subscriptions") {
+                                        UIApplication.shared.open(url)
+                                    }
+                                }) {
+                                    appRow(icon: "creditcard.fill", iconColor: Color(red: 0.65, green: 0.35, blue: 1.0),
+                                           title: "Manage Subscription", chevron: true)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .background(.ultraThinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.25), lineWidth: 1))
+                        }
+                    }
+
                     // MARK: App — privacy policy, rate, version (replaces verbose Privacy + About)
                     VStack(spacing: 10) {
                         settingsSectionLabel("APP", icon: "info.circle")
@@ -6580,7 +6706,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 5")
+                                    Text("Version 2.0 build 5.1")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
