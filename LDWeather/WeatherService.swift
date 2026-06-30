@@ -60,6 +60,7 @@ struct HourlyWeather: Codable, Identifiable {
     let dew_point: Double?
     let weather: [WeatherDescription]
     var visibility: Double?
+    var precip_mm: Double?
 }
 
 struct DailyWeather: Codable, Identifiable {
@@ -236,6 +237,8 @@ private struct OpenMeteoResponse: Decodable {
             if let dps = hourly.dew_point_2m, i < dps.count { dewPt = dps[i] } else { dewPt = nil }
             let vis: Double?
             if let viss = hourly.visibility, i < viss.count { vis = viss[i] } else { vis = nil }
+            let precipAmt: Double?
+            if let precips = hourly.precipitation, i < precips.count { precipAmt = precips[i] } else { precipAmt = nil }
             return HourlyWeather(
                 dt:         ts,
                 temp:       temp,
@@ -249,7 +252,8 @@ private struct OpenMeteoResponse: Decodable {
                     description: Self.wmoDescription(code),
                     icon:        Self.wmoIcon(code, isDay: dayHour)
                 )],
-                visibility: vis
+                visibility: vis,
+                precip_mm:  precipAmt
             )
         }
         let hourlyWeather = Array(allHourly.prefix(168))
@@ -309,7 +313,7 @@ private struct OMCurrent: Decodable {
 private struct OMHourly: Decodable {
     let time: [String]; let temperature_2m: [Double?]; let apparent_temperature: [Double?]
     let precipitation_probability: [Int?]; let wind_speed_10m: [Double?]; let wind_direction_10m: [Int?]; let weather_code: [Int?]
-    let wind_gusts_10m: [Double?]?; let dew_point_2m: [Double?]?; let visibility: [Double?]?
+    let wind_gusts_10m: [Double?]?; let dew_point_2m: [Double?]?; let visibility: [Double?]?; let precipitation: [Double?]?
 }
 private struct OMDaily: Decodable {
     let time: [String]; let weather_code: [Int]; let temperature_2m_max: [Double]; let temperature_2m_min: [Double]
@@ -732,10 +736,11 @@ class WeatherService: ObservableObject {
     static func staticFetchWeatherKit(lat: Double, lon: Double) async throws -> OneCallResponse {
         let location  = CLLocation(latitude: lat, longitude: lon)
         let wkService = WeatherKit.WeatherService()
-        let weather = try await wkService.weather(for: location, including: .current, .daily, .hourly)
-        let cur    = weather.0
-        let daily  = weather.1
-        let hourly = weather.2
+        let weather = try await wkService.weather(for: location, including: .current, .daily, .hourly, .alerts)
+        let cur      = weather.0
+        let daily    = weather.1
+        let hourly   = weather.2
+        let wkAlerts = weather.3
 
         func wkIcon(_ condition: WeatherCondition, isDaytime: Bool) -> String {
             let d = isDaytime ? "d" : "n"
@@ -779,7 +784,8 @@ class WeatherService: ObservableObject {
                     wind_gust:  h.wind.gust?.converted(to: .kilometersPerHour).value,
                     dew_point:  h.dewPoint.converted(to: .celsius).value,
                     weather:    [WeatherDescription(description: h.condition.description, icon: wkIcon(h.condition, isDaytime: h.isDaylight))],
-                    visibility: h.visibility.converted(to: .meters).value
+                    visibility: h.visibility.converted(to: .meters).value,
+                    precip_mm:  h.precipitationAmount.converted(to: .millimeters).value
                 )
             }
 
@@ -800,7 +806,17 @@ class WeatherService: ObservableObject {
             )
         }
 
-        return OneCallResponse(lat: lat, lon: lon, timezone: "UTC", timezone_offset: 0, current: currentWeather, hourly: hourlyWeather, daily: dailyWeather, alerts: nil)
+        let mappedAlerts: [AlertWeather]? = wkAlerts?.map { a in
+            AlertWeather(
+                sender_name: a.source,
+                event:       a.summary,
+                start:       a.metadata.date.timeIntervalSince1970,
+                end:         (a.metadata.expirationDate ?? a.metadata.date).timeIntervalSince1970,
+                description: a.summary
+            )
+        }
+
+        return OneCallResponse(lat: lat, lon: lon, timezone: "UTC", timezone_offset: 0, current: currentWeather, hourly: hourlyWeather, daily: dailyWeather, alerts: mappedAlerts)
     }
 
     static func staticFetchMinuteForecast(lat: Double, lon: Double) async -> [MinuteWeather]? {
@@ -833,7 +849,7 @@ class WeatherService: ObservableObject {
         var gfsComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         gfsComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
-            .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_seamless"), .init(name: "forecast_days", value: "7"),
+            .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
@@ -844,7 +860,7 @@ class WeatherService: ObservableObject {
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_hrrr"),
             .init(name: "forecast_days", value: "2"),  // HRRR max is 48h
             .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure"),
-            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
+            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
 
@@ -876,7 +892,7 @@ class WeatherService: ObservableObject {
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
             .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure"),
-            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
+            .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]

@@ -9002,7 +9002,7 @@ struct OBPairCodeStep: View {
                             .font(.system(size: 18, weight: .semibold, design: .monospaced))
                             .foregroundColor(.white).autocorrectionDisabled()
                             .textInputAutocapitalization(.characters)
-                            .onChange(of: enteredCode) { enteredCode = String($0.uppercased().prefix(8)) }
+                            .onChange(of: enteredCode) { enteredCode = String($0.uppercased().prefix(6)) }
                             .padding(.horizontal, 18).padding(.vertical, 15)
                             .background(.ultraThinMaterial)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -10866,26 +10866,30 @@ struct NextHourBanner: View {
         let next3hrs = hourly.filter { $0.dt >= now && $0.dt <= now + 10800 }
         guard !next3hrs.isEmpty else { return nil }
 
-        // Find first hour with >50% rain chance
         guard let rainyHour = next3hrs.first(where: { ($0.pop ?? 0) >= 0.50 }) else { return nil }
 
         let minsAway  = Int((rainyHour.dt - now) / 60)
         let hoursAway = minsAway / 60
         let minsRem   = minsAway % 60
-        let label: String
+        let timeLabel: String
         if hoursAway >= 1 && minsRem > 0 {
-            label = "~\(hoursAway)h \(minsRem)m"
+            timeLabel = "~\(hoursAway)h \(minsRem)m"
         } else if hoursAway >= 1 {
-            label = "~\(hoursAway)h"
+            timeLabel = "~\(hoursAway)h"
         } else {
-            label = "\(minsAway) min"
+            timeLabel = "\(minsAway) min"
         }
+
+        // Sum precip across the first rainy block (up to 3h) for an amount estimate
+        let rainyHours = next3hrs.filter { ($0.pop ?? 0) >= 0.50 }
+        let totalMm = rainyHours.compactMap { $0.precip_mm }.reduce(0, +)
+        let amountSuffix = totalMm >= 0.5 ? " (~\(String(format: "%.1g", totalMm))mm)" : ""
 
         let urgent = minsAway <= 15
         if isPartner {
-            return ("Rain in \(label) in \(city) — heads up for \(partnerName)!", "cloud.rain.fill", urgent)
+            return ("Rain in \(timeLabel) in \(city)\(amountSuffix) — heads up for \(partnerName)!", "cloud.rain.fill", urgent)
         } else {
-            return ("Rain in \(label) where you are", "cloud.rain.fill", urgent)
+            return ("Rain in \(timeLabel) where you are\(amountSuffix)", "cloud.rain.fill", urgent)
         }
     }
 
