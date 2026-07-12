@@ -65,9 +65,11 @@ final class PartnerLocationService: ObservableObject {
         UserDefaults.standard.set(trimmed, forKey: "ck_pairCode")
 
         // Clear all stale partner state from previous session
+        isLinked           = false
         partnerLastSeen    = nil
         partnerDisplayName = ""
         partnerCityName    = ""
+        UserDefaults.standard.removeObject(forKey: "ck_isLinked")
         UserDefaults.standard.removeObject(forKey: "lastHerLat")
         UserDefaults.standard.removeObject(forKey: "lastHerLon")
         UserDefaults.standard.removeObject(forKey: "lastHerCity")

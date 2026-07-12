@@ -34,6 +34,10 @@ struct PaywallView: View {
             }
         }
         .onAppear { appeared = true }
+        .task { await premium.refreshPremiumStatus() }
+        .onChange(of: premium.isPremium) { unlocked in
+            if unlocked { dismiss() }
+        }
         .alert("Error", isPresented: Binding(
             get: { premium.purchaseError != nil },
             set: { if !$0 { premium.purchaseError = nil } }

@@ -46,6 +46,7 @@ struct CurrentWeather: Codable {
     let weather: [WeatherDescription]
     var pressure: Double?
     var visibility: Double?
+    var humidity: Int?
 }
 
 struct HourlyWeather: Codable, Identifiable {
@@ -218,7 +219,8 @@ private struct OpenMeteoResponse: Decodable {
                 icon:        Self.wmoIcon(current.weather_code, isDay: isDay)
             )],
             pressure:   current.surface_pressure,
-            visibility: hourly.visibility?.first ?? nil
+            visibility: hourly.visibility?.first ?? nil,
+            humidity:   current.relative_humidity_2m
         )
 
         let now = Date().timeIntervalSince1970
@@ -766,7 +768,8 @@ class WeatherService: ObservableObject {
             wind_speed: cur.wind.speed.converted(to: .kilometersPerHour).value,
             weather:    [WeatherDescription(description: cur.condition.description, icon: wkIcon(cur.condition, isDaytime: cur.isDaylight))],
             pressure:   cur.pressure.converted(to: .hectopascals).value,
-            visibility: cur.visibility.converted(to: .meters).value
+            visibility: cur.visibility.converted(to: .meters).value,
+            humidity:   Int(cur.humidity * 100)
         )
 
         let now = Date()
@@ -789,6 +792,20 @@ class WeatherService: ObservableObject {
                 )
             }
 
+        func wkMoonPhase(_ phase: MoonPhase) -> Double {
+            switch phase {
+            case .new:            return 0.0
+            case .waxingCrescent: return 0.125
+            case .firstQuarter:   return 0.25
+            case .waxingGibbous:  return 0.375
+            case .full:           return 0.5
+            case .waningGibbous:  return 0.625
+            case .lastQuarter:    return 0.75
+            case .waningCrescent: return 0.875
+            default:              return 0.0
+            }
+        }
+
         let dailyWeather: [DailyWeather] = daily.forecast.prefix(7).map { d in
             DailyWeather(
                 dt:            d.date.timeIntervalSince1970,
@@ -799,7 +816,7 @@ class WeatherService: ObservableObject {
                 wind_speed:    d.wind.speed.converted(to: .kilometersPerHour).value,
                 uvi:           Double(d.uvIndex.value),
                 humidity:      Int(cur.humidity * 100),
-                moon_phase:    nil, moonrise: nil, moonset: nil,
+                moon_phase:    wkMoonPhase(d.moon.phase), moonrise: nil, moonset: nil,
                 weather:       [WeatherDescription(description: d.condition.description, icon: wkIcon(d.condition, isDaytime: true))],
                 precip_mm:     d.precipitationAmount.converted(to: .millimeters).value,
                 wind_gust_max: d.wind.gust?.converted(to: .kilometersPerHour).value

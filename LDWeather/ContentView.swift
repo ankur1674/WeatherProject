@@ -317,8 +317,8 @@ struct DashboardView: View {
                         herTemp:     Int(herW.current.temp),
                         myDesc:      myW.current.weather.first?.description ?? "",
                         herDesc:     herW.current.weather.first?.description ?? "",
-                        myHumidity:  myW.daily.first?.humidity ?? 0,
-                        herHumidity: herW.daily.first?.humidity ?? 0,
+                        myHumidity:  myW.current.humidity ?? myW.daily.first?.humidity ?? 0,
+                        herHumidity: herW.current.humidity ?? herW.daily.first?.humidity ?? 0,
                         myWind:      Int(myW.current.wind_speed),
                         herWind:     Int(herW.current.wind_speed),
                         isImperial:  useImperial,
@@ -399,8 +399,8 @@ struct DashboardView: View {
                 herTemp:     Int(herW.current.temp),
                 myDesc:      myW.current.weather.first?.description ?? "",
                 herDesc:     herW.current.weather.first?.description ?? "",
-                myHumidity:  myW.daily.first?.humidity ?? 0,
-                herHumidity: herW.daily.first?.humidity ?? 0,
+                myHumidity:  myW.current.humidity ?? myW.daily.first?.humidity ?? 0,
+                herHumidity: herW.current.humidity ?? herW.daily.first?.humidity ?? 0,
                 myWind:      Int(myW.current.wind_speed),
                 herWind:     Int(herW.current.wind_speed),
                 isImperial:  useImperial
@@ -532,24 +532,14 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: Background — pure gradient only, no particles here
+    // MARK: Background — Living Sky (animated), falls back to the same gradient
     var backgroundLayer: some View {
         let myIcon  = weatherService.myWeather?.current.weather.first?.icon  ?? "01d"
         let herIcon = weatherService.herWeather?.current.weather.first?.icon ?? "01d"
-        let top     = getSkyColor(for: myIcon,  isTop: true)
-        let topMid  = getSkyColor(for: myIcon,  isTop: false)
-        let botMid  = getSkyColor(for: herIcon, isTop: true)
-        let bottom  = getSkyColor(for: herIcon, isTop: false)
-        return LinearGradient(
-            stops: [
-                .init(color: top,    location: 0.00),
-                .init(color: topMid, location: 0.35),
-                .init(color: botMid, location: 0.65),
-                .init(color: bottom, location: 1.00),
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-        .ignoresSafeArea()
+        let myWind  = weatherService.myWeather?.current.wind_speed  ?? 0
+        let herWind = weatherService.herWeather?.current.wind_speed ?? 0
+        return LivingSkyView(topIcon: myIcon, botIcon: herIcon,
+                             topWind: myWind, botWind: herWind)
     }
 
     // MARK: Header
@@ -6351,6 +6341,7 @@ struct SettingsView: View {
     @AppStorage("partnerAccentHex")      private var partnerAccentHex      = "FF99BF"
     @AppStorage("use24HourClock")        private var use24HourClock        = false
     @AppStorage("hapticsEnabled")        private var hapticsEnabled        = true
+    @AppStorage("animatedSky")           private var animatedSky           = true
     @AppStorage("refreshIntervalMinutes") private var refreshInterval      = 30
 
     @StateObject private var premium    = PremiumManager.shared
@@ -6435,6 +6426,14 @@ struct SettingsView: View {
                             title: "Haptics",
                             subtitle: hapticsEnabled ? "Touch feedback on" : "Touch feedback off",
                             isOn: $hapticsEnabled
+                        )
+
+                        settingsToggleCard(
+                            icon: "sparkles",
+                            iconColor: myAccent,
+                            title: "Animated Sky",
+                            subtitle: animatedSky ? "Live weather background" : "Static gradient background",
+                            isOn: $animatedSky
                         )
 
                         settingsToggleCard(
@@ -6706,7 +6705,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 5.1")
+                                    Text("Version 2.0 build 7.0")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
