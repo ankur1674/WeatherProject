@@ -219,10 +219,19 @@ struct FloatingTabBar: View {
             }
         }
         .padding(5)
-        .background(.ultraThinMaterial)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color(red: 0.15, green: 0.55, blue: 0.95).opacity(0.85),
+                    Color(red: 0.90, green: 0.45, blue: 0.75).opacity(0.85)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+        .overlay(Capsule().stroke(Color.white.opacity(0.20), lineWidth: 1.5))
+        .shadow(color: Color(red: 0.15, green: 0.55, blue: 0.95).opacity(0.35), radius: 18, y: 8)
     }
 }
 
@@ -2142,10 +2151,30 @@ struct GlassSquareView: View {
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
         .frame(width: 160, height: 165)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    accentColor.opacity(0.15),
+                    accentColor.opacity(0.05)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(accentColor.opacity(0.25), lineWidth: 1))
+            .stroke(
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        accentColor.opacity(0.5),
+                        accentColor.opacity(0.2)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.5
+            ))
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showingHer)
         .onTapGesture {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -2297,10 +2326,30 @@ struct AQISquareView: View {
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
         .frame(width: 160, height: 165)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    getAQIColor(max(myAQI, herAQI)).opacity(0.15),
+                    getAQIColor(max(myAQI, herAQI)).opacity(0.05)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(getAQIColor(max(myAQI, herAQI)).opacity(0.3), lineWidth: 1))
+            .stroke(
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        getAQIColor(max(myAQI, herAQI)).opacity(0.5),
+                        getAQIColor(max(myAQI, herAQI)).opacity(0.2)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.5
+            ))
     }
 
     @ViewBuilder
@@ -2399,10 +2448,30 @@ struct DewSquareView: View {
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
         .frame(width: 160, height: 165)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    comfortColor(myDew).opacity(0.15),
+                    comfortColor(myDew).opacity(0.05)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(comfortColor(myDew).opacity(0.3), lineWidth: 1))
+            .stroke(
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        comfortColor(myDew).opacity(0.5),
+                        comfortColor(myDew).opacity(0.2)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.5
+            ))
     }
 
     @ViewBuilder
@@ -2468,10 +2537,30 @@ struct PressureSquareView: View {
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
         .frame(width: 160, height: 165)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    myAccent.opacity(0.15),
+                    herAccent.opacity(0.1)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(myAccent.opacity(0.25), lineWidth: 1))
+            .stroke(
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        myAccent.opacity(0.5),
+                        herAccent.opacity(0.3)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.5
+            ))
     }
 
     @ViewBuilder
@@ -11265,22 +11354,25 @@ struct DistancePill: View {
     @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
     private var heartColor: Color {
-        // Blend the two accent colors for the connecting heartbeat
         Color(hex: partnerAccentHex)
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             // Pulsing heartbeat dot
             ZStack {
                 Circle()
-                    .fill(heartColor.opacity(0.3))
-                    .frame(width: 14, height: 14)
-                    .scaleEffect(pulse ? 1.6 : 1)
-                    .opacity(pulse ? 0 : 0.6)
+                    .fill(heartColor.opacity(0.35))
+                    .frame(width: 16, height: 16)
+                    .scaleEffect(pulse ? 1.8 : 1)
+                    .opacity(pulse ? 0 : 0.5)
                 Circle()
-                    .fill(heartColor)
-                    .frame(width: 6, height: 6)
+                    .fill(LinearGradient(
+                        gradient: Gradient(colors: [heartColor, Color(hex: myAccentHex)]),
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+                    .frame(width: 8, height: 8)
             }
             .onAppear {
                 withAnimation(.easeOut(duration: 1.2).repeatForever(autoreverses: false)) {
@@ -11289,15 +11381,38 @@ struct DistancePill: View {
             }
 
             Text(label)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.6))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
 
             Image(systemName: "arrow.left.arrow.right")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundColor(.white.opacity(0.35))
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white.opacity(0.75))
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.ultraThinMaterial)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color(hex: myAccentHex).opacity(0.2),
+                    Color(hex: partnerAccentHex).opacity(0.2)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .overlay(
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        gradient: Gradient(colors: [
+                            Color(hex: myAccentHex).opacity(0.6),
+                            Color(hex: partnerAccentHex).opacity(0.6)
+                        ]),
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.5
+                )
+        )
         .clipShape(Capsule())
         .onTapGesture { onTap() }
     }
