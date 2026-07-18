@@ -8476,6 +8476,7 @@ struct OnboardingView: View {
                 .padding(.bottom, 50)
             }
         }
+        .ignoresSafeArea(.keyboard)
         .preferredColorScheme(.dark)
     }
 }
@@ -8872,6 +8873,7 @@ struct OBInfoStep: View {
     @State private var isLoading        = false
     @State private var appeared         = false
     @State private var avatarBreath     = false
+    @State private var validationHint   = ""
 
     private var accentHex: String { isMe ? myAccentHex : partnerAccentHex }
     private var accent:    Color  { Color(hex: accentHex) }
@@ -8969,7 +8971,9 @@ struct OBInfoStep: View {
                         .stroke(nameDraft.isEmpty ? Color.white.opacity(0.08) : accent.opacity(0.6), lineWidth: 1.5))
                     .animation(.easeInOut(duration: 0.22), value: nameDraft.isEmpty)
 
-                    OnboardingCitySearch(accent: accent, cityDraft: $cityDraft,
+                    OnboardingCitySearch(accent: accent,
+                                         placeholder: isMe ? "Search your city…" : "Search their city…",
+                                         cityDraft: $cityDraft,
                                          selectedFullCity: $selectedFullCity, selectedPlace: $selectedPlace)
 
                     // Color picker card
@@ -9018,9 +9022,19 @@ struct OBInfoStep: View {
 
                     // Continue
                     Button(action: {
-                        guard !nameDraft.trimmingCharacters(in: .whitespaces).isEmpty, !cityDraft.isEmpty else {
-                            UINotificationFeedbackGenerator().notificationOccurred(.error); return
+                        let trimmedName = nameDraft.trimmingCharacters(in: .whitespaces)
+                        if trimmedName.isEmpty {
+                            UINotificationFeedbackGenerator().notificationOccurred(.error)
+                            withAnimation { validationHint = isMe ? "Add your first name to continue."
+                                                                  : "Add their first name to continue." }
+                            return
                         }
+                        if cityDraft.isEmpty {
+                            UINotificationFeedbackGenerator().notificationOccurred(.error)
+                            withAnimation { validationHint = "Pick a city from the suggestions list." }
+                            return
+                        }
+                        withAnimation { validationHint = "" }
                         isLoading = true
                         let name = nameDraft.trimmingCharacters(in: .whitespaces)
                         let full = selectedFullCity.isEmpty ? cityDraft : selectedFullCity
@@ -9053,6 +9067,17 @@ struct OBInfoStep: View {
                         .frame(maxWidth: .infinity).frame(height: 58)
                     }
                     .disabled(isLoading)
+
+                    if !validationHint.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .font(.system(size: 12))
+                            Text(validationHint)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                        }
+                        .foregroundColor(Color(hex: "FF8066"))
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
                 }
                 .padding(.horizontal, 28)
                 .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 22)
@@ -9310,6 +9335,8 @@ struct OBPermissionsStep: View {
     @State private var locChecked      = false
     @State private var notifGranted    = false
     @State private var notifChecked    = false
+    // Must be persistent — a throwaway CLLocationManager() is deallocated before the dialog fires
+    @State private var locationManager = CLLocationManager()
 
     private var myColor:  Color { Color(hex: myHex) }
     private var herColor: Color { Color(hex: herHex) }
@@ -9367,11 +9394,21 @@ struct OBPermissionsStep: View {
                            title: "Location",
                            subtitle: "Shows your local weather automatically. Stays on device.",
                            granted: locGranted, checked: locChecked) {
-                    locChecked = true
-                    CLLocationManager().requestWhenInUseAuthorization()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        let s = CLLocationManager().authorizationStatus
-                        locGranted = s == .authorizedWhenInUse || s == .authorizedAlways
+                    locationManager.requestWhenInUseAuthorization()
+                    Task {
+                        // Poll until status leaves .notDetermined (user responded to dialog), max ~10s
+                        for _ in 0..<20 {
+                            try? await Task.sleep(nanoseconds: 500_000_000)
+                            let s = locationManager.authorizationStatus
+                            guard s == .notDetermined else {
+                                await MainActor.run {
+                                    locGranted = s == .authorizedWhenInUse || s == .authorizedAlways
+                                    locChecked = true
+                                }
+                                return
+                            }
+                        }
+                        await MainActor.run { locChecked = true }
                     }
                 }
                 .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 14)
@@ -9381,11 +9418,13 @@ struct OBPermissionsStep: View {
                            title: "Notifications",
                            subtitle: "Morning forecast and alerts when you share the same sky.",
                            granted: notifGranted, checked: notifChecked) {
-                    notifChecked = true
                     Task {
                         let ok = try? await UNUserNotificationCenter.current()
                             .requestAuthorization(options: [.alert, .sound, .badge])
-                        await MainActor.run { notifGranted = ok ?? false }
+                        await MainActor.run {
+                            notifGranted = ok ?? false
+                            notifChecked = true
+                        }
                     }
                 }
                 .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 20)
@@ -9413,7 +9452,7 @@ struct OBPermissionsStep: View {
         }
         .onAppear {
             appeared = true
-            let s = CLLocationManager().authorizationStatus
+            let s = locationManager.authorizationStatus
             locGranted = s == .authorizedWhenInUse || s == .authorizedAlways
             locChecked = s != .notDetermined
             UNUserNotificationCenter.current().getNotificationSettings { settings in
@@ -9632,22 +9671,31 @@ struct OBReadyScreen: View {
 // MARK: - ONBOARDING CITY SEARCH (isolated to prevent parent re-render freeze)
 struct OnboardingCitySearch: View {
     let accent: Color
+    var placeholder: String = "Search your city…"
     @Binding var cityDraft: String
     @Binding var selectedFullCity: String
     @Binding var selectedPlace: PlaceResult?
     @StateObject private var completer = LocationSearchCompleter()
     @State private var isConfirmed = false
 
+    private var fieldEmpty: Bool { completer.searchQuery.isEmpty }
+
     var body: some View {
         VStack(spacing: 0) {
-            // Search field
-            HStack(spacing: 12) {
-                Image(systemName: isConfirmed ? "checkmark.circle.fill" : "location.fill")
-                    .foregroundColor(isConfirmed ? .green : accent)
-                    .frame(width: 20)
-                TextField("Search your city…", text: $completer.searchQuery)
+            // Search field — styled to match the name field exactly
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill((isConfirmed ? Color.green : accent).opacity(0.15))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: isConfirmed ? "checkmark" : "mappin")
+                        .font(.system(size: 16, weight: isConfirmed ? .bold : .medium))
+                        .foregroundColor(isConfirmed ? .green : accent)
+                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isConfirmed)
+
+                TextField(placeholder, text: $completer.searchQuery)
                     .foregroundColor(.white)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .font(.system(size: 17, weight: .medium, design: .rounded))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.words)
                     .onChange(of: completer.searchQuery) { _ in
@@ -9657,7 +9705,7 @@ struct OnboardingCitySearch: View {
                             selectedPlace = nil
                         }
                     }
-                if !completer.searchQuery.isEmpty {
+                if !fieldEmpty {
                     Button {
                         completer.searchQuery = ""
                         completer.completions = []
@@ -9667,15 +9715,19 @@ struct OnboardingCitySearch: View {
                         isConfirmed = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 17))
                             .foregroundColor(.white.opacity(0.4))
                     }
                 }
             }
-            .padding(.horizontal, 18).padding(.vertical, 16)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(isConfirmed ? Color.green.opacity(0.5) : accent.opacity(0.3), lineWidth: 1))
+            .padding(.horizontal, 18).padding(.vertical, 15)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(isConfirmed ? Color.green.opacity(0.6)
+                                    : (fieldEmpty ? Color.white.opacity(0.08) : accent.opacity(0.6)),
+                        lineWidth: 1.5))
+            .animation(.easeInOut(duration: 0.22), value: fieldEmpty)
 
             // Dropdown
             if !completer.completions.isEmpty && !isConfirmed {
@@ -9722,10 +9774,12 @@ struct OnboardingCitySearch: View {
                     }
                 }
                 .background(Color(red: 0.1, green: 0.11, blue: 0.2))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(accent.opacity(0.2), lineWidth: 1))
-                .transition(.opacity)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(accent.opacity(0.25), lineWidth: 1))
+                .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+                .padding(.top, 8)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: completer.completions.count)

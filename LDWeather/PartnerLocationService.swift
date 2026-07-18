@@ -61,25 +61,36 @@ final class PartnerLocationService: ObservableObject {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !trimmed.isEmpty, trimmed != myCode else { return false }
 
-        pairCode = trimmed
-        UserDefaults.standard.set(trimmed, forKey: "ck_pairCode")
+        // Canonical room code: lexicographic min of the two device codes.
+        // This means both users land in the same CloudKit room whether A enters B's
+        // code, B enters A's code, or both enter each other's — the room is always
+        // min(myCode, partnerCode), computed independently on each device.
+        let oldPairCode = pairCode
+        let roomCode    = min(myCode, trimmed)
+        pairCode = roomCode
+        UserDefaults.standard.set(roomCode, forKey: "ck_pairCode")
 
         // Clear all stale partner state from previous session
         isLinked           = false
         partnerLastSeen    = nil
         partnerDisplayName = ""
         partnerCityName    = ""
-        UserDefaults.standard.removeObject(forKey: "ck_isLinked")
         UserDefaults.standard.removeObject(forKey: "lastHerLat")
         UserDefaults.standard.removeObject(forKey: "lastHerLon")
         UserDefaults.standard.removeObject(forKey: "lastHerCity")
         UserDefaults.standard.removeObject(forKey: "ck_partnerName")
         UserDefaults.standard.removeObject(forKey: "ck_partnerCity")
+        UserDefaults.standard.removeObject(forKey: "ck_isLinked")
 
-        // Subscribe so we get a silent push when partner updates their location
+        // Remove the old subscription so we don't receive stale pushes
+        if !oldPairCode.isEmpty && oldPairCode != roomCode {
+            try? await db.deleteSubscription(withID: "partner-\(oldPairCode)")
+        }
+
+        // Subscribe to the new room
         await subscribeToPartnerUpdates()
 
-        // Push our own location immediately so partner can find us
+        // Push our own location immediately so partner can find us in the room
         let lat  = UserDefaults.standard.double(forKey: "lastMyLat")
         let lon  = UserDefaults.standard.double(forKey: "lastMyLon")
         let city = UserDefaults.standard.string(forKey: "lastMyCity") ?? ""
@@ -87,10 +98,6 @@ final class PartnerLocationService: ObservableObject {
             await pushMyLocation(lat: lat, lon: lon, cityName: city)
         }
 
-        // Always enter pending state — isLinked is only confirmed when the partner
-        // actively pushes a fresh location (via subscription or foreground fetch).
-        // Checking CloudKit here would find stale records from previous sessions
-        // and incorrectly mark the pair as linked before the partner re-opens the app.
         return false
     }
 
@@ -116,41 +123,31 @@ final class PartnerLocationService: ObservableObject {
     }
 
     // Read the partner's latest location from CloudKit.
-    // Filters by pairCode only in the query (deviceID may not be indexed in CloudKit schema),
-    // then skips our own record client-side using recordID.recordName which is always reliable.
+    // Both devices land in the same room (pairCode = canonical min of both codes),
+    // so we simply query the room and skip our own record by deviceID.
     func fetchPartnerLocation() async -> (lat: Double, lon: Double, cityName: String)? {
-        guard !pairCode.isEmpty else { return nil }
+        // Only fetch if we've actually connected to a partner (pairCode ≠ own code means
+        // we entered someone's code; pairCode == myCode means we're still discoverable
+        // but haven't paired yet — don't waste a CloudKit call).
+        guard !pairCode.isEmpty, pairCode != myCode else { return nil }
+
         let predicate = NSPredicate(format: "pairCode == %@", pairCode)
-        let query = CKQuery(recordType: "PartnerLocation", predicate: predicate)
+        let query     = CKQuery(recordType: "PartnerLocation", predicate: predicate)
         query.sortDescriptors = [NSSortDescriptor(key: "updatedAt", ascending: false)]
         do {
-            // Fetch up to 10 so we can skip our own and still find the partner
             let (results, _) = try await db.records(matching: query, resultsLimit: 10)
             for (_, result) in results {
                 let record = try result.get()
-                let recordDeviceID = record.recordID.recordName
-                
-                // Skip our exact current device
-                guard recordDeviceID != myDeviceID else { continue }
-                
-                // The pairCode is derived from the creator's device ID.
-                // We use this to distinguish between the creator and the guest,
-                // effectively ignoring old/stale installations from the same user.
-                let isCreator = (myCode == pairCode)
-                let recordIsCreator = recordDeviceID.replacingOccurrences(of: "-", with: "").prefix(6).uppercased() == pairCode
-                
-                if !isCreator {
-                    // We are the guest. We ONLY want the creator's record.
-                    guard recordIsCreator else { continue }
-                } else {
-                    // We are the creator. We ONLY want the guest's record.
-                    guard !recordIsCreator else { continue }
-                }
-                
+                // Skip our own record — the partner is whoever else is in the room
+                guard record.recordID.recordName != myDeviceID else { continue }
+
                 let lat  = record["latitude"]  as? Double ?? 0
                 let lon  = record["longitude"] as? Double ?? 0
                 let city = record["cityName"]  as? String ?? ""
                 let name = record["displayName"] as? String ?? ""
+
+                guard lat != 0 || lon != 0 else { continue }
+
                 partnerLastSeen = record["updatedAt"] as? Date
                 partnerCityName = city
                 if !name.isEmpty {
@@ -164,8 +161,13 @@ final class PartnerLocationService: ObservableObject {
                 }
                 return (lat, lon, city)
             }
+            // No partner record found — clear linked state so UI doesn't show stale "connected"
+            if isLinked {
+                isLinked = false
+                UserDefaults.standard.removeObject(forKey: "ck_isLinked")
+            }
         } catch {
-            print("CloudKit fetch partner: \(error.localizedDescription)")
+            print("[PartnerLocationService] CloudKit query failed: \(error.localizedDescription)")
         }
         return nil
     }
@@ -191,10 +193,10 @@ final class PartnerLocationService: ObservableObject {
 
     // Unlink both devices and clean up CloudKit records
     func disconnect() async {
-        let subscriptionID = "partner-\(pairCode)"
-        try? await db.deleteSubscription(withID: subscriptionID)
+        try? await db.deleteSubscription(withID: "partner-\(pairCode)")
         try? await db.deleteRecord(withID: CKRecord.ID(recordName: myDeviceID))
-        pairCode           = myCode  // reset back to own code so device stays discoverable
+        // Reset pairCode to own code so device stays discoverable for a new pair
+        pairCode           = myCode
         isLinked           = false
         partnerLastSeen    = nil
         partnerDisplayName = ""
@@ -203,5 +205,8 @@ final class PartnerLocationService: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "ck_isLinked")
         UserDefaults.standard.removeObject(forKey: "ck_partnerName")
         UserDefaults.standard.removeObject(forKey: "ck_partnerCity")
+        UserDefaults.standard.removeObject(forKey: "lastHerLat")
+        UserDefaults.standard.removeObject(forKey: "lastHerLon")
+        UserDefaults.standard.removeObject(forKey: "lastHerCity")
     }
 }

@@ -10,7 +10,7 @@ struct PaywallView: View {
     @State private var appeared      = false
 
     private var selectedProduct: Product? {
-        premium.products.first { $0.id == selectedID }
+        premium.products.first { $0.id == selectedID } ?? premium.products.first
     }
 
     var body: some View {
@@ -33,7 +33,12 @@ struct PaywallView: View {
                 .animation(.spring(response: 0.55, dampingFraction: 0.82), value: appeared)
             }
         }
-        .onAppear { appeared = true }
+        .onAppear {
+            appeared = true
+            if premium.products.isEmpty {
+                Task { await premium.loadProducts() }
+            }
+        }
         .task { await premium.refreshPremiumStatus() }
         .onChange(of: premium.isPremium) { unlocked in
             if unlocked { dismiss() }
