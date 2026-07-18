@@ -9,6 +9,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        Self.migrateThemeIfNeeded()
         application.registerForRemoteNotifications()
         // iOS relaunches a terminated app with this key when a significant location change fires.
         // Re-arm monitoring so the pending update is delivered to didUpdateLocations.
@@ -16,7 +17,19 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             launchedFromLocation = true
             weatherService.locationManager.startSignificantLocationMonitoring()
         }
+        Task { @MainActor in SeasonalIconManager.syncIfNeeded() }
         return true
+    }
+
+    // One-time move off the old sky-blue "you" accent to the sage default.
+    // Only touches installs that never changed it away from the old blue.
+    private static func migrateThemeIfNeeded() {
+        let ud = UserDefaults.standard
+        guard !ud.bool(forKey: "didMigrateEarthyTheme") else { return }
+        if (ud.string(forKey: "myAccentColorHex") ?? "73C7FF") == "73C7FF" {
+            ud.set("7CB98A", forKey: "myAccentColorHex")
+        }
+        ud.set(true, forKey: "didMigrateEarthyTheme")
     }
 
     // Called when CloudKit fires a silent push (content-available: 1) after partner updates location
@@ -44,6 +57,7 @@ struct LDWeatherApp: App {
         }
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
+            SeasonalIconManager.syncIfNeeded()
             // Push our location and pull partner's every time app comes to foreground
             Task {
                 let pls = PartnerLocationService.shared

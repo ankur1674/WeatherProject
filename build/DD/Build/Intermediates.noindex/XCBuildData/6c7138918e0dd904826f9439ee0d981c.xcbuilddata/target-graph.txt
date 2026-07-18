@@ -1,0 +1,4 @@
+Target dependency graph (2 targets)
+Target 'LDWeather' in project 'LDWeather'
+➜ Explicit dependency on target 'DistanceWidgetExtension' in project 'LDWeather'
+Target 'DistanceWidgetExtension' in project 'LDWeather' (no dependencies)

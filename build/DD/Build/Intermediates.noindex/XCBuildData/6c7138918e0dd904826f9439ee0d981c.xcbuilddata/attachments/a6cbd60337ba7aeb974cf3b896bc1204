@@ -1,0 +1,59 @@
+{
+  "" : {
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetExtension-primary.dia",
+    "emit-module-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetExtension-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetExtension-primary-emit-module.dia",
+    "pch" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetExtension-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetExtension-primary.swiftdeps"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/DistanceWidget/DistanceWidget.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidget~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/DistanceWidget/DistanceWidgetBundle.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetBundle~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/DistanceWidget/DistanceWidgetLiveActivity.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/DistanceWidgetLiveActivity~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/SharedWeatherAttributes.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/SharedWeatherAttributes~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/DistanceWidgetExtension.build/Objects-normal/arm64/GeneratedAssetSymbols~partial.swiftmodule"
+  }
+}

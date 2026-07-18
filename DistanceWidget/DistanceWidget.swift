@@ -30,15 +30,12 @@ struct WidgetForecastItem: Codable {
     let pop: Double?
 }
 
-// AQI endpoint
+// AQI endpoint — Open-Meteo US AQI (0–500)
 struct WidgetAQIResponse: Codable {
-    let list: [WidgetAQIItem]
+    let current: WidgetAQICurrent
 }
-struct WidgetAQIItem: Codable {
-    let main: WidgetAQIMain
-}
-struct WidgetAQIMain: Codable {
-    let aqi: Int
+struct WidgetAQICurrent: Codable {
+    let us_aqi: Double?
 }
 
 // MARK: - DATA MODEL
@@ -218,12 +215,14 @@ struct WeatherProvider: TimelineProvider {
         return Int((json.list.first?.pop ?? 0) * 100)
     }
 
+    // US AQI (0–500) via Open-Meteo — matches the main app and IQAir. OpenWeather's
+    // CAMS feed over-reads PM2.5 by 5–9×, so we don't use it for air quality anymore.
     private func fetchWidgetAQI(lat: Double, lon: Double) async -> Int {
-        let urlStr = "https://api.openweathermap.org/data/2.5/air_pollution?lat=\(lat)&lon=\(lon)&appid=bf23645eac54adfe68a946cddcbee547"
+        let urlStr = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(lat)&longitude=\(lon)&current=us_aqi"
         guard let url = URL(string: urlStr),
               let (data, _) = try? await URLSession.shared.data(from: url),
-              let json = try? JSONDecoder().decode(WidgetAQIResponse.self, from: data) else { return 1 }
-        return json.list.first?.main.aqi ?? 1
+              let json = try? JSONDecoder().decode(WidgetAQIResponse.self, from: data) else { return 0 }
+        return Int((json.current.us_aqi ?? 0).rounded())
     }
 
     private let widgetRegexes: [(NSRegularExpression, String)] = {
@@ -288,24 +287,21 @@ func wBgColors(icon: String) -> (Color, Color) {
     return (Color(red:0.06,green:0.10,blue:0.30), Color(red:0.10,green:0.18,blue:0.44))
 }
 
+// US AQI (0–500) category, matching the main app
+private func wAqiCategory(_ v: Int) -> Int {
+    switch v { case ..<51: return 0; case ..<101: return 1; case ..<151: return 2
+    case ..<201: return 3; case ..<301: return 4; default: return 5 }
+}
+
 func wAqiColor(_ v: Int) -> Color {
-    switch v {
-    case 1:  return Color(red:0.2,green:0.8,blue:0.5)
-    case 2:  return Color(red:0.9,green:0.8,blue:0.2)
-    case 3:  return Color(red:1.0,green:0.6,blue:0.1)
-    case 4:  return Color(red:0.9,green:0.2,blue:0.2)
-    default: return Color(red:0.6,green:0.0,blue:0.4)
-    }
+    [Color(red:0.30,green:0.78,blue:0.47), Color(red:0.98,green:0.80,blue:0.25),
+     Color(red:1.00,green:0.60,blue:0.20), Color(red:0.95,green:0.30,blue:0.28),
+     Color(red:0.65,green:0.35,blue:0.85), Color(red:0.65,green:0.15,blue:0.25)][wAqiCategory(v)]
 }
 
 func wAqiLabel(_ v: Int) -> String {
-    switch v {
-    case 1: return "Good"
-    case 2: return "Fair"
-    case 3: return "Mod"
-    case 4: return "Poor"
-    default: return "Bad"
-    }
+    // Widgets are tight on space — show the number itself (e.g. "96"), like IQAir.
+    "\(v)"
 }
 
 func wFirstWord(_ s: String) -> String {

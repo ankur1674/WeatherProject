@@ -1,0 +1,1744 @@
+{
+  "source": "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/ContentView.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "OurSky",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 185
+        }
+      },
+      {
+        "comment": "",
+        "key": "Search",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 190
+        }
+      },
+      {
+        "comment": "",
+        "key": "Settings",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 192
+        }
+      },
+      {
+        "comment": "",
+        "key": "Location Access Needed",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 437
+        }
+      },
+      {
+        "comment": "",
+        "key": "Open Settings",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 438
+        }
+      },
+      {
+        "comment": "",
+        "key": "Cancel",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 443
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky needs your location to show your local weather. Please enable it in Settings.",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 445
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 571
+        }
+      },
+      {
+        "comment": "",
+        "key": "Feels",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 614
+        }
+      },
+      {
+        "comment": "",
+        "key": "Actual",
+        "location": {
+          "startingColumn": 52,
+          "startingLine": 614
+        }
+      },
+      {
+        "comment": "",
+        "key": "°C",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 628
+        }
+      },
+      {
+        "comment": "",
+        "key": "|",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 629
+        }
+      },
+      {
+        "comment": "",
+        "key": "°F",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 630
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld weather alert%@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 660
+        }
+      },
+      {
+        "comment": "",
+        "key": "Under the Same Sky",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 774
+        }
+      },
+      {
+        "comment": "",
+        "key": "You're both in %@ right now!",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 778
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld°",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 789
+        }
+      },
+      {
+        "comment": "",
+        "key": "CLOSING THE DISTANCE",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 811
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld km remaining",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 814
+        }
+      },
+      {
+        "comment": "",
+        "key": "HOURLY FORECAST",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 1330
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 1357
+        }
+      },
+      {
+        "comment": "",
+        "key": "5-DAY FORECAST",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 1443
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%%",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 1528
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 1635
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ · %@",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 1641
+        }
+      },
+      {
+        "comment": "",
+        "key": "Feels %@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1656
+        }
+      },
+      {
+        "comment": "",
+        "key": "H:%@  L:%@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1659
+        }
+      },
+      {
+        "comment": "",
+        "key": "Feels %@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1673
+        }
+      },
+      {
+        "comment": "",
+        "key": "H:%@  L:%@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1676
+        }
+      },
+      {
+        "comment": "",
+        "key": "UV %@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1703
+        }
+      },
+      {
+        "comment": "",
+        "key": "VIBE CHECK",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 1783
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld · %@",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 1810
+        }
+      },
+      {
+        "comment": "",
+        "key": "AIR",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 2159
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 2203
+        }
+      },
+      {
+        "comment": "",
+        "key": "DEW PT",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 2263
+        }
+      },
+      {
+        "comment": "",
+        "key": "PRESSURE",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 2349
+        }
+      },
+      {
+        "comment": "",
+        "key": "—",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 2386
+        }
+      },
+      {
+        "comment": "",
+        "key": "<1mm",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 2575
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lldmm",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 2575
+        }
+      },
+      {
+        "comment": "",
+        "key": "Low %@",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 2870
+        }
+      },
+      {
+        "comment": "",
+        "key": "Low %@",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 2903
+        }
+      },
+      {
+        "comment": "",
+        "key": "SUN & MOON",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 2963
+        }
+      },
+      {
+        "comment": "",
+        "key": "Daily value · no hourly breakdown available",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 3445
+        }
+      },
+      {
+        "comment": "",
+        "key": "Daily value · no hourly breakdown available",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 3456
+        }
+      },
+      {
+        "comment": "",
+        "key": "Back",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 3362
+        }
+      },
+      {
+        "comment": "",
+        "key": "vs",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 3397
+        }
+      },
+      {
+        "comment": "",
+        "key": "0 Low",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 3752
+        }
+      },
+      {
+        "comment": "",
+        "key": "6 High",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 3754
+        }
+      },
+      {
+        "comment": "",
+        "key": "10+ Extreme",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 3756
+        }
+      },
+      {
+        "comment": "",
+        "key": "Feels muggy",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 3799
+        }
+      },
+      {
+        "comment": "",
+        "key": "Very dry air",
+        "location": {
+          "startingColumn": 60,
+          "startingLine": 3799
+        }
+      },
+      {
+        "comment": "",
+        "key": "Comfortable",
+        "location": {
+          "startingColumn": 77,
+          "startingLine": 3799
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%%",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 3785
+        }
+      },
+      {
+        "comment": "",
+        "key": "=",
+        "location": {
+          "startingColumn": 46,
+          "startingLine": 3892
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 3897
+        }
+      },
+      {
+        "comment": "",
+        "key": "+%lld",
+        "location": {
+          "startingColumn": 57,
+          "startingLine": 3888
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 70,
+          "startingLine": 3888
+        }
+      },
+      {
+        "comment": "",
+        "key": "No data",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 3934
+        }
+      },
+      {
+        "comment": "",
+        "key": "Same",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 3951
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ +%lld",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 3956
+        }
+      },
+      {
+        "comment": "",
+        "key": "No data",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 3975
+        }
+      },
+      {
+        "comment": "",
+        "key": "feels %@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 4165
+        }
+      },
+      {
+        "comment": "",
+        "key": "feels %@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 4219
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%% lit",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 4492
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@'S SKY",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 4787
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%% illuminated",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 4846
+        }
+      },
+      {
+        "comment": "",
+        "key": "Source: %@",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 5096
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ – %@",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 5088
+        }
+      },
+      {
+        "comment": "",
+        "key": "Air Quality",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 5161
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 5202
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 5224
+        }
+      },
+      {
+        "comment": "",
+        "key": "/ 5",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 5227
+        }
+      },
+      {
+        "comment": "",
+        "key": "μg/m³",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 5286
+        }
+      },
+      {
+        "comment": "",
+        "key": "μg/m³",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 5313
+        }
+      },
+      {
+        "comment": "",
+        "key": "AQI",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 5365
+        }
+      },
+      {
+        "comment": "",
+        "key": "No forecast data",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 5434
+        }
+      },
+      {
+        "comment": "",
+        "key": "12-HOUR FORECAST",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 5438
+        }
+      },
+      {
+        "comment": "",
+        "key": "T",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 5447
+        }
+      },
+      {
+        "comment": "",
+        "key": "AQI",
+        "location": {
+          "startingColumn": 59,
+          "startingLine": 5447
+        }
+      },
+      {
+        "comment": "",
+        "key": "T",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 5450
+        }
+      },
+      {
+        "comment": "",
+        "key": "AQI",
+        "location": {
+          "startingColumn": 59,
+          "startingLine": 5450
+        }
+      },
+      {
+        "comment": "",
+        "key": "T",
+        "location": {
+          "startingColumn": 41,
+          "startingLine": 5454
+        }
+      },
+      {
+        "comment": "",
+        "key": "AQI",
+        "location": {
+          "startingColumn": 60,
+          "startingLine": 5454
+        }
+      },
+      {
+        "comment": "",
+        "key": "Rain Forecast",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 5511
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 5559
+        }
+      },
+      {
+        "comment": "",
+        "key": "—",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 5650
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%%",
+        "location": {
+          "startingColumn": 39,
+          "startingLine": 5650
+        }
+      },
+      {
+        "comment": "",
+        "key": "Wind Forecast",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 5688
+        }
+      },
+      {
+        "comment": "",
+        "key": "mph",
+        "location": {
+          "startingColumn": 44,
+          "startingLine": 5692
+        }
+      },
+      {
+        "comment": "",
+        "key": "km/h",
+        "location": {
+          "startingColumn": 52,
+          "startingLine": 5692
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 5754
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 5824
+        }
+      },
+      {
+        "comment": "",
+        "key": "Choose a source for %@",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 5893
+        }
+      },
+      {
+        "comment": "",
+        "key": "HRRR radar isn't available here — %@ needs a different source.",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 5897
+        }
+      },
+      {
+        "comment": "",
+        "key": "LIVE RADAR",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 6164
+        }
+      },
+      {
+        "comment": "",
+        "key": "Fetching radar…",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 6190
+        }
+      },
+      {
+        "comment": "",
+        "key": "Radar unavailable",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 6198
+        }
+      },
+      {
+        "comment": "",
+        "key": "Light",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 6235
+        }
+      },
+      {
+        "comment": "",
+        "key": "Heavy",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 6246
+        }
+      },
+      {
+        "comment": "",
+        "key": "Settings",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 6776
+        }
+      },
+      {
+        "comment": "",
+        "key": "iOS may adjust background refresh based on usage patterns.",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 6535
+        }
+      },
+      {
+        "comment": "",
+        "key": "Refresh interval",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 6501
+        }
+      },
+      {
+        "comment": "",
+        "key": "Most accurate. Moon phase & AQI still use OpenWeather.",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 6606
+        }
+      },
+      {
+        "comment": "",
+        "key": "Free, no API key. Moon phase & alerts still use OpenWeather.",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 6608
+        }
+      },
+      {
+        "comment": "",
+        "key": "All data from OpenWeather 3.0.",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 6609
+        }
+      },
+      {
+        "comment": "",
+        "key": "Customize Cards",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 6630
+        }
+      },
+      {
+        "comment": "",
+        "key": "Show, hide, and reorder dashboard cards",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 6633
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky Premium",
+        "location": {
+          "startingColumn": 46,
+          "startingLine": 6675
+        }
+      },
+      {
+        "comment": "",
+        "key": "Active subscription",
+        "location": {
+          "startingColumn": 46,
+          "startingLine": 6678
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 6749
+        }
+      },
+      {
+        "comment": "",
+        "key": "Version 2.0 build 7.0",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 6752
+        }
+      },
+      {
+        "comment": "",
+        "key": "Apple Weather",
+        "location": {
+          "startingColumn": 46,
+          "startingLine": 6760
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 6922
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 25,
+          "startingLine": 7050
+        }
+      },
+      {
+        "comment": "",
+        "key": "NOTIFICATIONS",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 7091
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 7129
+        }
+      },
+      {
+        "comment": "",
+        "key": "Morning Weather Report",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 7121
+        }
+      },
+      {
+        "comment": "",
+        "key": "Daily forecast for both cities",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 7124
+        }
+      },
+      {
+        "comment": "",
+        "key": "Send at",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 7153
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld:00 AM",
+        "location": {
+          "startingColumn": 63,
+          "startingLine": 7176
+        }
+      },
+      {
+        "comment": "",
+        "key": "12:00 PM",
+        "location": {
+          "startingColumn": 94,
+          "startingLine": 7176
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 7217
+        }
+      },
+      {
+        "comment": "",
+        "key": "Same Weather Alert",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 7209
+        }
+      },
+      {
+        "comment": "",
+        "key": "Notify when both cities share conditions",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 7212
+        }
+      },
+      {
+        "comment": "",
+        "key": "PARTNER SYNC",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 7259
+        }
+      },
+      {
+        "comment": "",
+        "key": "Your Code",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 7279
+        }
+      },
+      {
+        "comment": "",
+        "key": "Copied!",
+        "location": {
+          "startingColumn": 43,
+          "startingLine": 7293
+        }
+      },
+      {
+        "comment": "",
+        "key": "Copy",
+        "location": {
+          "startingColumn": 55,
+          "startingLine": 7293
+        }
+      },
+      {
+        "comment": "",
+        "key": "Disconnect",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 7331
+        }
+      },
+      {
+        "comment": "",
+        "key": "Connected",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7323
+        }
+      },
+      {
+        "comment": "",
+        "key": "Synced with %@",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7326
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@  ·  %@",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 7348
+        }
+      },
+      {
+        "comment": "",
+        "key": "Updated %@",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 7349
+        }
+      },
+      {
+        "comment": "",
+        "key": "Share my location",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 7364
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 7368
+        }
+      },
+      {
+        "comment": "",
+        "key": "Cancel",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 7394
+        }
+      },
+      {
+        "comment": "",
+        "key": "Waiting for partner...",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7386
+        }
+      },
+      {
+        "comment": "",
+        "key": "They'll connect automatically when they open the app.",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7389
+        }
+      },
+      {
+        "comment": "",
+        "key": "Only one person needs to enter a code — your partner connects automatically once they open the app.",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 7407
+        }
+      },
+      {
+        "comment": "",
+        "key": "Enter partner's code",
+        "location": {
+          "startingColumn": 39,
+          "startingLine": 7417
+        }
+      },
+      {
+        "comment": "",
+        "key": "Connect",
+        "location": {
+          "startingColumn": 46,
+          "startingLine": 7437
+        }
+      },
+      {
+        "comment": "",
+        "key": "Share your 6-digit code above with your partner. Then enter theirs here — only one of you needs to do this.",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 7451
+        }
+      },
+      {
+        "comment": "",
+        "key": "Partner Sync requires Premium",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7464
+        }
+      },
+      {
+        "comment": "",
+        "key": "Tap to unlock real-time location sharing",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7467
+        }
+      },
+      {
+        "comment": "",
+        "key": "Search Cities",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 7520
+        }
+      },
+      {
+        "comment": "",
+        "key": "Search a city…",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 7558
+        }
+      },
+      {
+        "comment": "",
+        "key": "Clear",
+        "location": {
+          "startingColumn": 40,
+          "startingLine": 7594
+        }
+      },
+      {
+        "comment": "",
+        "key": "Search for any city to see its weather\nor set it as your location.",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 7621
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld°",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 7740
+        }
+      },
+      {
+        "comment": "",
+        "key": "Set as location for",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 7848
+        }
+      },
+      {
+        "comment": "",
+        "key": "Saved to favourites",
+        "location": {
+          "startingColumn": 69,
+          "startingLine": 7911
+        }
+      },
+      {
+        "comment": "",
+        "key": "Save to favourites",
+        "location": {
+          "startingColumn": 93,
+          "startingLine": 7911
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 8527
+        }
+      },
+      {
+        "comment": "",
+        "key": "Two cities.\nOne heart.\nOne sky.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 8535
+        }
+      },
+      {
+        "comment": "",
+        "key": "Get Started",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 8547
+        }
+      },
+      {
+        "comment": "",
+        "key": "What's inside",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 8626
+        }
+      },
+      {
+        "comment": "",
+        "key": "Three things you'll love.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 8628
+        }
+      },
+      {
+        "comment": "",
+        "key": "Let's set up",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 8661
+        }
+      },
+      {
+        "comment": "",
+        "key": "Next",
+        "location": {
+          "startingColumn": 55,
+          "startingLine": 8661
+        }
+      },
+      {
+        "comment": "",
+        "key": "Your side of the sky",
+        "location": {
+          "startingColumn": 33,
+          "startingLine": 8830
+        }
+      },
+      {
+        "comment": "",
+        "key": "Their side of the sky",
+        "location": {
+          "startingColumn": 58,
+          "startingLine": 8830
+        }
+      },
+      {
+        "comment": "",
+        "key": "Tell us who you are and where you live.",
+        "location": {
+          "startingColumn": 33,
+          "startingLine": 8832
+        }
+      },
+      {
+        "comment": "",
+        "key": "Add your person — name, city, and colour.",
+        "location": {
+          "startingColumn": 33,
+          "startingLine": 8833
+        }
+      },
+      {
+        "comment": "",
+        "key": "Your first name",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 8851
+        }
+      },
+      {
+        "comment": "",
+        "key": "Their first name",
+        "location": {
+          "startingColumn": 62,
+          "startingLine": 8851
+        }
+      },
+      {
+        "comment": "",
+        "key": "COLOUR",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 8868
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 41,
+          "startingLine": 8896
+        }
+      },
+      {
+        "comment": "",
+        "key": "Continue",
+        "location": {
+          "startingColumn": 49,
+          "startingLine": 8936
+        }
+      },
+      {
+        "comment": "",
+        "key": "Almost there",
+        "location": {
+          "startingColumn": 62,
+          "startingLine": 8936
+        }
+      },
+      {
+        "comment": "",
+        "key": "You can connect later in Settings → Partner Sync.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 9150
+        }
+      },
+      {
+        "comment": "",
+        "key": "Linked",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 8989
+        }
+      },
+      {
+        "comment": "",
+        "key": "Connect with\nyour partner",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9019
+        }
+      },
+      {
+        "comment": "",
+        "key": "Share your code so your locations sync in real time.",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9022
+        }
+      },
+      {
+        "comment": "",
+        "key": "YOUR CODE",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 9035
+        }
+      },
+      {
+        "comment": "",
+        "key": "Copied!",
+        "location": {
+          "startingColumn": 52,
+          "startingLine": 9052
+        }
+      },
+      {
+        "comment": "",
+        "key": "Copy",
+        "location": {
+          "startingColumn": 64,
+          "startingLine": 9052
+        }
+      },
+      {
+        "comment": "",
+        "key": "Share",
+        "location": {
+          "startingColumn": 39,
+          "startingLine": 9071
+        }
+      },
+      {
+        "comment": "",
+        "key": "Have their code?",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 9093
+        }
+      },
+      {
+        "comment": "",
+        "key": "Enter their code",
+        "location": {
+          "startingColumn": 35,
+          "startingLine": 9100
+        }
+      },
+      {
+        "comment": "",
+        "key": "Link",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 9132
+        }
+      },
+      {
+        "comment": "",
+        "key": "Linked — Continue",
+        "location": {
+          "startingColumn": 45,
+          "startingLine": 9160
+        }
+      },
+      {
+        "comment": "",
+        "key": "Continue",
+        "location": {
+          "startingColumn": 69,
+          "startingLine": 9160
+        }
+      },
+      {
+        "comment": "",
+        "key": "A couple of\npermissions",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 9242
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky keeps your data private and on-device.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 9245
+        }
+      },
+      {
+        "comment": "",
+        "key": "Continue",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9290
+        }
+      },
+      {
+        "comment": "",
+        "key": "Granted",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 9340
+        }
+      },
+      {
+        "comment": "",
+        "key": "Skipped",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 9354
+        }
+      },
+      {
+        "comment": "",
+        "key": "Allow",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9346
+        }
+      },
+      {
+        "comment": "",
+        "key": "NOW",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 9418
+        }
+      },
+      {
+        "comment": "",
+        "key": "24°",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 9423
+        }
+      },
+      {
+        "comment": "",
+        "key": "Sunny",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 9424
+        }
+      },
+      {
+        "comment": "",
+        "key": "8,432 km",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 9432
+        }
+      },
+      {
+        "comment": "",
+        "key": "NOW",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 9443
+        }
+      },
+      {
+        "comment": "",
+        "key": "17°",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 9458
+        }
+      },
+      {
+        "comment": "",
+        "key": "Rainy",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 9459
+        }
+      },
+      {
+        "comment": "",
+        "key": "You're sharing the sky.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 9492
+        }
+      },
+      {
+        "comment": "",
+        "key": "Open OurSky",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9502
+        }
+      },
+      {
+        "comment": "",
+        "key": "Search your city…",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 9538
+        }
+      },
+      {
+        "comment": "",
+        "key": "🌕 Full Moon",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9858
+        }
+      },
+      {
+        "comment": "",
+        "key": "TONIGHT'S MOON",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 9851
+        }
+      },
+      {
+        "comment": "",
+        "key": "Full moon tomorrow",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 9869
+        }
+      },
+      {
+        "comment": "",
+        "key": "Full moon in %lld days",
+        "location": {
+          "startingColumn": 65,
+          "startingLine": 9869
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%% lit",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 9893
+        }
+      },
+      {
+        "comment": "",
+        "key": "same moon",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 9908
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld%% lit",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 9931
+        }
+      },
+      {
+        "comment": "",
+        "key": "UPCOMING PHASES",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 10004
+        }
+      },
+      {
+        "comment": "",
+        "key": "Lunar cycle",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 10057
+        }
+      },
+      {
+        "comment": "",
+        "key": "Day %lld of 29",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 10061
+        }
+      },
+      {
+        "comment": "",
+        "key": "·",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 10623
+        }
+      },
+      {
+        "comment": "",
+        "key": "OurSky",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 10881
+        }
+      },
+      {
+        "comment": "",
+        "key": "Finding your location…",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 11107
+        }
+      },
+      {
+        "comment": "",
+        "key": "Please allow location access when prompted.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 11110
+        }
+      },
+      {
+        "comment": "",
+        "key": "Where's your person?",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 11160
+        }
+      },
+      {
+        "comment": "",
+        "key": "Search for their city to see their weather alongside yours.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 11163
+        }
+      },
+      {
+        "comment": "",
+        "key": "Couldn't load weather",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 11214
+        }
+      },
+      {
+        "comment": "",
+        "key": "Retrying…",
+        "location": {
+          "startingColumn": 39,
+          "startingLine": 11238
+        }
+      },
+      {
+        "comment": "",
+        "key": "Try Again",
+        "location": {
+          "startingColumn": 55,
+          "startingLine": 11238
+        }
+      }
+    ]
+  },
+  "version": 1
+}

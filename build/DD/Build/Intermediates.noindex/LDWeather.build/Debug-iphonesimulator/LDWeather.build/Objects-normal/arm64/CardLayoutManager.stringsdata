@@ -1,0 +1,40 @@
+{
+  "source": "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/CardLayoutManager.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "Cards",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 136
+        }
+      },
+      {
+        "comment": "",
+        "key": "Drag to reorder · Toggle to show/hide",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 126
+        }
+      },
+      {
+        "comment": "",
+        "key": "Done",
+        "location": {
+          "startingColumn": 28,
+          "startingLine": 140
+        }
+      },
+      {
+        "comment": "",
+        "key": "",
+        "location": {
+          "startingColumn": 20,
+          "startingLine": 166
+        }
+      }
+    ]
+  },
+  "version": 1
+}

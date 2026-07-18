@@ -134,6 +134,7 @@ struct AQIData: Codable { let main: AQIMain; let components: [String: Double]; l
 struct AQIMain: Codable {
     let aqi: Int
     enum CodingKeys: String, CodingKey { case aqi }
+    init(aqi: Int) { self.aqi = aqi }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let rawDouble = try container.decodeIfPresent(Double.self, forKey: .aqi) ?? 1.0
@@ -624,8 +625,8 @@ class WeatherService: ObservableObject {
             let (myNewWeather, herNewWeather, myNewAQI, herNewAQI) = try await Task.detached(priority: .userInitiated) {
                 async let weatherA = fetchOne(lat: lat1, lon: lon1, source: srcMe)
                 async let weatherB = herReady ? fetchOne(lat: lat2, lon: lon2, source: srcHer) : fetchOne(lat: lat1, lon: lon1, source: srcMe)
-                async let aqiA     = (try? await WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)) ?? AQIResponse(list: [])
-                async let aqiB     = herReady ? ((try? await WeatherService.staticFetchAQI(lat: lat2, lon: lon2, key: owmKey)) ?? AQIResponse(list: [])) : ((try? await WeatherService.staticFetchAQI(lat: lat1, lon: lon1, key: owmKey)) ?? AQIResponse(list: []))
+                async let aqiA     = (try? await WeatherService.staticFetchAQIOpenMeteo(lat: lat1, lon: lon1)) ?? AQIResponse(list: [])
+                async let aqiB     = herReady ? ((try? await WeatherService.staticFetchAQIOpenMeteo(lat: lat2, lon: lon2)) ?? AQIResponse(list: [])) : ((try? await WeatherService.staticFetchAQIOpenMeteo(lat: lat1, lon: lon1)) ?? AQIResponse(list: []))
                 return try await (weatherA, weatherB, aqiA, aqiB)
             }.value
 
@@ -691,7 +692,7 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(herNewWeather.current.weather.first?.icon ?? "01d", forKey: "herIconCode")
 
                 let stdDefaults = UserDefaults.standard
-                sharedDefaults.set(stdDefaults.string(forKey: "myAccentColorHex")  ?? "73C7FF", forKey: "myAccentHex")
+                sharedDefaults.set(stdDefaults.string(forKey: "myAccentColorHex")  ?? "7CB98A", forKey: "myAccentHex")
                 sharedDefaults.set(stdDefaults.string(forKey: "partnerAccentHex") ?? "FF99BF", forKey: "herAccentHex")
                 sharedDefaults.set(stdDefaults.string(forKey: "myName")           ?? "Me",     forKey: "myName")
                 sharedDefaults.set(stdDefaults.string(forKey: "partnerName")      ?? "Them",   forKey: "herName")
@@ -862,6 +863,64 @@ class WeatherService: ObservableObject {
         return try lenientDecode(AQIResponse.self, from: data)
     }
 
+    // Air quality via Open-Meteo. OpenWeather's CAMS feed routinely over-reads PM2.5
+    // by 5–9× vs ground stations (e.g. 334 vs ~40–64 µg/m³), so we source AQI here
+    // instead. Adapts the hourly response into the existing [AQIData] shape: realistic
+    // µg/m³ components + a 1–5 rating from the native European AQI bands.
+    private struct OMAirQuality: Decodable {
+        let hourly: Hourly
+        struct Hourly: Decodable {
+            let time: [String]
+            let pm2_5: [Double?]?
+            let pm10: [Double?]?
+            let ozone: [Double?]?
+            let nitrogen_dioxide: [Double?]?
+            let sulphur_dioxide: [Double?]?
+            let carbon_monoxide: [Double?]?
+            let us_aqi: [Double?]?
+        }
+    }
+
+    private static func staticFetchAQIOpenMeteo(lat: Double, lon: Double) async throws -> AQIResponse {
+        var comps = URLComponents(string: "https://air-quality-api.open-meteo.com/v1/air-quality")!
+        comps.queryItems = [
+            .init(name: "latitude",  value: "\(lat)"),
+            .init(name: "longitude", value: "\(lon)"),
+            .init(name: "hourly", value: "pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide,us_aqi"),
+            .init(name: "timezone", value: "GMT"),        // UTC times → epoch via iso()
+            .init(name: "forecast_days", value: "2"),
+        ]
+        guard let url = comps.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let om = try lenientDecode(OMAirQuality.self, from: data)
+        let h = om.hourly
+
+        func v(_ arr: [Double?]?, _ i: Int) -> Double {
+            guard let arr, i < arr.count else { return 0 }
+            return arr[i] ?? 0
+        }
+
+        // Open-Meteo returns from 00:00 today; keep the current hour onward so
+        // list.first is "now" (matching the old OpenWeather forecast behaviour).
+        let now = Date().timeIntervalSince1970
+        var out: [AQIData] = []
+        for i in 0..<h.time.count {
+            let dt = OpenMeteoResponse.iso(h.time[i], utcOffset: 0)
+            if dt < now - 3600 { continue }
+            let components: [String: Double] = [
+                "pm2_5": v(h.pm2_5, i),  "pm10": v(h.pm10, i),
+                "o3":    v(h.ozone, i),  "no2":  v(h.nitrogen_dioxide, i),
+                "so2":   v(h.sulphur_dioxide, i), "co": v(h.carbon_monoxide, i),
+            ]
+            out.append(AQIData(main: AQIMain(aqi: Int(v(h.us_aqi, i).rounded())),
+                               components: components, dt: dt))
+        }
+        return AQIResponse(list: out)
+    }
+
     static func staticFetchOpenMeteo(lat: Double, lon: Double, skipHRRR: Bool = false) async throws -> OneCallResponse {
         var gfsComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         gfsComps.queryItems = [
@@ -937,7 +996,7 @@ class WeatherService: ObservableObject {
             let ud = UserDefaults.standard
             let myName      = ud.string(forKey: "myName")          ?? "Me"
             let herName     = ud.string(forKey: "partnerName")     ?? "Them"
-            let myHex       = ud.string(forKey: "myAccentColorHex")  ?? "73C7FF"
+            let myHex       = ud.string(forKey: "myAccentColorHex")  ?? "7CB98A"
             let herHex      = ud.string(forKey: "partnerAccentHex")  ?? "FF99BF"
 
             let attributes  = SharedWeatherAttributes(myCity: myCity, herCity: herCity)

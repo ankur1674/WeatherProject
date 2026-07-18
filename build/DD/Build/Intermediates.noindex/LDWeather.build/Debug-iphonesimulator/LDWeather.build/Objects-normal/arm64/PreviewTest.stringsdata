@@ -1,0 +1,56 @@
+{
+  "source": "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/PreviewTest.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "CHICAGO",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 15
+        }
+      },
+      {
+        "comment": "",
+        "key": "-1°",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 17
+        }
+      },
+      {
+        "comment": "",
+        "key": "Snowing",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 19
+        }
+      },
+      {
+        "comment": "",
+        "key": "H:2° L:-4°",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 20
+        }
+      },
+      {
+        "comment": "",
+        "key": "VIBE CHECK",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 31
+        }
+      },
+      {
+        "comment": "",
+        "key": "Heavy coat weather. ❄️\nPerfect time to grab a hot coffee, stay cozy indoors, and send her a message.",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 32
+        }
+      }
+    ]
+  },
+  "version": 1
+}

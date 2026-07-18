@@ -92,6 +92,12 @@ extension Color {
     // Mint — humidity
     static let auroMint  = Color(red: 0.40, green: 0.95, blue: 0.80)
 
+    // MARK: App chrome (earthy) — deep green-charcoal surfaces, unified app-wide
+    static let appBG     = Color(red: 0.055, green: 0.075, blue: 0.060)
+    static let appBGDeep = Color(red: 0.030, green: 0.045, blue: 0.035)
+    // Default "you" accent — sage/moss (replaces the old sky-blue default)
+    static let sageDefault = "7CB98A"
+
     // MARK: Hex support for accent color persistence
     init(hex: String) {
         var h = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -112,6 +118,111 @@ extension Color {
         ui.getRed(&r, green: &g, blue: &b, alpha: &a)
         return String(format: "%02X%02X%02X",
                       Int(r * 255), Int(g * 255), Int(b * 255))
+    }
+}
+
+// MARK: - SHARED CARD LANGUAGE
+// One press behaviour for every tappable card: a soft spring press-down.
+struct PressableCard: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// The app's signature motif — the soft golden thread where two skies meet
+/// (same idea as the Living Sky meeting line). Used as the divider between
+/// "your" half and "their" half inside two-person cards. Static Canvas: zero cost.
+struct MeetingThread: View {
+    var color: Color = Color(red: 1.0, green: 0.86, blue: 0.55)
+    var amplitude: CGFloat = 2.2
+
+    var body: some View {
+        Canvas { ctx, size in
+            var path = Path()
+            let midY = size.height / 2
+            var x: CGFloat = 0
+            while x <= size.width {
+                let y = midY + sin(x / max(1, size.width) * .pi * 3) * amplitude
+                if x == 0 { path.move(to: CGPoint(x: 0, y: y)) }
+                else      { path.addLine(to: CGPoint(x: x, y: y)) }
+                x += 4
+            }
+            let fade = Gradient(stops: [
+                .init(color: color.opacity(0),    location: 0),
+                .init(color: color.opacity(0.20), location: 0.5),
+                .init(color: color.opacity(0),    location: 1)])
+            // Soft glow pass, then the crisp thread
+            ctx.stroke(path, with: .linearGradient(fade, startPoint: .zero,
+                                                   endPoint: CGPoint(x: size.width, y: 0)),
+                       style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            let crisp = Gradient(stops: [
+                .init(color: color.opacity(0),    location: 0),
+                .init(color: color.opacity(0.65), location: 0.5),
+                .init(color: color.opacity(0),    location: 1)])
+            ctx.stroke(path, with: .linearGradient(crisp, startPoint: .zero,
+                                                   endPoint: CGPoint(x: size.width, y: 0)),
+                       style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+        }
+        .frame(height: 9)
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - FLOATING TAB BAR
+// Custom glass capsule bar replacing the stock UITabBar.
+struct FloatingTabBar: View {
+    @Binding var selection: Int
+    let accent: Color
+    @Namespace private var pillNS
+
+    private let items: [(icon: String, label: String)] = [
+        ("cloud.sun.fill", "OurSky"),
+        ("magnifyingglass", "Search"),
+        ("gearshape.fill", "Settings"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(items.indices, id: \.self) { i in
+                let sel = selection == i
+                Button {
+                    guard selection != i else { return }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selection = i }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: items[i].icon)
+                            .font(.system(size: 16, weight: .semibold))
+                        if sel {
+                            Text(items[i].label)
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .fixedSize()
+                        }
+                    }
+                    .foregroundColor(sel ? .white : .white.opacity(0.45))
+                    .padding(.horizontal, sel ? 18 : 14)
+                    .padding(.vertical, 11)
+                    .background {
+                        if sel {
+                            Capsule()
+                                .fill(accent.opacity(0.30))
+                                .overlay(Capsule().stroke(accent.opacity(0.5), lineWidth: 1))
+                                .matchedGeometryEffect(id: "pill", in: pillNS)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(5)
+        .background(.ultraThinMaterial)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
     }
 }
 
@@ -159,15 +270,11 @@ struct ContentView: View {
     @State private var herSearchQuery = UserDefaults.standard.string(forKey: "lastHerCity") ?? ""
     @State private var selectedTab    = 0
     @AppStorage("onboardingDone")      private var onboardingDone = false
-    @AppStorage("myAccentColorHex")    private var myAccentHex   = "73C7FF"
+    @AppStorage("myAccentColorHex")    private var myAccentHex   = "7CB98A"
 
     init() {
-        let a = UITabBarAppearance()
-        a.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
-        a.stackedLayoutAppearance.selected.iconColor   = nil  // tinted via .tint()
-        a.stackedLayoutAppearance.selected.titleTextAttributes = [:]
-        UITabBar.appearance().standardAppearance   = a
-        UITabBar.appearance().scrollEdgeAppearance = a
+        // Stock bar is fully hidden — replaced by the custom FloatingTabBar overlay.
+        UITabBar.appearance().isHidden = true
     }
 
     var body: some View {
@@ -187,6 +294,13 @@ struct ContentView: View {
             }
             .tint(Color(hex: myAccentHex))
             .preferredColorScheme(.dark)
+            .overlay(alignment: .bottom) {
+                if onboardingDone {
+                    FloatingTabBar(selection: $selectedTab, accent: Color(hex: myAccentHex))
+                        .padding(.bottom, 6)
+                        .ignoresSafeArea(.keyboard, edges: .bottom)
+                }
+            }
 
             if !onboardingDone {
                 OnboardingView(weatherService: weatherService,
@@ -211,11 +325,11 @@ struct DashboardView: View {
     @AppStorage("myName")             private var myName            = "Me"
     @AppStorage("partnerName")        private var partnerName       = "Them"
     @AppStorage("weatherSource")      private var weatherSourceRaw  = WeatherSource.openMeteo.rawValue
-    @AppStorage("myAccentColorHex")   private var myAccentHex       = "73C7FF"
+    @AppStorage("myAccentColorHex")   private var myAccentHex       = "7CB98A"
     @AppStorage("partnerAccentHex")   private var partnerAccentHex  = "FF99BF"
 
     // Cached — recomputed only when hex strings change, not on every render
-    @State private var myAccent:      Color = Color(hex: "73C7FF")
+    @State private var myAccent:      Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
     @StateObject private var aiService = AIService.shared
 
@@ -241,6 +355,7 @@ struct DashboardView: View {
     @State private var showCardCustomizer  = false
     @State private var showSkyDetail       = false
     @State private var skyDetailIsMe       = true
+    @State private var scrollOffset: CGFloat = 0   // drives Living Sky parallax
 
     var body: some View {
         NavigationStack {
@@ -297,13 +412,19 @@ struct DashboardView: View {
 
                 }
                 .padding(16)
-                .padding(.bottom, 96)
+                .padding(.bottom, 130)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: SkyScrollKey.self,
+                                           value: g.frame(in: .named("skyScroll")).minY)
+                })
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: weatherService.myWeather != nil)
                 .onLongPressGesture(minimumDuration: 0.6) {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     showCardCustomizer = true
                 }
             }
+            .coordinateSpace(name: "skyScroll")
+            .onPreferenceChange(SkyScrollKey.self) { scrollOffset = $0 }
             .refreshable {
                 await weatherService.fetchAllData()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -328,15 +449,12 @@ struct DashboardView: View {
             }
             .navigationBarHidden(true)
             .background(
-                ZStack {
-                    backgroundLayer
-                    WeatherSceneView(
-                        myIcon:  weatherService.myWeather?.current.weather.first?.icon  ?? "01d",
-                        herIcon: weatherService.herWeather?.current.weather.first?.icon ?? "01d"
-                    )
-                    .allowsHitTesting(false)
-                }
-                .ignoresSafeArea()
+                // Single source of truth for the animated sky. LivingSkyView already
+                // renders sun/moon/stars/clouds/rain/snow/fog/lightning per side, so the
+                // legacy SpriteKit WeatherSceneView layer is intentionally gone — stacking
+                // both drew duplicate (3+) suns once the celestial bodies were repositioned.
+                backgroundLayer
+                    .ignoresSafeArea()
             )
 
             // Floating share button
@@ -356,7 +474,7 @@ struct DashboardView: View {
                     }
                 }
                 .padding(.trailing, 20)
-                .padding(.bottom, 24)
+                .padding(.bottom, 92)
             }
             } // ZStack
             .sheet(isPresented: $showAQIDetails) {
@@ -534,12 +652,24 @@ struct DashboardView: View {
 
     // MARK: Background — Living Sky (animated), falls back to the same gradient
     var backgroundLayer: some View {
-        let myIcon  = weatherService.myWeather?.current.weather.first?.icon  ?? "01d"
-        let herIcon = weatherService.herWeather?.current.weather.first?.icon ?? "01d"
-        let myWind  = weatherService.myWeather?.current.wind_speed  ?? 0
-        let herWind = weatherService.herWeather?.current.wind_speed ?? 0
+        let myCur  = weatherService.myWeather?.current
+        let herCur = weatherService.herWeather?.current
+        let myIcon  = myCur?.weather.first?.icon  ?? "01d"
+        let herIcon = herCur?.weather.first?.icon ?? "01d"
+        let now = Date().timeIntervalSince1970
+        let mySun  = SkySun(sunrise: myCur?.sunrise  ?? 0, sunset: myCur?.sunset  ?? 0, now: now)
+        let herSun = SkySun(sunrise: herCur?.sunrise ?? 0, sunset: herCur?.sunset ?? 0, now: now)
+        // Normalised temperature gap: 12°C (≈22°F) or more reads as fully "far apart"
+        let spread: Double = {
+            guard let a = myCur?.temp, let b = herCur?.temp else { return 0 }
+            return min(1, abs(a - b) / (useImperial ? 22 : 12))
+        }()
         return LivingSkyView(topIcon: myIcon, botIcon: herIcon,
-                             topWind: myWind, botWind: herWind)
+                             topWind: myCur?.wind_speed ?? 0, botWind: herCur?.wind_speed ?? 0,
+                             topSun: mySun, botSun: herSun,
+                             topMoonPhase: weatherService.myWeather?.daily.first?.moon_phase  ?? 0.25,
+                             botMoonPhase: weatherService.herWeather?.daily.first?.moon_phase ?? 0.25,
+                             tempSpread: spread, scrollOffset: scrollOffset)
     }
 
     // MARK: Header
@@ -681,9 +811,9 @@ struct DashboardView: View {
                                 myAccent: myAccent, partnerAccent: partnerAccent,
                                 aiService: aiService)
 
-                // Distance divider
+                // Distance divider — the meeting-line thread where the two skies join
                 HStack(spacing: 8) {
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    MeetingThread()
                     DistancePill(label: distanceLabel, onTap: {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         withAnimation(.easeInOut(duration: 0.4)) { planeRotation += 360 }
@@ -698,7 +828,7 @@ struct DashboardView: View {
                             weatherService.swapLocations()
                         }
                     })
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    MeetingThread()
                 }
                 .padding(.horizontal, 20).padding(.vertical, 10)
                 .rotation3DEffect(.degrees(planeRotation), axis: (x: 0, y: 1, z: 0))
@@ -842,8 +972,8 @@ struct DashboardView: View {
                         startPoint: .leading, endPoint: .trailing
                     )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(Color.white.opacity(0.15), lineWidth: 1))
             }
         }
@@ -874,7 +1004,7 @@ struct DashboardView: View {
                                moonPhase:   weatherService.myWeather?.daily.first?.moon_phase ?? 0,
                                nextSunrise: weatherService.myWeather?.daily.dropFirst().first?.sunrise ?? 0)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableCard())
                 Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 12)
                 Button {
                     skyDetailIsMe = false
@@ -889,7 +1019,7 @@ struct DashboardView: View {
                                moonPhase:   weatherService.herWeather?.daily.first?.moon_phase ?? 0,
                                nextSunrise: weatherService.herWeather?.daily.dropFirst().first?.sunrise ?? 0)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableCard())
             }
             .padding(.vertical, 16)
 
@@ -908,8 +1038,8 @@ struct DashboardView: View {
             }
         }
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 
@@ -969,7 +1099,7 @@ struct DashboardView: View {
                         myAccent: myAccent,
                         herAccent: partnerAccent
                     )
-                }.buttonStyle(PlainButtonStyle())
+                }.buttonStyle(PressableCard())
                 if myDew != nil || herDew != nil {
                     DewSquareView(
                         myDew:   myDew,
@@ -1321,8 +1451,8 @@ struct HourlySectionView: View {
             .padding(.bottom, 20)
         }
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 
@@ -1392,8 +1522,8 @@ struct FiveDaySectionView: View {
             }
         }
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
         .sheet(item: Binding(
             get: { selectedDayIndex.map { SelectedDayIndex(index: $0) } },
@@ -2124,10 +2254,7 @@ struct AQISquareView: View {
     let myAccent: Color
     let herAccent: Color
 
-    private func aqiLabel(_ v: Int) -> String {
-        switch v { case 1: return "Good"; case 2: return "Fair"; case 3: return "Moderate";
-        case 4: return "Poor"; case 5: return "V.Poor"; default: return "—" }
-    }
+    private func aqiLabel(_ v: Int) -> String { getAQIShort(v) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -2135,13 +2262,15 @@ struct AQISquareView: View {
                 Image(systemName: "aqi.low").font(.system(size: 11, weight: .bold))
                 Text("AIR").font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.5)
                 Spacer()
+                Text("US AQI").font(.system(size: 7, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white.opacity(0.3)).tracking(0.5)
             }.foregroundColor(getAQIColor(myAQI))
             .padding(.bottom, 10)
 
             // My AQI row
             aqiRow(value: myAQI, city: myCity, accent: myAccent)
             
-            Divider().background(Color.white.opacity(0.08)).padding(.vertical, 8)
+            MeetingThread(amplitude: 1.6).padding(.vertical, 3)
 
             // Partner AQI row
             aqiRow(value: herAQI, city: herCity, accent: herAccent)
@@ -2152,17 +2281,17 @@ struct AQISquareView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(LinearGradient(colors: [.green, .yellow, .orange, .red, .purple],
+                        .fill(LinearGradient(colors: aqiColors,
                                              startPoint: .leading, endPoint: .trailing))
                         .frame(height: 5)
                     // My marker
                     Circle().fill(myAccent).frame(width: 8, height: 8)
                         .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                        .offset(x: (geo.size.width - 8) * CGFloat(max(0, myAQI - 1)) / 4.0)
+                        .offset(x: (geo.size.width - 8) * CGFloat(aqiFrac(myAQI)))
                     // Partner marker
                     Circle().fill(herAccent).frame(width: 8, height: 8)
                         .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                        .offset(x: (geo.size.width - 8) * CGFloat(max(0, herAQI - 1)) / 4.0)
+                        .offset(x: (geo.size.width - 8) * CGFloat(aqiFrac(herAQI)))
                 }
             }.frame(height: 10)
         }
@@ -2244,7 +2373,7 @@ struct DewSquareView: View {
             .padding(.bottom, 10)
 
             dewRow(dew: myDew, city: myCity, accent: myAccent)
-            Divider().background(Color.white.opacity(0.08)).padding(.vertical, 8)
+            MeetingThread(amplitude: 1.6).padding(.vertical, 3)
             dewRow(dew: herDew, city: herCity, accent: herAccent)
 
             Spacer(minLength: 4)
@@ -2784,7 +2913,7 @@ struct DayDetailSheet: View {
         ZStack {
             // ── Main day detail ────────────────────────────────────────────
             ZStack {
-            Color(red: 0.06, green: 0.07, blue: 0.16).ignoresSafeArea()
+            Color.appBG.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
 
@@ -2804,7 +2933,7 @@ struct DayDetailSheet: View {
                         )
                         // Fade to dark at bottom
                         LinearGradient(
-                            colors: [Color.clear, Color(red:0.06,green:0.07,blue:0.16)],
+                            colors: [Color.clear, Color.appBG],
                             startPoint: .init(x: 0.5, y: 0.4), endPoint: .bottom
                         )
                         VStack(spacing: 0) {
@@ -2924,8 +3053,8 @@ struct DayDetailSheet: View {
                             myStr: String(format: "%.0f", myDaily.uvi), herStr: String(format: "%.0f", herDaily.uvi), drill: .uv)
                     }
                     .background(Color.white.opacity(0.03))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(Color.white.opacity(0.07), lineWidth: 1))
                     .padding(.horizontal, 14)
                     .padding(.top, 6)
@@ -3316,7 +3445,7 @@ struct MetricDrillSheet: View {
     var body: some View {
         ZStack {
             // Dark base
-            Color(red: 0.06, green: 0.07, blue: 0.16).ignoresSafeArea()
+            Color.appBG.ignoresSafeArea()
             // Left accent bleed
             LinearGradient(colors: [myAccent.opacity(0.12), .clear],
                            startPoint: .topLeading, endPoint: .init(x: 0.6, y: 0.4))
@@ -4171,7 +4300,7 @@ fileprivate struct HourBandRow: View {
 
             // ── Hairline ──────────────────────────────────────────────────
             Rectangle()
-                .fill(Color(red: 0.06, green: 0.07, blue: 0.16))
+                .fill(Color.appBG)
                 .frame(width: 2)
 
             // ── Her band ──────────────────────────────────────────────────
@@ -4752,7 +4881,7 @@ struct SkyDetailSheet: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(red: 0.06, green: 0.07, blue: 0.16), Color(red: 0.04, green: 0.04, blue: 0.10)],
+                colors: [Color.appBG, Color.appBGDeep],
                 startPoint: .top, endPoint: .bottom
             ).ignoresSafeArea()
 
@@ -4841,8 +4970,8 @@ struct SkyDetailSheet: View {
                             }
                             .padding(16)
                             .background(.ultraThinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(Color(red: 0.68, green: 0.82, blue: 1.0).opacity(0.15), lineWidth: 1))
                         }
                         .padding(.horizontal, 20)
@@ -4865,8 +4994,8 @@ struct SkyDetailSheet: View {
                                 }
                             }
                             .background(.ultraThinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(Color.white.opacity(0.10), lineWidth: 1))
                         }
                         .padding(.horizontal, 20)
@@ -5081,10 +5210,10 @@ struct WeatherAlertBanner: View {
                 }
             }
             .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(severityColor.opacity(0.08)))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(severityColor.opacity(0.08)))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(severityColor.opacity(0.35), lineWidth: 1)
             )
         }
@@ -5099,9 +5228,9 @@ struct AQIDetailSheet: View {
     let myOffset: Int; let herOffset: Int
     @AppStorage("myName")           private var myName        = "Me"
     @AppStorage("partnerName")      private var partnerName   = "Them"
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
-    @State private var myAccent:      Color = Color(hex: "73C7FF")
+    @State private var myAccent:      Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     private var dominantAQI: Int {
@@ -5164,7 +5293,7 @@ struct AQIDetailSheet: View {
     }
 
     func aqiBlock(name: String, city: String, data: [AQIData], offset: Int, color: Color) -> some View {
-        let aqi = data.first?.main.aqi ?? 2
+        let aqi = data.first?.main.aqi ?? 0
         let aqiColor = getAQIColor(aqi)
         let aqiText  = getAQIText(aqi)
         return VStack(alignment: .leading, spacing: 16) {
@@ -5191,22 +5320,26 @@ struct AQIDetailSheet: View {
                         .stroke(Color.white.opacity(0.08), style: StrokeStyle(lineWidth: 8, lineCap: .round))
                         .rotationEffect(.degrees(135))
                     Circle()
-                        .trim(from: 0.0, to: CGFloat(aqi) / 5.0 * 0.75)
+                        .trim(from: 0.0, to: aqiFrac(aqi) * 0.75)
                         .stroke(
-                            AngularGradient(colors: [aqiColor.opacity(0.4), aqiColor], center: .center),
+                            AngularGradient(colors: [aqiColor.opacity(0.45), aqiColor], center: .center),
                             style: StrokeStyle(lineWidth: 8, lineCap: .round)
                         )
                         .rotationEffect(.degrees(135))
-                    VStack(spacing: 0) {
+                        .shadow(color: aqiColor.opacity(0.5), radius: 6)
+                        .animation(.easeOut(duration: 0.8), value: aqi)
+                    VStack(spacing: -1) {
                         Text("\(aqi)")
-                            .font(.system(size: 28, weight: .black, design: .rounded))
+                            .font(.system(size: 30, weight: .black, design: .rounded))
                             .foregroundColor(.white)
-                        Text("/ 5")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .contentTransition(.numericText())
+                        Text("US AQI")
+                            .font(.system(size: 8, weight: .heavy, design: .rounded))
                             .foregroundColor(.white.opacity(0.4))
+                            .tracking(0.5)
                     }
                 }
-                .frame(width: 90, height: 90)
+                .frame(width: 96, height: 96)
 
                 VStack(alignment: .leading, spacing: 8) {
                     // Quality badge
@@ -5273,13 +5406,13 @@ struct AQIDetailSheet: View {
     }
 
     private func aqiAdvice(_ aqi: Int) -> String {
-        switch aqi {
-        case 1: return "Air quality is great.\nEnjoy outdoor activities."
-        case 2: return "Acceptable air quality.\nSensitive groups take care."
-        case 3: return "Moderate pollution.\nReduce prolonged outdoor activity."
-        case 4: return "Poor air quality.\nLimit time outdoors."
-        case 5: return "Hazardous conditions.\nStay indoors if possible."
-        default: return ""
+        switch aqiCategory(aqi) {
+        case 0: return "Air quality is great.\nEnjoy the outdoors."
+        case 1: return "Acceptable air quality.\nUnusually sensitive people take care."
+        case 2: return "Sensitive groups may feel effects.\nEase up on long outdoor exertion."
+        case 3: return "Everyone may feel effects.\nLimit prolonged time outdoors."
+        case 4: return "Health alert.\nAvoid outdoor exertion."
+        default: return "Hazardous conditions.\nStay indoors if possible."
         }
     }
 
@@ -5298,7 +5431,7 @@ struct AQIGaugeView: View {
     @State private var progress: CGFloat = 0
 
     private var aqiColor: Color { getAQIColor(aqi) }
-    private var sweep: CGFloat { CGFloat(aqi) / 5.0 }
+    private var sweep: CGFloat { CGFloat(aqiFrac(aqi)) }
 
     var body: some View {
         ZStack {
@@ -5354,11 +5487,11 @@ struct AQIGaugeView: View {
     }
 
     private func aqiIcon(_ aqi: Int) -> String {
-        switch aqi {
-        case 1: return "leaf.fill"
-        case 2: return "aqi.low"
-        case 3: return "aqi.medium"
-        case 4: return "aqi.high"
+        switch aqiCategory(aqi) {
+        case 0: return "leaf.fill"
+        case 1: return "aqi.low"
+        case 2: return "aqi.medium"
+        case 3: return "aqi.high"
         default: return "exclamationmark.triangle.fill"
         }
     }
@@ -5367,29 +5500,28 @@ struct AQIGaugeView: View {
 // MARK: - AQI QUALITY BAR
 struct AQIQualityBar: View {
     let aqi: Int
-    private let levels = ["Good","Fair","Moderate","Poor","Very Poor"]
-    private let colors: [Color] = [.green, .yellow, .orange, .red, .purple]
+    private let levels = ["Good","Mod","USG","Unhlth","V.Unh","Haz"]
 
     var body: some View {
+        let active = aqiCategory(aqi)
         VStack(spacing: 4) {
             HStack(spacing: 3) {
-                ForEach(0..<5, id: \.self) { i in
-                    let active = (i + 1) == aqi
+                ForEach(0..<6, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(active ? colors[i] : colors[i].opacity(0.18))
-                        .frame(height: active ? 10 : 6)
+                        .fill(i == active ? aqiColors[i] : aqiColors[i].opacity(0.18))
+                        .frame(height: i == active ? 10 : 6)
                         .overlay(
                             RoundedRectangle(cornerRadius: 4)
-                                .stroke(active ? colors[i] : Color.clear, lineWidth: 1)
+                                .stroke(i == active ? aqiColors[i] : Color.clear, lineWidth: 1)
                         )
                         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: aqi)
                 }
             }
             HStack(spacing: 0) {
-                ForEach(0..<5, id: \.self) { i in
+                ForEach(0..<6, id: \.self) { i in
                     Text(levels[i])
-                        .font(.system(size: 7, weight: (i + 1) == aqi ? .heavy : .regular))
-                        .foregroundColor((i + 1) == aqi ? colors[i] : .white.opacity(0.25))
+                        .font(.system(size: 7, weight: i == active ? .heavy : .regular, design: .rounded))
+                        .foregroundColor(i == active ? aqiColors[i] : .white.opacity(0.25))
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -5402,8 +5534,9 @@ struct AQIChart: View {
     var chartData: [AQIData] { Array(data.prefix(12)) }
     var xVals: [Date] { chartData.enumerated().compactMap { i, item in i % 3 == 0 ? shiftedDate(unix: item.dt, offset: offset) : nil } }
 
-    private func aqiLabel(_ v: Int) -> String {
-        switch v { case 1: return "Good"; case 2: return "Fair"; case 3: return "Mod"; case 4: return "Poor"; case 5: return "V.Poor"; default: return "" }
+    // Chart tops out at 300 (Very Unhealthy); higher saturates so the line stays readable.
+    private var chartMax: Double {
+        min(300, max(100, (chartData.map { Double($0.main.aqi) }.max() ?? 100) * 1.15))
     }
 
     var body: some View {
@@ -5419,8 +5552,8 @@ struct AQIChart: View {
 
                 Chart(chartData, id: \.dt) { item in
                     let d = shiftedDate(unix: item.dt, offset: offset)
-                    let a = item.main.aqi
-                    let c = getAQIColor(a)
+                    let a = min(300, item.main.aqi)
+                    let c = getAQIColor(item.main.aqi)
                     AreaMark(x: .value("T", d), y: .value("AQI", Double(a)))
                         .foregroundStyle(LinearGradient(colors: [c.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.monotone)
@@ -5433,14 +5566,14 @@ struct AQIChart: View {
                         .symbolSize(24)
                 }
                 .frame(height: 100)
-                .chartYScale(domain: 0...6)
+                .chartYScale(domain: 0...chartMax)
                 .chartPlotStyle { $0.background(Color.white.opacity(0.02)).cornerRadius(8) }
                 .chartYAxis {
-                    AxisMarks(values: [1, 3, 5]) { v in
+                    AxisMarks(values: [50, 100, 150, 200, 300]) { v in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3])).foregroundStyle(Color.white.opacity(0.06))
                         AxisValueLabel {
                             if let n = v.as(Int.self) {
-                                Text(aqiLabel(n))
+                                Text("\(n)")
                                     .font(.system(size: 8, weight: .bold, design: .rounded))
                                     .foregroundColor(.white.opacity(0.35))
                             }
@@ -5471,14 +5604,14 @@ struct RainDetailSheet: View {
     let startWithHer: Bool
     @AppStorage("myName")           private var myName        = "Me"
     @AppStorage("partnerName")      private var partnerName   = "Them"
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
-    @State private var myAccent:      Color = Color(hex: "73C7FF")
+    @State private var myAccent:      Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     var body: some View {
         ZStack {
-            Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea()
+            Color.appBG.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 24) {
                     HStack(spacing: 8) {
@@ -5560,8 +5693,8 @@ struct RainDetailBlock: View {
         }
         .padding(18)
         .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(color.opacity(0.15), lineWidth: 1))
     }
 }
@@ -5648,14 +5781,14 @@ struct WindDetailSheet: View {
     @AppStorage("myName")           private var myName        = "Me"
     @AppStorage("partnerName")      private var partnerName   = "Them"
     @AppStorage("useFahrenheit")    private var useImperial   = false
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
-    @State private var myAccent:      Color = Color(hex: "73C7FF")
+    @State private var myAccent:      Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     var body: some View {
         ZStack {
-            Color(red: 0.06, green: 0.07, blue: 0.12).ignoresSafeArea()
+            Color.appBG.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 24) {
                     HStack(spacing: 8) {
@@ -5757,8 +5890,8 @@ struct WindDetailBlock: View {
         }
         .padding(18)
         .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(color.opacity(0.15), lineWidth: 1))
     }
 }
@@ -5852,7 +5985,7 @@ struct SourcePickerSheet: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.06, green: 0.07, blue: 0.14).ignoresSafeArea()
+            Color.appBG.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 // Handle
@@ -5908,8 +6041,8 @@ struct SourcePickerSheet: View {
                             .padding(.horizontal, 18)
                             .padding(.vertical, 14)
                             .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(accent.opacity(0.2), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
@@ -6274,8 +6407,8 @@ struct StormRadarCard: View {
             }
         }
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
         .task { await radar.fetch() }
         .onDisappear { stopAnimation() }
@@ -6337,26 +6470,28 @@ struct SettingsView: View {
     @AppStorage("myName")                private var storedMyName          = "Me"
     @AppStorage("partnerName")           private var storedPartnerName     = "Them"
     @AppStorage("weatherSource")         private var weatherSourceRaw      = WeatherSource.openMeteo.rawValue
-    @AppStorage("myAccentColorHex")      private var myAccentHex           = "73C7FF"
+    @AppStorage("myAccentColorHex")      private var myAccentHex           = "7CB98A"
     @AppStorage("partnerAccentHex")      private var partnerAccentHex      = "FF99BF"
     @AppStorage("use24HourClock")        private var use24HourClock        = false
     @AppStorage("hapticsEnabled")        private var hapticsEnabled        = true
     @AppStorage("animatedSky")           private var animatedSky           = true
+    @AppStorage("seasonalIconEnabled")   private var seasonalIconEnabled   = true
     @AppStorage("refreshIntervalMinutes") private var refreshInterval      = 30
 
     @StateObject private var premium    = PremiumManager.shared
-    @State private var myAccent:      Color = Color(hex: "73C7FF")
+    @State private var myAccent:      Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
     @State private var myDraft      = ""
     @State private var partnerDraft = ""
+    @State private var showAdvanced = false
 
     private let swatches: [(label: String, hex: String)] = [
-        ("Blue",   "73C7FF"),
+        ("Sage",   "7CB98A"),
+        ("Moss",   "5E8C6A"),
+        ("Gold",   "E9C46A"),
         ("Rose",   "FF99BF"),
-        ("Mint",   "66F2CC"),
-        ("Gold",   "FFD966"),
-        ("Lilac",  "C9A0FF"),
-        ("Coral",  "FF8066"),
+        ("Terra",  "E07A5F"),
+        ("Sky",    "73C7FF"),
     ]
 
     private let refreshOptions: [(label: String, minutes: Int)] = [
@@ -6435,6 +6570,25 @@ struct SettingsView: View {
                             subtitle: animatedSky ? "Live weather background" : "Static gradient background",
                             isOn: $animatedSky
                         )
+                    }
+
+                    // MARK: Advanced — collapsed by default to keep Settings calm
+                    collapsibleSection("ADVANCED", icon: "gearshape.2.fill",
+                                        isExpanded: $showAdvanced) {
+                        settingsToggleCard(
+                            icon: "leaf",
+                            iconColor: myAccent,
+                            title: "Seasonal Icon",
+                            subtitle: seasonalIconEnabled ? "App icon changes with the season" : "Always use the default icon",
+                            isOn: $seasonalIconEnabled
+                        )
+                        .onChange(of: seasonalIconEnabled) { enabled in
+                            if enabled {
+                                SeasonalIconManager.syncIfNeeded()
+                            } else {
+                                SeasonalIconManager.resetToDefault()
+                            }
+                        }
 
                         settingsToggleCard(
                             icon: "apps.iphone.badge.plus",
@@ -6494,13 +6648,12 @@ struct SettingsView: View {
                         }
                         .padding(14)
                         .background(.ultraThinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .stroke(Color.white.opacity(0.12), lineWidth: 1))
-                    }
 
-                    // MARK: Weather Source
-                    VStack(spacing: 10) {
+                        // MARK: Weather Source
+                        VStack(spacing: 10) {
                         settingsSectionLabel("WEATHER SOURCE", icon: "antenna.radiowaves.left.and.right")
                             .padding(.horizontal, 4)
 
@@ -6547,14 +6700,14 @@ struct SettingsView: View {
                                     }
                                     .padding(14)
                                     .background(.ultraThinMaterial)
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                         .fill(isSelected ? myAccent.opacity(0.08) : Color.clear))
-                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                         .stroke(isSelected ? myAccent.opacity(0.4) : Color.white.opacity(0.12), lineWidth: 1))
                                     .shadow(color: isSelected ? myAccent.opacity(0.15) : .clear, radius: 12, y: 4)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressableCard())
                                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isSelected)
                             }
                         }
@@ -6577,11 +6730,11 @@ struct SettingsView: View {
                             HStack(spacing: 14) {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(Color(red: 0.45, green: 0.78, blue: 1.0).opacity(0.14))
+                                        .fill(myAccent.opacity(0.14))
                                         .frame(width: 36, height: 36)
                                     Image(systemName: "rectangle.3.group.fill")
                                         .font(.system(size: 15))
-                                        .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
+                                        .foregroundColor(myAccent)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Customize Cards")
@@ -6602,7 +6755,8 @@ struct SettingsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .stroke(Color.white.opacity(0.08), lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableCard())
+                    }
                     }
 
                     // MARK: Notifications
@@ -6649,11 +6803,11 @@ struct SettingsView: View {
                                     appRow(icon: "creditcard.fill", iconColor: Color(red: 0.65, green: 0.35, blue: 1.0),
                                            title: "Manage Subscription", chevron: true)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressableCard())
                             }
                             .background(.ultraThinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.25), lineWidth: 1))
                         }
                     }
@@ -6673,7 +6827,7 @@ struct SettingsView: View {
                                 appRow(icon: "lock.shield.fill", iconColor: myAccent,
                                        title: "Privacy Policy", chevron: true)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableCard())
 
                             Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
 
@@ -6687,7 +6841,7 @@ struct SettingsView: View {
                                 appRow(icon: "star.fill", iconColor: Color(hex: "FFD966"),
                                        title: "Rate OurSky", chevron: false)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableCard())
 
                             Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
 
@@ -6705,7 +6859,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 7.0")
+                                    Text("Version 2.0 build 8.0")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
@@ -6721,18 +6875,18 @@ struct SettingsView: View {
                             .padding(14)
                         }
                         .background(.ultraThinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .stroke(Color.white.opacity(0.12), lineWidth: 1))
                     }
                 }
                 .padding(16)
-                .padding(.bottom, 40)
+                .padding(.bottom, 110)
             }
             .navigationTitle("Settings")
             .background(
                 LinearGradient(
-                    colors: [Color(red: 0.06, green: 0.07, blue: 0.16), Color(red: 0.04, green: 0.04, blue: 0.10)],
+                    colors: [Color.appBG, Color.appBGDeep],
                     startPoint: .top, endPoint: .bottom
                 ).ignoresSafeArea()
             )
@@ -6881,8 +7035,8 @@ struct SettingsView: View {
         }
         .padding(14)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
@@ -6892,9 +7046,50 @@ struct SettingsView: View {
         content()
             .padding(16)
             .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    /// Collapsible section — a tappable header that expands/collapses its content.
+    /// Keeps rarely-used settings tucked away so the page feels calm.
+    @ViewBuilder
+    private func collapsibleSection<Content: View>(
+        _ title: String, icon: String, isExpanded: Binding<Bool>,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(spacing: 10) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    isExpanded.wrappedValue.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(0.4))
+                    Text(title)
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white.opacity(0.4))
+                        .tracking(1)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(0.35))
+                        .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded.wrappedValue {
+                content()
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
     }
 
     /// Section label inside a glass card
@@ -6989,24 +7184,38 @@ struct NotificationSettingsSection: View {
     @AppStorage("sameWeatherEnabled")   private var sameWeatherEnabled   = true
     @AppStorage("morningReportHour")    private var morningReportHour    = 8
     @State private var showTimePicker = false
+    @State private var expanded = false
 
     private let hours = Array(4...11) // 4am to 11am
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "bell.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white.opacity(0.4))
-                Text("NOTIFICATIONS")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
-                    .tracking(1)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "bell.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(0.4))
+                    Text("NOTIFICATIONS")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white.opacity(0.4))
+                        .tracking(1)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(0.35))
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .padding(.bottom, 12)
+            .buttonStyle(.plain)
 
+            if expanded {
             // Morning report toggle + time picker
             VStack(spacing: 0) {
                 HStack(spacing: 16) {
@@ -7091,8 +7300,8 @@ struct NotificationSettingsSection: View {
                 }
             }
             .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1))
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: morningReportEnabled)
 
@@ -7121,9 +7330,10 @@ struct NotificationSettingsSection: View {
             }
             .padding(14)
             .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1))
+            }
         }
     }
 }
@@ -7380,9 +7590,9 @@ struct PairCodeSection: View {
             }
             .padding(14)
             .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(
                         service.isLinked      ? Color.green.opacity(0.35)  :
                         service.isPendingLink ? Color.orange.opacity(0.35) :
@@ -7409,9 +7619,9 @@ struct SearchView: View {
     @FocusState private var focused:    Bool
     @AppStorage("myName")              private var myName            = "Me"
     @AppStorage("partnerName")         private var partnerName       = "Them"
-    @AppStorage("myAccentColorHex")    private var myAccentHex       = "73C7FF"
+    @AppStorage("myAccentColorHex")    private var myAccentHex       = "7CB98A"
     @AppStorage("partnerAccentHex")    private var partnerAccentHex  = "FF99BF"
-    @State private var myAccent: Color = Color(hex: "73C7FF")
+    @State private var myAccent: Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     var body: some View {
@@ -7576,7 +7786,7 @@ struct SearchView: View {
                     colors: [
                         getSkyColor(for: weatherService.myWeather?.current.weather.first?.icon ?? "01d", isTop: true),
                         getSkyColor(for: weatherService.myWeather?.current.weather.first?.icon ?? "01d", isTop: false),
-                        Color(red: 0.06, green: 0.07, blue: 0.14)
+                        Color.appBG
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
@@ -7701,9 +7911,9 @@ struct CityActionSheet: View {
     let onSet:()->Void
     @AppStorage("myName")           private var myName           = "Me"
     @AppStorage("partnerName")      private var partnerName      = "Them"
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
-    @State private var myAccent: Color = Color(hex: "73C7FF")
+    @State private var myAccent: Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     var body: some View {
@@ -7863,9 +8073,9 @@ struct CityActionSheet: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
             .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(
                         LinearGradient(
                             colors: [accent.opacity(0.4), accent.opacity(0.1)],
@@ -8200,7 +8410,7 @@ struct OnboardingView: View {
 
     @AppStorage("myName")           private var myName           = "Me"
     @AppStorage("partnerName")      private var partnerName      = "Them"
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
 
     @State private var step      = 0
@@ -8454,7 +8664,7 @@ struct OBWelcomeScreen: View {
                     LinearGradient(colors: [myColor.opacity(0.85), herColor.opacity(0.75)],
                                    startPoint: .leading, endPoint: .trailing)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: myColor.opacity(0.45), radius: 26, y: 8)
             }
             .padding(.horizontal, 32)
@@ -8565,7 +8775,7 @@ struct OBFeatureCarousel: View {
                 .foregroundColor(.white.opacity(0.95))
                 .frame(maxWidth: .infinity).frame(height: 58)
                 .background(LinearGradient(colors: [myColor, herColor], startPoint: .leading, endPoint: .trailing))
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: myColor.opacity(0.38), radius: 22, y: 7)
             }
             .padding(.horizontal, 28).padding(.bottom, 100)
@@ -8666,8 +8876,8 @@ struct OBInfoStep: View {
     private var accentHex: String { isMe ? myAccentHex : partnerAccentHex }
     private var accent:    Color  { Color(hex: accentHex) }
     private let swatches = [
-        ("73C7FF","Blue"),("FF99BF","Rose"),("C9A0FF","Lilac"),
-        ("66F2CC","Mint"),("FFD966","Gold"),("FF8066","Coral"),
+        ("7CB98A","Sage"),("5E8C6A","Moss"),("E9C46A","Gold"),
+        ("FF99BF","Rose"),("E07A5F","Terra"),("73C7FF","Sky"),
     ]
     private var initials: String {
         nameDraft.trimmingCharacters(in: .whitespaces)
@@ -8754,8 +8964,8 @@ struct OBInfoStep: View {
                     }
                     .padding(.horizontal, 18).padding(.vertical, 15)
                     .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(nameDraft.isEmpty ? Color.white.opacity(0.08) : accent.opacity(0.6), lineWidth: 1.5))
                     .animation(.easeInOut(duration: 0.22), value: nameDraft.isEmpty)
 
@@ -8800,8 +9010,8 @@ struct OBInfoStep: View {
                         }
                     }
                     .padding(18).background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(Color.white.opacity(0.07), lineWidth: 1))
 
                     Spacer().frame(height: 6)
@@ -8826,7 +9036,7 @@ struct OBInfoStep: View {
                         }
                     }) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .fill(LinearGradient(colors: [accent, accent.opacity(0.72)],
                                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .shadow(color: accent.opacity(0.48), radius: 20, y: 7)
@@ -8981,8 +9191,8 @@ struct OBPairCodeStep: View {
                     }
                     .frame(maxWidth: .infinity).padding(24)
                     .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(LinearGradient(
                             colors: [myColor.opacity(0.55), herColor.opacity(0.2)],
                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5))
@@ -9064,14 +9274,14 @@ struct OBPairCodeStep: View {
                     .foregroundColor(pls.isLinked ? .black : .white.opacity(0.8))
                     .frame(maxWidth: .infinity).frame(height: 58)
                     .background(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .fill(pls.isLinked
                                   ? LinearGradient(colors: [myColor, Color(hex: "66F2CC")],
                                                    startPoint: .leading, endPoint: .trailing)
                                   : LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.07)],
                                                    startPoint: .leading, endPoint: .trailing))
                     )
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(Color.white.opacity(pls.isLinked ? 0 : 0.11), lineWidth: 1))
                     .shadow(color: pls.isLinked ? myColor.opacity(0.45) : .clear, radius: 20, y: 6)
                 }
@@ -9194,8 +9404,8 @@ struct OBPermissionsStep: View {
                 .foregroundColor(.white.opacity(0.85))
                 .frame(maxWidth: .infinity).frame(height: 58)
                 .background(Color.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(Color.white.opacity(0.11), lineWidth: 1))
             }
             .padding(.horizontal, 28).padding(.bottom, 100)
@@ -9256,8 +9466,8 @@ struct OBPermissionsStep: View {
             }
         }
         .padding(18).background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(granted ? color.opacity(0.4) : Color.white.opacity(0.07), lineWidth: 1))
         .animation(.spring(response: 0.35), value: granted)
     }
@@ -9406,7 +9616,7 @@ struct OBReadyScreen: View {
                 .foregroundColor(.black)
                 .frame(maxWidth: .infinity).frame(height: 58)
                 .background(LinearGradient(colors: [myColor, herColor], startPoint: .leading, endPoint: .trailing))
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: myColor.opacity(0.5), radius: 26, y: 9)
             }
             .padding(.horizontal, 32)
@@ -9988,8 +10198,8 @@ struct MoonPhaseCard: View {
         }
         .padding(20)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(moonColor.opacity(isFullMoon ? 0.4 : 0.15), lineWidth: 1))
         .shadow(color: isFullMoon ? moonColor.opacity(0.2) : .clear, radius: 16)
     }
@@ -10132,15 +10342,41 @@ struct MoonIllustration: View {
                 .frame(width: size, height: size)
                 .clipShape(Circle())
 
-                // Surface texture — subtle craters
-                Circle()
-                    .fill(Color.white.opacity(0.04))
-                    .frame(width: size * 0.22, height: size * 0.22)
-                    .offset(x: size * 0.14, y: -(size * 0.12))
-                Circle()
-                    .fill(Color.white.opacity(0.03))
-                    .frame(width: size * 0.14, height: size * 0.14)
-                    .offset(x: -(size * 0.16), y: size * 0.10)
+                // Surface — maria, craters, and rim shading, clipped to the disc
+                ZStack {
+                    // Maria (the dark "seas")
+                    Ellipse()
+                        .fill(Color.black.opacity(0.11))
+                        .frame(width: size * 0.36, height: size * 0.26)
+                        .rotationEffect(.degrees(-18))
+                        .offset(x: size * 0.10, y: -(size * 0.14))
+                    Ellipse()
+                        .fill(Color.black.opacity(0.09))
+                        .frame(width: size * 0.28, height: size * 0.20)
+                        .rotationEffect(.degrees(14))
+                        .offset(x: -(size * 0.13), y: size * 0.05)
+                    // Craters
+                    Circle()
+                        .fill(Color.black.opacity(0.10))
+                        .frame(width: size * 0.11, height: size * 0.11)
+                        .offset(x: size * 0.20, y: size * 0.19)
+                    Circle()
+                        .fill(Color.black.opacity(0.07))
+                        .frame(width: size * 0.075, height: size * 0.075)
+                        .offset(x: -(size * 0.06), y: -(size * 0.25))
+                    Circle()
+                        .fill(Color.black.opacity(0.06))
+                        .frame(width: size * 0.055, height: size * 0.055)
+                        .offset(x: -(size * 0.24), y: -(size * 0.06))
+                    // Rim shading — gives the disc spherical depth
+                    Circle()
+                        .fill(RadialGradient(
+                            colors: [.clear, .clear, Color.black.opacity(0.30)],
+                            center: UnitPoint(x: 0.40, y: 0.40),
+                            startRadius: 0, endRadius: size * 0.66))
+                }
+                .frame(width: size, height: size)
+                .clipShape(Circle())
             }
         }
         .frame(width: size, height: size)
@@ -10811,9 +11047,9 @@ struct NextHourBanner: View {
     let myCity:       String
     let herCity:      String
     let partnerName:  String
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
-    @State private var myAccent: Color = Color(hex: "73C7FF")
+    @State private var myAccent: Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
     // Analyse a minute array → smart message
@@ -10950,7 +11186,7 @@ struct DistancePill: View {
     let label: String
     let onTap: () -> Void
     @State private var pulse = false
-    @AppStorage("myAccentColorHex") private var myAccentHex      = "73C7FF"
+    @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
     private var heartColor: Color {
         // Blend the two accent colors for the connecting heartbeat
@@ -10994,8 +11230,8 @@ struct DistancePill: View {
 // MARK: - SKELETON LOADING
 struct LocatingCard: View {
     @State private var pulse = false
-    @AppStorage("myAccentColorHex") private var myAccentHex = "73C7FF"
-    @State private var myAccent: Color = Color(hex: "73C7FF")
+    @AppStorage("myAccentColorHex") private var myAccentHex = "7CB98A"
+    @State private var myAccent: Color = Color(hex: "7CB98A")
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "location.fill")
@@ -11019,8 +11255,8 @@ struct LocatingCard: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 36)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(myAccent.opacity(0.15), lineWidth: 1))
         .onAppear { myAccent = Color(hex: myAccentHex) }
         .onChange(of: myAccentHex) { myAccent = Color(hex: $0) }
@@ -11070,8 +11306,8 @@ struct NoPartnerCityCard: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 36)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(partnerAccent.opacity(0.15), lineWidth: 1))
         .onAppear { partnerAccent = Color(hex: partnerAccentHex) }
         .onChange(of: partnerAccentHex) { partnerAccent = Color(hex: $0) }
@@ -11514,8 +11750,28 @@ struct CloudDrawing: Shape {
     }
 }
 
-func getAQIColor(_ a:Int)->Color { switch a { case 1: return .green; case 2: return Color(red:0.6,green:0.9,blue:0.2); case 3: return .yellow; case 4: return .orange; case 5: return .red; default: return .gray } }
-func getAQIText(_ a:Int)->String { switch a { case 1: return "Good"; case 2: return "Fair"; case 3: return "Moderate"; case 4: return "Poor"; case 5: return "Very Poor"; default: return "—" } }
+// MARK: - US AQI (0–500) — same scale IQAir / AirNow use
+let aqiColors: [Color] = [
+    Color(red: 0.30, green: 0.78, blue: 0.47),  // Good
+    Color(red: 0.98, green: 0.80, blue: 0.25),  // Moderate
+    Color(red: 1.00, green: 0.60, blue: 0.20),  // Unhealthy for Sensitive Groups
+    Color(red: 0.95, green: 0.30, blue: 0.28),  // Unhealthy
+    Color(red: 0.65, green: 0.35, blue: 0.85),  // Very Unhealthy
+    Color(red: 0.65, green: 0.15, blue: 0.25),  // Hazardous
+]
+func aqiCategory(_ v: Int) -> Int {
+    switch v { case ..<51: return 0; case ..<101: return 1; case ..<151: return 2
+    case ..<201: return 3; case ..<301: return 4; default: return 5 }
+}
+func getAQIColor(_ v: Int) -> Color { aqiColors[aqiCategory(v)] }
+func getAQIText(_ v: Int) -> String {
+    ["Good","Moderate","Unhealthy for Sensitive Groups","Unhealthy","Very Unhealthy","Hazardous"][aqiCategory(v)]
+}
+func getAQIShort(_ v: Int) -> String {
+    ["Good","Moderate","USG","Unhealthy","V.Unhealthy","Hazard"][aqiCategory(v)]
+}
+// Gauge fill fraction — 300 is the top of the "meaningful" range; hazardous saturates.
+func aqiFrac(_ v: Int) -> Double { min(1.0, max(0.0, Double(v) / 300.0)) }
 func getShortDay(from unix:TimeInterval,offset:Int)->String { Fmt.shortDay(unix: unix, tz: offset) }
 func moonPhaseIconName(_ phase: Double) -> String {
     switch phase {
@@ -11528,6 +11784,11 @@ func moonPhaseIconName(_ phase: Double) -> String {
     case 0.72..<0.78:        return "moonphase.last.quarter"
     default:                 return "moonphase.waning.crescent"
     }
+}
+// Reports the scroll container's top edge so the Living Sky can parallax on scroll.
+struct SkyScrollKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 func sendText(message:String) { if let url=URL(string:"sms:&body=\(message.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "")") { UIApplication.shared.open(url) } }
 func shiftedDate(unix:TimeInterval,offset:Int)->Date { Date(timeIntervalSince1970:unix+Double(offset)-Double(TimeZone.current.secondsFromGMT())) }

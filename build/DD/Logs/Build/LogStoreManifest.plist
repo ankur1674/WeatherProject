@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>logFormatVersion</key>
+	<integer>12</integer>
+	<key>logs</key>
+	<dict>
+		<key>7EA4C206-D24B-4943-A69F-4CB3185CE8C3</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>7EA4C206-D24B-4943-A69F-4CB3185CE8C3.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>W</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>62</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>LDWeather project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>LDWeather</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project LDWeather with scheme LDWeather and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>805681652.57600403</real>
+			<key>timeStoppedRecording</key>
+			<real>805681864.52584195</real>
+			<key>title</key>
+			<string>Building project LDWeather with scheme LDWeather and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>7EA4C206-D24B-4943-A69F-4CB3185CE8C3</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

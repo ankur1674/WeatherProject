@@ -1,0 +1,149 @@
+{
+  "" : {
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeather-primary.dia",
+    "emit-module-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeather-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeather-primary-emit-module.dia",
+    "pch" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeather-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeather-primary.swiftdeps"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/AIService.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/AIService~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/CardLayoutManager.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/CardLayoutManager~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/ContentView.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/ContentView~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/LDWeatherApp.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LDWeatherApp~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/LivingSkyView.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/LivingSkyView~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/PartnerLocationService.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PartnerLocationService~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/PaywallView.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PaywallView~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/PremiumManager.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PremiumManager~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/PreviewTest.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/PreviewTest~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/SeasonalIconManager.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SeasonalIconManager~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/SharedWeatherAttributes.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/SharedWeatherAttributes~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/WeatherScene.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherScene~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/LDWeather/WeatherService.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/WeatherService~partial.swiftmodule"
+  },
+  "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "const-values" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftconstvalues",
+    "dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.d",
+    "diagnostics" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.dia",
+    "index-unit-output-path" : "/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "swift-dependencies" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftdeps",
+    "swiftmodule" : "/Users/ankurdeshpande/Documents/Xcode/LDWeather/build/DD/Build/Intermediates.noindex/LDWeather.build/Debug-iphonesimulator/LDWeather.build/Objects-normal/arm64/GeneratedAssetSymbols~partial.swiftmodule"
+  }
+}
