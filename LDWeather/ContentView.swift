@@ -7094,14 +7094,28 @@ struct SettingsView: View {
 
     /// Section label inside a glass card
     private func settingsSectionLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(.white.opacity(0.4))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(LinearGradient(
+                    gradient: Gradient(colors: [
+                        Color(red: 0.15, green: 0.55, blue: 0.95),
+                        Color(red: 0.90, green: 0.45, blue: 0.75)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
             Text(title)
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundColor(.white.opacity(0.4))
-                .tracking(1)
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .foregroundStyle(LinearGradient(
+                    gradient: Gradient(colors: [
+                        Color(red: 0.15, green: 0.55, blue: 0.95),
+                        Color(red: 0.90, green: 0.45, blue: 0.75)
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+                .tracking(0.5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 12)
@@ -8499,7 +8513,15 @@ struct OBBackground: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.03, green: 0.03, blue: 0.10).ignoresSafeArea()
+            // Vibrant sky gradient instead of dark navy
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color(red: 0.15, green: 0.55, blue: 0.95),  // Bright sky blue
+                    Color(red: 0.90, green: 0.45, blue: 0.75)   // Sunset pink
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ).ignoresSafeArea()
 
             TimelineView(.animation(minimumInterval: 1/30, paused: scenePhase != .active)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
