@@ -1340,7 +1340,7 @@ struct DashboardView: View {
     var distanceLabel: String {
         guard let a = weatherService.myWeather, let b = weatherService.herWeather else { return "··· km" }
         let km = haversineKm(lat1: a.lat, lon1: a.lon, lat2: b.lat, lon2: b.lon)
-        return useImperial ? "\(Int(Double(km) * 0.621371)) mi apart" : "\(Int(km)) km apart"
+        return useImperial ? "\(Int(Double(km) * 0.621371)) mi\napart" : "\(Int(km)) km\napart"
     }
 
     func formatWind(_ s: Double) -> String { useImperial ? "\(Int(s * 0.621371)) mph" : "\(Int(s)) km/h" }
@@ -11383,6 +11383,8 @@ struct DistancePill: View {
             Text(label)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .fixedSize()
 
             Image(systemName: "arrow.left.arrow.right")
                 .font(.system(size: 10, weight: .bold))
