@@ -1,0 +1,10 @@
+[
+  {"shot": "01_dashboard.png", "eyebrow": "FOR LOVE ACROSS MILES", "line1": "Two skies.", "line2": "One home.", "accent": [124, 185, 138], "out": "01_two_skies.png"},
+  {"shot": "02_hourly.png", "eyebrow": "HOUR BY HOUR, TOGETHER", "line1": "Your day,", "line2": "their night.", "accent": [115, 199, 255], "out": "02_your_day.png"},
+  {"shot": "05_air.png", "eyebrow": "ONE MOON BETWEEN YOU", "line1": "Same moon,", "line2": "different cities.", "accent": [204, 178, 255], "out": "03_same_moon.png"},
+  {"shot": "07_squares.png", "eyebrow": "EVERY DETAIL, SIDE BY SIDE", "line1": "The little", "line2": "things.", "accent": [102, 242, 204], "out": "04_little_things.png"},
+  {"shot": "08_aqi.png", "eyebrow": "TAP ANY CARD TO GO DEEPER", "line1": "Depth,", "line2": "on demand.", "accent": [232, 200, 122], "out": "05_depth.png"},
+  {"shot": "10_wind.png", "eyebrow": "FORECASTS, FACE TO FACE", "line1": "Two cities,", "line2": "one view.", "accent": [115, 199, 255], "out": "06_two_cities.png"},
+  {"shot": "04_reunion.png", "eyebrow": "WHEN THE MILES REACH ZERO", "line1": "Under the", "line2": "same sky.", "accent": [255, 153, 191], "out": "07_same_sky.png"},
+  {"shot": "06_sky.png", "eyebrow": "THE DAILY ALMANAC, FOR TWO", "line1": "Golden hour,", "line2": "blue hour.", "accent": [255, 219, 140], "out": "08_golden_hour.png"}
+]

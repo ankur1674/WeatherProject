@@ -11,6 +11,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Self.migrateThemeIfNeeded()
         application.registerForRemoteNotifications()
+        WatchSync.shared.activate()
         // iOS relaunches a terminated app with this key when a significant location change fires.
         // Re-arm monitoring so the pending update is delivered to didUpdateLocations.
         if launchOptions?[.location] != nil {
@@ -32,14 +33,19 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         ud.set(true, forKey: "didMigrateEarthyTheme")
     }
 
-    // Called when CloudKit fires a silent push (content-available: 1) after partner updates location
+    // Called when CloudKit fires a silent push (content-available: 1) after partner updates location.
+    // Runs in the background too — fetch fresh weather so the Live Activity / widgets
+    // update even while the app is suspended, then complete within the ~30s budget.
     func application(
         _ application: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
         NotificationCenter.default.post(name: .partnerLocationUpdated, object: nil)
-        completionHandler(.newData)
+        Task { @MainActor in
+            await weatherService.fetchAllData()
+            completionHandler(.newData)
+        }
     }
 }
 

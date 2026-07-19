@@ -495,7 +495,7 @@ class WeatherService: ObservableObject {
             .map { $0 == .denied || $0 == .restricted }
             .assign(to: &$locationDenied)
 
-        registerBackgroundRefresh()
+        WeatherService.registerBackgroundRefreshIfNeeded(target: self)
         scheduleBackgroundRefresh()
 
         // Re-fetch partner location whenever a CloudKit silent push arrives
@@ -715,6 +715,10 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(myWeatherSource,  forKey: "myWeatherSource")
                 sharedDefaults.set(herWeatherSource, forKey: "herWeatherSource")
                 WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
+                // Keep the Apple Watch complication's inputs fresh
+                WatchSync.shared.push(myLat: myLat, myLon: myLon,
+                                      herLat: herLat, herLon: herLon,
+                                      myCity: myCity, herCity: herCity)
             }
             isFetching = false
         } catch {
@@ -999,13 +1003,20 @@ class WeatherService: ObservableObject {
             let myHex       = ud.string(forKey: "myAccentColorHex")  ?? "7CB98A"
             let herHex      = ud.string(forKey: "partnerAccentHex")  ?? "FF99BF"
 
+            // Convert to the app's display unit here — the Live Activity renders these
+            // ints verbatim, so sending raw °C while the app shows °F left them out of sync.
+            let useImperial = ud.bool(forKey: "useFahrenheit")
+            func disp(_ c: Double) -> Int {
+                useImperial ? Int((c * 9 / 5 + 32).rounded()) : Int(c.rounded())
+            }
+
             let attributes  = SharedWeatherAttributes(myCity: myCity, herCity: herCity)
             let dist        = haversineKm(lat1: myLat, lon1: myLon, lat2: herLat, lon2: herLon)
             let state       = SharedWeatherAttributes.ContentState(
-                myTemp:       Int(myW.current.temp.rounded()),
-                herTemp:      Int(herW.current.temp.rounded()),
-                myFeelsLike:  Int(myW.current.feels_like.rounded()),
-                herFeelsLike: Int(herW.current.feels_like.rounded()),
+                myTemp:       disp(myW.current.temp),
+                herTemp:      disp(herW.current.temp),
+                myFeelsLike:  disp(myW.current.feels_like),
+                herFeelsLike: disp(herW.current.feels_like),
                 myIcon:       getWeatherIcon(for: myW.current.weather.first?.icon  ?? "01d"),
                 herIcon:      getWeatherIcon(for: herW.current.weather.first?.icon ?? "01d"),
                 myIconCode:   myW.current.weather.first?.icon  ?? "01d",
@@ -1020,7 +1031,11 @@ class WeatherService: ObservableObject {
                 myName:       myName,
                 herName:      herName
             )
-            let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600))
+            // Stale after the next expected refresh (+15 min grace), so iOS can dim
+            // genuinely outdated content instead of presenting it as current.
+            let interval = ud.object(forKey: "refreshIntervalMinutes") as? Int ?? 30
+            let staleAfter = TimeInterval(max(3600, interval * 60 + 900))
+            let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(staleAfter))
             Task {
                 // Update existing activity if one is running
                 if let existing = Activity<SharedWeatherAttributes>.activities.first {
@@ -1180,8 +1195,49 @@ class WeatherService: ObservableObject {
         recentSearches = searches
         UserDefaults.standard.set(searches, forKey: "recentSearches")
     }    
-    func registerBackgroundRefresh() {}
-    func scheduleBackgroundRefresh() {}
+    // MARK: Background refresh
+    // Submits a BGAppRefreshTask so the Live Activity / widget keep updating while
+    // the app is suspended (e.g. overnight on the Lock Screen). The task handler is
+    // registered in AppDelegate; each run fetches fresh weather (which also updates
+    // the Live Activity and reloads widget timelines) and chains the next request.
+    static let refreshTaskID = "com.ankur.LDWeather.refresh"
+
+    func scheduleBackgroundRefresh() {
+        let minutes = UserDefaults.standard.object(forKey: "refreshIntervalMinutes") as? Int ?? 30
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskID)
+        guard minutes > 0 else { return }   // 0 = user chose "Off"
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: TimeInterval(minutes * 60))
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    // One-time BGTask registration. Registration must precede any submit() and must
+    // happen before app launch finishes — the first WeatherService is created as an
+    // AppDelegate stored property (during launch), so registering from init satisfies
+    // both. The handler targets whichever instance registered most recently.
+    private static weak var bgRefreshTarget: WeatherService?
+    private static var bgRefreshRegistered = false
+
+    static func registerBackgroundRefreshIfNeeded(target: WeatherService) {
+        bgRefreshTarget = target
+        guard !bgRefreshRegistered else { return }
+        bgRefreshRegistered = true
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskID, using: nil) { task in
+            guard let refresh = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false); return
+            }
+            let work = Task { @MainActor in
+                guard let service = WeatherService.bgRefreshTarget else { return }
+                service.scheduleBackgroundRefresh()   // chain the next run first
+                await service.fetchAllData()
+            }
+            refresh.expirationHandler = { work.cancel() }
+            Task {
+                _ = await work.result
+                refresh.setTaskCompleted(success: !work.isCancelled)
+            }
+        }
+    }
 }
 
 // MARK: - LOCATION MANAGER
