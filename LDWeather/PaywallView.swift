@@ -8,9 +8,50 @@ struct PaywallView: View {
     @StateObject private var premium = PremiumManager.shared
     @State private var selectedID    = PremiumManager.annualID
     @State private var appeared      = false
+    // Whether this user can still use the intro trial (one per subscription group,
+    // ever). Defaults false so we never advertise a trial a returning user won't get.
+    @State private var trialEligible = false
 
     private var selectedProduct: Product? {
         premium.products.first { $0.id == selectedID } ?? premium.products.first
+    }
+
+    // Free-trial info read straight from StoreKit, so it's correct whether the offer
+    // comes from the local config or App Store Connect (and hidden if there's none).
+    private func trialPeriod(for product: Product?) -> (value: Int, unit: String)? {
+        guard trialEligible,
+              let offer = product?.subscription?.introductoryOffer,
+              offer.paymentMode == .freeTrial else { return nil }
+        let base: String
+        switch offer.period.unit {
+        case .day:   base = "day"
+        case .week:  base = "week"
+        case .month: base = "month"
+        case .year:  base = "year"
+        @unknown default: base = "day"
+        }
+        return (offer.period.value, base)
+    }
+
+    // "Start 3-Day Free Trial" when eligible, else "Start Premium"
+    private var ctaTitle: String {
+        guard let t = trialPeriod(for: selectedProduct) else { return "Start Premium" }
+        return "Start \(t.value)-\(t.unit.capitalized) Free Trial"
+    }
+
+    // Intro offers are one-per-subscription-group per user, so any product in the
+    // group answers eligibility for all of them.
+    private func checkTrialEligibility() async {
+        guard let sub = premium.products.first?.subscription else { return }
+        trialEligible = await sub.isEligibleForIntroOffer
+    }
+
+    // "3 days free, then $35.99 / year"
+    private func trialSubtitle(for product: Product) -> String? {
+        guard let t = trialPeriod(for: product) else { return nil }
+        let period = product.id == PremiumManager.annualID ? "year" : "month"
+        let plural = t.value == 1 ? t.unit : "\(t.unit)s"
+        return "\(t.value) \(plural) free, then \(product.displayPrice) / \(period)"
     }
 
     var body: some View {
@@ -39,7 +80,13 @@ struct PaywallView: View {
                 Task { await premium.loadProducts() }
             }
         }
-        .task { await premium.refreshPremiumStatus() }
+        .task {
+            await premium.refreshPremiumStatus()
+            await checkTrialEligibility()
+        }
+        .onChange(of: premium.products.count) { _ in
+            Task { await checkTrialEligibility() }
+        }
         .onChange(of: premium.isPremium) { unlocked in
             if unlocked { dismiss() }
         }
@@ -131,13 +178,16 @@ struct PaywallView: View {
 
     private var featuresSection: some View {
         VStack(spacing: 14) {
-            featureRow(
-                icon: "link.circle.fill",
-                color: Color(red: 0.45, green: 0.78, blue: 1.0),
-                title: "Partner Sync",
-                subtitle: "Real-time location sharing with your person"
-            )
-            Divider().background(Color.white.opacity(0.07))
+            // Partner Sync is only advertised when the feature is enabled in the app.
+            if FeatureFlags.partnerLocationSharing {
+                featureRow(
+                    icon: "link.circle.fill",
+                    color: Color(red: 0.45, green: 0.78, blue: 1.0),
+                    title: "Partner Sync",
+                    subtitle: "Real-time location sharing with your person"
+                )
+                Divider().background(Color.white.opacity(0.07))
+            }
             featureRow(
                 icon: "brain.head.profile",
                 color: premiumPurple,
@@ -230,6 +280,11 @@ struct PaywallView: View {
                     Text("\(product.displayPrice)\(isAnnual ? " / year" : " / month")")
                         .font(.system(size: 13, design: .rounded))
                         .foregroundColor(.white.opacity(0.45))
+                    if let trial = trialPeriod(for: product) {
+                        Text("\(trial.value)-\(trial.unit) free trial")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(premiumBlue)
+                    }
                 }
 
                 Spacer()
@@ -280,7 +335,7 @@ struct PaywallView: View {
                 if premium.isPurchasing {
                     ProgressView().tint(.white)
                 } else {
-                    Text("Start Premium")
+                    Text(ctaTitle)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                 }
@@ -303,11 +358,19 @@ struct PaywallView: View {
                     .foregroundColor(.white.opacity(0.35))
                     .underline()
             }
-            Text("Subscription renews automatically. Cancel anytime in Settings → Apple ID.")
+            Text(legalCopy)
                 .font(.system(size: 11, design: .rounded))
                 .foregroundColor(.white.opacity(0.2))
                 .multilineTextAlignment(.center)
         }
+    }
+
+    // Legal copy adapts to whether the selected plan starts with a free trial.
+    private var legalCopy: String {
+        if let p = selectedProduct, let s = trialSubtitle(for: p) {
+            return "\(s). Renews automatically until cancelled. Cancel anytime in Settings → Apple ID."
+        }
+        return "Subscription renews automatically. Cancel anytime in Settings → Apple ID."
     }
 
     // MARK: Colors

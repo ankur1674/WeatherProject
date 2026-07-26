@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Compose luxury App Store marketing frames around raw simulator screenshots.
 
-Output: 1320x2868 PNG (6.9" App Store size), one per shot spec.
+Output: 1284x2778 PNG (6.7" App Store size), one per shot spec.
 """
 import math
 import random
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-W, H = 1320, 2868
+W, H = 1284, 2778
 RAW = "raw"
 OUT = "final"
 

@@ -8,8 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		0F9C2EAC05A52CF0866627CE /* LDWeatherWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F73869F176A3C15713FC4D6 /* LDWeatherWatchWidgets.swift */; };
-		1230B33A1EF4F3B84A440E00 /* .app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 2C556D168BDAA41A982924B8 /* .app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		304E0965043DEE867E4AD756 /* .appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE9906A6131506CD88514ACE /* .appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1230B33A1EF4F3B84A440E00 /* LDWeatherWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 2C556D168BDAA41A982924B8 /* LDWeatherWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		304E0965043DEE867E4AD756 /* LDWeatherWatchWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3B455CD344163F6C88A1226D /* LDWeatherWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CBAB6E74E9A648911A8727D /* LDWeatherWatchApp.swift */; };
 		92610A172F515026006653D0 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92610A162F515026006653D0 /* WidgetKit.framework */; };
 		92610A192F515026006653D0 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92610A182F515026006653D0 /* SwiftUI.framework */; };
@@ -63,7 +63,7 @@
 			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
 			dstSubfolderSpec = 16;
 			files = (
-				1230B33A1EF4F3B84A440E00 /* .app in Embed Watch Content */,
+				1230B33A1EF4F3B84A440E00 /* LDWeatherWatch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -74,7 +74,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				304E0965043DEE867E4AD756 /* .appex in Embed Foundation Extensions */,
+				304E0965043DEE867E4AD756 /* LDWeatherWatchWidgetsExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -84,7 +84,7 @@
 /* Begin PBXFileReference section */
 		030B94D3F560ADFA08AF4FE0 /* LDWeatherWatchWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = LDWeatherWatchWidgets.entitlements; sourceTree = "<group>"; };
 		2A296BF3EBD51916D616D170 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		2C556D168BDAA41A982924B8 /* .app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = .app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2C556D168BDAA41A982924B8 /* LDWeatherWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LDWeatherWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		39965B1F74968CEB39BCF533 /* WatchContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchContentView.swift; sourceTree = "<group>"; };
 		5CBAB6E74E9A648911A8727D /* LDWeatherWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LDWeatherWatchApp.swift; sourceTree = "<group>"; };
 		5D65C9272F47624F000AB6F8 /* LDWeather.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LDWeather.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -95,7 +95,7 @@
 		92610A182F515026006653D0 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		928E57E62F65BF8B004BBEAC /* DistanceWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DistanceWidgetExtension.entitlements; sourceTree = "<group>"; };
 		9A766AE88A72908326B83E6D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		CE9906A6131506CD88514ACE /* .appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = .appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LDWeatherWatchWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7EBB5548F040D808DCE978C /* LDWeatherWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = LDWeatherWatch.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -197,8 +197,8 @@
 			children = (
 				5D65C9272F47624F000AB6F8 /* LDWeather.app */,
 				92610A142F515026006653D0 /* DistanceWidgetExtension.appex */,
-				2C556D168BDAA41A982924B8 /* .app */,
-				CE9906A6131506CD88514ACE /* .appex */,
+				2C556D168BDAA41A982924B8 /* LDWeatherWatch.app */,
+				CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -305,7 +305,7 @@
 			);
 			name = LDWeatherWatch;
 			productName = LDWeatherWatch;
-			productReference = 2C556D168BDAA41A982924B8 /* .app */;
+			productReference = 2C556D168BDAA41A982924B8 /* LDWeatherWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 		ABE3165E7BB8E8D7AA81A61C /* LDWeatherWatchWidgetsExtension */ = {
@@ -322,7 +322,7 @@
 			);
 			name = LDWeatherWatchWidgetsExtension;
 			productName = LDWeatherWatchWidgetsExtension;
-			productReference = CE9906A6131506CD88514ACE /* .appex */;
+			productReference = CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -641,7 +641,6 @@
 				CODE_SIGN_ENTITLEMENTS = LDWeather/LDWeather.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8.0;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -660,7 +659,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -683,7 +682,6 @@
 				CODE_SIGN_ENTITLEMENTS = LDWeather/LDWeather.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8.0;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -702,7 +700,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

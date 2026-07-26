@@ -1,16 +1,7 @@
 import WidgetKit
 import SwiftUI
 
-/// MARK: - WIDGET NETWORK MODELS (Immune to decimal crashes)
-struct WidgetWeatherResponse: Codable {
-    let main: WidgetMain
-    let weather: [WidgetWeather]
-    let wind: WidgetWind
-}
-struct WidgetMain: Codable { let temp: Double; let feels_like: Double }
-struct WidgetWeather: Codable { let icon: String }
-struct WidgetWind: Codable { let speed: Double }
-
+/// MARK: - WIDGET NETWORK MODELS
 // Open-Meteo current weather response
 private struct OMWidgetResponse: Codable {
     let current: OMWidgetCurrent
@@ -20,14 +11,6 @@ private struct OMWidgetCurrent: Codable {
     let apparent_temperature: Double
     let wind_speed_10m: Double
     let weather_code: Int
-}
-
-// Forecast endpoint — for rain probability (pop)
-struct WidgetForecastResponse: Codable {
-    let list: [WidgetForecastItem]
-}
-struct WidgetForecastItem: Codable {
-    let pop: Double?
 }
 
 // AQI endpoint — Open-Meteo US AQI (0–500)
@@ -109,12 +92,9 @@ struct WeatherProvider: TimelineProvider {
 
             // 2. Fetch using same source as the main app.
             // WeatherKit cannot run in a widget extension — falls back to OWM.
-            async let myData = mySource == "open_meteo"
-                ? fetchWidgetOpenMeteo(lat: myLat, lon: myLon)
-                : fetchWidgetWeather(lat: myLat,  lon: myLon)
-            async let herData = herSource == "open_meteo"
-                ? fetchWidgetOpenMeteo(lat: herLat, lon: herLon)
-                : fetchWidgetWeather(lat: herLat, lon: herLon)
+            // All weather now comes from keyless Open-Meteo (OpenWeather removed).
+            async let myData  = fetchWidgetOpenMeteo(lat: myLat,  lon: myLon)
+            async let herData = fetchWidgetOpenMeteo(lat: herLat, lon: herLon)
             async let myPopData = fetchWidgetPop(lat: myLat,  lon: myLon)
             async let herPopData = fetchWidgetPop(lat: herLat, lon: herLon)
             async let myAQIData  = fetchWidgetAQI(lat: myLat,  lon: myLon)
@@ -154,21 +134,7 @@ struct WeatherProvider: TimelineProvider {
         }
     }
     
-    // Lightweight Network Engine strictly for the Widget
-    private func fetchWidgetWeather(lat: Double, lon: Double) async -> (temp: Int, feelsLike: Int, wind: Int, icon: String)? {
-        guard let url = URL(string: "https://api.openweathermap.org/data/2.5/weather?lat=\(lat)&lon=\(lon)&units=metric&appid=bf23645eac54adfe68a946cddcbee547"),
-              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-        let cleanData = sanitiseWidgetJSON(data)
-        guard let decoded = try? JSONDecoder().decode(WidgetWeatherResponse.self, from: cleanData) else { return nil }
-        return (
-            Int(decoded.main.temp.rounded()),
-            Int(decoded.main.feels_like.rounded()),
-            Int(decoded.wind.speed.rounded()),
-            decoded.weather.first?.icon ?? "01d"
-        )
-    }
-
-    // Open-Meteo fetch — used when app has open_meteo selected as source
+    // Open-Meteo fetch — the sole weather source for the widget
     private func fetchWidgetOpenMeteo(lat: Double, lon: Double) async -> (temp: Int, feelsLike: Int, wind: Int, icon: String)? {
         var comps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         comps.queryItems = [
@@ -206,13 +172,19 @@ struct WeatherProvider: TimelineProvider {
         }
     }
 
-    // Fix 3: Fetch rain % and AQI from OWM forecast + air_pollution endpoints
+    // Next-hour rain chance via keyless Open-Meteo.
     private func fetchWidgetPop(lat: Double, lon: Double) async -> Int {
-        let urlStr = "https://api.openweathermap.org/data/2.5/forecast?lat=\(lat)&lon=\(lon)&cnt=1&units=metric&appid=bf23645eac54adfe68a946cddcbee547"
-        guard let url = URL(string: urlStr),
+        var comps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        comps.queryItems = [
+            .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
+            .init(name: "hourly", value: "precipitation_probability"), .init(name: "forecast_days", value: "1"),
+        ]
+        struct PopResp: Decodable { struct H: Decodable { let precipitation_probability: [Int?]? }; let hourly: H }
+        guard let url = comps.url,
               let (data, _) = try? await URLSession.shared.data(from: url),
-              let json = try? JSONDecoder().decode(WidgetForecastResponse.self, from: data) else { return 0 }
-        return Int((json.list.first?.pop ?? 0) * 100)
+              let json = try? JSONDecoder().decode(PopResp.self, from: data) else { return 0 }
+        // First upcoming hour with data
+        return json.hourly.precipitation_probability?.compactMap { $0 }.first ?? 0
     }
 
     // US AQI (0–500) via Open-Meteo — matches the main app and IQAir. OpenWeather's
@@ -225,34 +197,6 @@ struct WeatherProvider: TimelineProvider {
         return Int((json.current.us_aqi ?? 0).rounded())
     }
 
-    private let widgetRegexes: [(NSRegularExpression, String)] = {
-        let n = #"-?\d+(?:\.\d+)?"#
-        let patterns: [(String, String)] = [
-            (#""wind_gust"\s*:\s*"# + n, ""),
-            (#""dew_point"\s*:\s*"# + n, ""),
-            (#""pressure"\s*:\s*"# + n, ""),
-            (#""visibility"\s*:\s*"# + n, ""),
-            (#""clouds"\s*:\s*"# + n, ""),
-            (#""sea_level"\s*:\s*"# + n, ""),
-            (#""grnd_level"\s*:\s*"# + n, ""),
-            (#""rain"\s*:\s*\{[^}]*\}"#, ""),
-            (#""snow"\s*:\s*\{[^}]*\}"#, ""),
-            (#",(\s*,)+"#, ","),
-            (#",(\s*[}\]])"#, "$1"),
-            (#"([{\[])\s*,"#, "$1")
-        ]
-        return patterns.compactMap { try? (NSRegularExpression(pattern: $0.0, options: []), $0.1) }
-    }()
-
-    // Strips OWM fields that cause ARM IEEE 754 parse errors
-    private func sanitiseWidgetJSON(_ data: Data) -> Data {
-        guard var s = String(data: data, encoding: .utf8) else { return data }
-        for (regex, template) in widgetRegexes {
-            let range = NSRange(location: 0, length: s.utf16.count)
-            s = regex.stringByReplacingMatches(in: s, options: [], range: range, withTemplate: template)
-        }
-        return s.data(using: .utf8) ?? data
-    }
     // SF Symbol Mapper
     private func getWeatherIcon(for iconCode: String) -> String {
         switch iconCode {

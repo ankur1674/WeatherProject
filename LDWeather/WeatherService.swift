@@ -397,6 +397,8 @@ class WeatherService: ObservableObject {
     @Published var lastGPSUpdate: Date = .distantPast
     @Published var weatherSourceNote: String? = nil
     @Published var isFetching:        Bool    = false
+    // Coordinates of the in-flight/last fetch, to dedupe concurrent same-location refreshes
+    private var lastFetchedCoords: [Double] = []
     @Published var fetchError:        String? = nil
     @Published var myWeatherSource: String = UserDefaults.standard.string(forKey: "myWeatherSource") ?? "open_meteo"
     @Published var herWeatherSource: String = UserDefaults.standard.string(forKey: "herWeatherSource") ?? "open_meteo"
@@ -540,8 +542,6 @@ class WeatherService: ObservableObject {
         isManualLocationSet = false
         locationManager.requestLocation()
     }
-    
-    private let apiKey = "bf23645eac54adfe68a946cddcbee547"
 
     func fetchAllData(skipPartnerFetch: Bool = false) async {
         // Fire CloudKit partner fetch concurrently so weather starts immediately.
@@ -570,10 +570,20 @@ class WeatherService: ObservableObject {
         let lat1 = myLat, lon1 = myLon
         let lat2 = herLat, lon2 = herLon
 
+        // No location yet — return before touching isFetching so the spinner can't
+        // get stuck on (this early-return previously left isFetching = true forever).
+        guard !(lat1 == 0 && lon1 == 0) else { return }
+
+        // Coalesce overlapping refreshes of the SAME coordinates (the foreground /
+        // pull-to-refresh flood). A fetch whose coordinates changed — a city edit or
+        // the partner moving — always goes through, since it carries new data.
+        let coords = [lat1, lon1, lat2, lon2]
+        if isFetching && coords == lastFetchedCoords { return }
+        lastFetchedCoords = coords
+
         isFetching = true
         fetchError = nil
 
-        guard !(lat1 == 0 && lon1 == 0) else { return }
         let herReady = !(lat2 == 0 && lon2 == 0)
 
         // STATE RESOLUTION: proximity when physically together, standard otherwise.
@@ -598,27 +608,21 @@ class WeatherService: ObservableObject {
         }
 
         do {
-            let owmKey  = "bf23645eac54adfe68a946cddcbee547"
             let srcMe   = myWeatherSource
             let srcHer  = herWeatherSource
 
+            // Moon (phase + rise/set) is now computed locally, so no source needs
+            // the OpenWeather key. WeatherKit keeps its native alerts; Open-Meteo has
+            // none. Any legacy "open_weather" preference falls through to Open-Meteo.
             func fetchOne(lat: Double, lon: Double, source: String) async throws -> OneCallResponse {
                 switch source {
                 case "weather_kit":
                     let base = try await WeatherService.staticFetchWeatherKit(lat: lat, lon: lon)
-                    if let owm = try? await WeatherService.staticFetchOneCall(lat: lat, lon: lon, key: owmKey) {
-                        return await WeatherService.mergeOWMData(base: base, owm: owm)
-                    }
-                    return base
-                case "open_meteo":
+                    return WeatherService.injectLocalMoon(into: base, lat: lat, lon: lon)
+                default:
                     let skip = WeatherService.isOutsideHRRR(lat: lat, lon: lon)
                     let base = try await WeatherService.staticFetchOpenMeteo(lat: lat, lon: lon, skipHRRR: skip)
-                    if let owm = try? await WeatherService.staticFetchOneCall(lat: lat, lon: lon, key: owmKey) {
-                        return await WeatherService.mergeOWMData(base: base, owm: owm)
-                    }
-                    return base
-                default:
-                    return try await WeatherService.staticFetchOneCall(lat: lat, lon: lon, key: owmKey)
+                    return WeatherService.injectLocalMoon(into: base, lat: lat, lon: lon)
                 }
             }
 
@@ -847,26 +851,6 @@ class WeatherService: ObservableObject {
         do { return try await wkService.weather(for: location, including: .minute)?.forecast.map { $0 } } catch { return nil }
     }
 
-    private static func staticFetchOneCall(lat: Double, lon: Double, key: String) async throws -> OneCallResponse {
-        let urlString = "https://api.openweathermap.org/data/3.0/onecall?lat=\(lat)&lon=\(lon)&units=metric&exclude=minutely&appid=\(key)"
-        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try lenientDecode(OneCallResponse.self, from: data)
-    }
-
-    private static func staticFetchAQI(lat: Double, lon: Double, key: String) async throws -> AQIResponse {
-        let urlString = "https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=\(lat)&lon=\(lon)&appid=\(key)"
-        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try lenientDecode(AQIResponse.self, from: data)
-    }
-
     // Air quality via Open-Meteo. OpenWeather's CAMS feed routinely over-reads PM2.5
     // by 5–9× vs ground stations (e.g. 334 vs ~40–64 µg/m³), so we source AQI here
     // instead. Adapts the hourly response into the existing [AQIData] shape: realistic
@@ -983,14 +967,20 @@ class WeatherService: ObservableObject {
         return try lenientDecode(OpenMeteoResponse.self, from: gfsFullData).toOneCallResponse()
     }
 
-    static func mergeOWMData(base: OneCallResponse, owm: OneCallResponse) async -> OneCallResponse {
-        let merged = zip(base.daily, owm.daily).map { (omDay, owmDay) -> DailyWeather in
-            DailyWeather(dt: omDay.dt, sunrise: omDay.sunrise, sunset: omDay.sunset, temp: omDay.temp,
-                         pop: omDay.pop, wind_speed: omDay.wind_speed, uvi: omDay.uvi, humidity: omDay.humidity,
-                         moon_phase: owmDay.moon_phase, moonrise: owmDay.moonrise, moonset: owmDay.moonset,
-                         weather: omDay.weather, precip_mm: omDay.precip_mm, wind_gust_max: omDay.wind_gust_max)
+    // Fills moon_phase / moonrise / moonset for each day from local astronomy,
+    // replacing the old OpenWeather supplement. Everything else is left untouched.
+    static func injectLocalMoon(into base: OneCallResponse, lat: Double, lon: Double) -> OneCallResponse {
+        let daily = base.daily.map { d -> DailyWeather in
+            let noon = Date(timeIntervalSince1970: d.dt + 43_200)   // mid-day: stable phase
+            let rs = MoonMath.riseSet(lat: lat, lon: lon, date: Date(timeIntervalSince1970: d.dt))
+            return DailyWeather(dt: d.dt, sunrise: d.sunrise, sunset: d.sunset, temp: d.temp,
+                                pop: d.pop, wind_speed: d.wind_speed, uvi: d.uvi, humidity: d.humidity,
+                                moon_phase: MoonMath.phase(at: noon), moonrise: rs.rise, moonset: rs.set,
+                                weather: d.weather, precip_mm: d.precip_mm, wind_gust_max: d.wind_gust_max)
         }
-        return OneCallResponse(lat: base.lat, lon: base.lon, timezone: base.timezone, timezone_offset: base.timezone_offset, current: base.current, hourly: base.hourly, daily: merged, alerts: owm.alerts)
+        return OneCallResponse(lat: base.lat, lon: base.lon, timezone: base.timezone,
+                               timezone_offset: base.timezone_offset, current: base.current,
+                               hourly: base.hourly, daily: daily, alerts: base.alerts)
     }
 
     func updateLiveActivity() {

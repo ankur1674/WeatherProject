@@ -235,6 +235,15 @@ struct FloatingTabBar: View {
     }
 }
 
+// MARK: - FEATURE FLAGS
+// Toggles for features hidden from the UI but kept in code, to re-enable later.
+enum FeatureFlags {
+    /// Live partner-location sharing (pair code + CloudKit auto-location). When false,
+    /// the pairing UI is hidden from Settings and skipped in onboarding; all the
+    /// backend/service code stays intact. Flip to true to bring it back.
+    static let partnerLocationSharing = false
+}
+
 // MARK: - GLOBAL ENUMS
 enum ComparisonMetric: String, CaseIterable {
     case temp, rain, wind, uvi, humidity
@@ -6520,34 +6529,29 @@ struct StormRadarCard: View {
 enum WeatherSource: String, CaseIterable {
     case weatherKit   = "weather_kit"
     case openMeteo    = "open_meteo"
-    case openWeather  = "open_weather"
 
     var displayName: String {
         switch self {
         case .weatherKit:  return "WeatherKit"
         case .openMeteo:   return "Open-Meteo"
-        case .openWeather: return "OpenWeather"
         }
     }
     var description: String {
         switch self {
         case .weatherKit:  return "Apple Weather — most accurate, native"
         case .openMeteo:   return "HRRR + GFS, free, no API key"
-        case .openWeather: return "Original source, good global coverage"
         }
     }
     var icon: String {
         switch self {
         case .weatherKit:  return "apple.logo"
         case .openMeteo:   return "antenna.radiowaves.left.and.right"
-        case .openWeather: return "cloud.sun.fill"
         }
     }
     var gradient: LinearGradient {
         switch self {
         case .weatherKit:  return LinearGradient(colors: [Color(red:0.4,green:0.7,blue:1.0), Color(red:0.2,green:0.5,blue:0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .openMeteo:   return LinearGradient(colors: [Color(red:0.3,green:0.8,blue:0.6), Color(red:0.2,green:0.6,blue:0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .openWeather: return LinearGradient(colors: [Color(red:1.0,green:0.6,blue:0.2), Color(red:0.9,green:0.4,blue:0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }
@@ -6596,10 +6600,12 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 20) {
 
-                    // MARK: Partner — top of page, it's the core feature
-                    PairCodeSection(myAccent: myAccent, partnerAccent: partnerAccent,
-                                    onDisconnect: { weatherService.clearPartnerData() },
-                                    onConnect:    { weatherService.clearPartnerData() })
+                    // MARK: Partner pairing — hidden for now (kept in code)
+                    if FeatureFlags.partnerLocationSharing {
+                        PairCodeSection(myAccent: myAccent, partnerAccent: partnerAccent,
+                                        onDisconnect: { weatherService.clearPartnerData() },
+                                        onConnect:    { weatherService.clearPartnerData() })
+                    }
 
                     // MARK: People + Colors
                     VStack(spacing: 12) {
@@ -6948,7 +6954,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 2.0 build 8.0")
+                                    Text("Version 3.0")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
@@ -8519,14 +8525,23 @@ struct OnboardingView: View {
     @State private var step      = 0
     @State private var direction = 1
 
+    // Onboarding step 4 is the pair-code screen; skip it while partner-location
+    // sharing is hidden (the screen's code stays, it's just never navigated to).
+    private var visibleSteps: [Int] {
+        FeatureFlags.partnerLocationSharing ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 5, 6]
+    }
     private func advance() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(response: 0.48, dampingFraction: 0.82)) { direction = 1; step += 1 }
+        var next = step + 1
+        if next == 4 && !FeatureFlags.partnerLocationSharing { next = 5 }
+        withAnimation(.spring(response: 0.48, dampingFraction: 0.82)) { direction = 1; step = next }
     }
     private func back() {
         guard step > 0 else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(response: 0.48, dampingFraction: 0.82)) { direction = -1; step -= 1 }
+        var prev = step - 1
+        if prev == 4 && !FeatureFlags.partnerLocationSharing { prev = 3 }
+        withAnimation(.spring(response: 0.48, dampingFraction: 0.82)) { direction = -1; step = prev }
     }
 
     var body: some View {
@@ -8569,10 +8584,11 @@ struct OnboardingView: View {
             VStack {
                 Spacer()
                 HStack(spacing: 5) {
-                    ForEach(0..<7, id: \.self) { i in
+                    let activeIndex = visibleSteps.firstIndex(of: step) ?? 0
+                    ForEach(visibleSteps.indices, id: \.self) { i in
                         Capsule()
-                            .fill(i <= step ? Color.white : Color.white.opacity(0.18))
-                            .frame(width: i == step ? 24 : 5, height: 5)
+                            .fill(i <= activeIndex ? Color.white : Color.white.opacity(0.18))
+                            .frame(width: i == activeIndex ? 24 : 5, height: 5)
                             .animation(.spring(response: 0.35, dampingFraction: 0.7), value: step)
                     }
                 }
