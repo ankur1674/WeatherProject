@@ -288,6 +288,7 @@ struct ContentView: View {
     @State private var herSearchQuery = UserDefaults.standard.string(forKey: "lastHerCity") ?? ""
     @State private var selectedTab    = 0
     @AppStorage("onboardingDone")      private var onboardingDone = false
+    @AppStorage("interactionGuideSeen") private var interactionGuideSeen = false
     @AppStorage("myAccentColorHex")    private var myAccentHex   = "7CB98A"
 
     init() {
@@ -327,6 +328,16 @@ struct ContentView: View {
                                onDone: { onboardingDone = true })
                     .transition(.opacity)
                     .zIndex(10)
+            }
+
+            // First-launch interaction guide — surfaces the tap/swap/hold gestures
+            // that reveal detail pages. Shown once the app is ready (post-onboarding).
+            if onboardingDone && !interactionGuideSeen {
+                WelcomeGuideView(accent: Color(hex: myAccentHex)) {
+                    withAnimation(.easeInOut(duration: 0.35)) { interactionGuideSeen = true }
+                }
+                .transition(.opacity)
+                .zIndex(20)
             }
         }
     }
@@ -1479,9 +1490,11 @@ struct HourlySectionView: View {
                                   forecast: [HourlyWeather], tz: Int) -> some View {
         HStack(spacing: 5) {
             Text(name.uppercased()).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(color)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             Text("·").foregroundColor(.white.opacity(0.25))
             Text(city.uppercased()).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.55))
-            Spacer()
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
         }.padding(.horizontal, 20)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 18) {
@@ -1583,13 +1596,18 @@ struct FiveDaySectionView: View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(myName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(myAccent)
+                    .lineLimit(1).truncationMode(.tail)
                 Text(myCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+                    .lineLimit(1).truncationMode(.tail)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(partnerName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(partnerAccent)
+                    .lineLimit(1).truncationMode(.tail)
                 Text(herCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+                    .lineLimit(1).truncationMode(.tail)
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -1750,24 +1768,43 @@ struct HeroLocationRow: View {
         }.buttonStyle(PlainButtonStyle())
     }
 
+    /// Name · city · local time as a single Text run so it can wrap mid-line.
+    private var headerLine: Text {
+        let sep = Text(" · ").foregroundColor(.white.opacity(0.2))
+        var line = Text(displayName.uppercased())
+            .font(.system(size: 9, weight: .heavy, design: .rounded))
+            .foregroundColor(nameColor)
+            + sep
+        if isMe {
+            line = line + Text(Image(systemName: "location.fill"))
+                .font(.system(size: 8, weight: .bold))
+                .foregroundColor(nameColor.opacity(0.7))
+                + Text(" ")
+        }
+        line = line
+            + Text(query.uppercased())
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.5))
+                .tracking(0.5)
+            + sep
+            + Text(localTime)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.5))
+                .tracking(0.5)
+        return line
+    }
+
     private var weatherInfo: some View {
         VStack(alignment: hAlign, spacing: 5) {
-            // Name + city + time row
-            HStack(spacing: 4) {
-                Text(displayName.uppercased())
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundColor(nameColor)
-                Text("·").foregroundColor(.white.opacity(0.2))
-                if isMe {
-                    Image(systemName: "location.fill")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(nameColor.opacity(0.7))
-                }
-                Text("\(query.uppercased()) · \(localTime)")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5)).tracking(0.5)
-                    .lineLimit(1)
-            }
+            // Name + city + time — one concatenated Text so a long city name wraps
+            // onto a second line instead of being truncated. Separate Text views in
+            // an HStack can't wrap as a unit, which is what cut off "Kolymvari
+            // Municipality" before.
+            headerLine
+                .lineLimit(2)
+                .multilineTextAlignment(textAlign)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: isMe ? .leading : .trailing)
 
             // Temp + detail row — mirrored per side
             // My card (icon right): [temp] [detail]
@@ -5403,10 +5440,12 @@ struct AQIDetailSheet: View {
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
                     .foregroundColor(color)
                     .tracking(0.5)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 Text("·").foregroundColor(.white.opacity(0.3))
                 Text(city.uppercased())
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundColor(.white.opacity(0.5))
+                    .lineLimit(1).truncationMode(.tail)
             }
 
             // Main score row
@@ -5764,16 +5803,21 @@ struct RainDetailBlock: View {
                 Text(name.uppercased())
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
                     .foregroundColor(color)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 Text("·").foregroundColor(.white.opacity(0.3))
                 Text(city)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundColor(.white.opacity(0.5))
-                Spacer()
+                    .lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(-1)
+                Spacer(minLength: 6)
                 HStack(spacing: 4) {
                     Image(systemName: badgeIcon).font(.system(size: 10))
                     Text(badge).font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
                 }
                 .foregroundColor(badgeColor)
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             // Raindrop gauge row — one filled drop per hour
@@ -5959,14 +6003,18 @@ struct WindDetailBlock: View {
                 Text(name.uppercased())
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
                     .foregroundColor(color)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 Text("·").foregroundColor(.white.opacity(0.3))
                 Text(city)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundColor(.white.opacity(0.5))
-                Spacer()
+                    .lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(-1)
+                Spacer(minLength: 6)
                 Text(peakText)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundColor(color.opacity(0.8))
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
 
             // Wind arc dial row
@@ -6577,6 +6625,9 @@ struct SettingsView: View {
     @State private var myDraft      = ""
     @State private var partnerDraft = ""
     @State private var showAdvanced = false
+    @State private var showManageSubscriptions = false
+    @State private var showPrivacyPolicy = false
+    @AppStorage("interactionGuideSeen") private var interactionGuideSeen = false
 
     private let swatches: [(label: String, hex: String)] = [
         ("Sage",   "7CB98A"),
@@ -6890,13 +6941,11 @@ struct SettingsView: View {
 
                                 Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
 
-                                Button(action: {
-                                    if let url = URL(string: "itms-apps://apps.apple.com/account/subscriptions") {
-                                        UIApplication.shared.open(url)
-                                    }
-                                }) {
+                                // Opens Apple's native manage/cancel sheet in-app.
+                                // (Apps can't cancel a subscription directly — only Apple can.)
+                                Button(action: { showManageSubscriptions = true }) {
                                     appRow(icon: "creditcard.fill", iconColor: Color(red: 0.65, green: 0.35, blue: 1.0),
-                                           title: "Manage Subscription", chevron: true)
+                                           title: "Manage or Cancel Subscription", chevron: true)
                                 }
                                 .buttonStyle(PressableCard())
                             }
@@ -6913,11 +6962,22 @@ struct SettingsView: View {
                             .padding(.horizontal, 4)
 
                         VStack(spacing: 0) {
-                            // Privacy Policy
+                            // Tips & gestures — re-shows the first-launch guide
                             Button(action: {
-                                if let url = URL(string: "https://ankurdeshpande10.workers.dev/privacy") {
-                                    UIApplication.shared.open(url)
-                                }
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                interactionGuideSeen = false
+                            }) {
+                                appRow(icon: "hand.tap.fill", iconColor: myAccent,
+                                       title: "Tips & Gestures", chevron: true)
+                            }
+                            .buttonStyle(PressableCard())
+
+                            Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
+
+                            // Privacy Policy — shown in-app, not opened in Safari
+                            Button(action: {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                showPrivacyPolicy = true
                             }) {
                                 appRow(icon: "lock.shield.fill", iconColor: myAccent,
                                        title: "Privacy Policy", chevron: true)
@@ -6994,6 +7054,8 @@ struct SettingsView: View {
             .onChange(of: myAccentHex)      { myAccent      = Color(hex: $0) }
             .onChange(of: partnerAccentHex) { partnerAccent = Color(hex: $0) }
             .onDisappear { commit() }
+            .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
+            .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
         }
     }
 
