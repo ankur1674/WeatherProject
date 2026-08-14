@@ -7014,7 +7014,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 3.0")
+                                    Text("Version 3.0 build 1")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
