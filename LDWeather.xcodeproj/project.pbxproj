@@ -19,6 +19,7 @@
 		AC006F99AB43A5561BB242AE /* WatchWeatherStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 924F5C903980D2BE03DF36C4 /* WatchWeatherStore.swift */; };
 		D3109E1F4836208EBA3E9A7C /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A766AE88A72908326B83E6D /* Foundation.framework */; };
 		DDC0E79BD160BCFF21B79DE6 /* WatchContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39965B1F74968CEB39BCF533 /* WatchContentView.swift */; };
+		3384D7B164182E28D548126C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2B41B51906CA3C2054406AC /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,6 +98,7 @@
 		9A766AE88A72908326B83E6D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LDWeatherWatchWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7EBB5548F040D808DCE978C /* LDWeatherWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = LDWeatherWatch.entitlements; sourceTree = "<group>"; };
+		A2B41B51906CA3C2054406AC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -206,6 +208,7 @@
 		7EFB5560D7D6A743A1F7D352 /* LDWeatherWatch */ = {
 			isa = PBXGroup;
 			children = (
+				A2B41B51906CA3C2054406AC /* Assets.xcassets */,
 				924F5C903980D2BE03DF36C4 /* WatchWeatherStore.swift */,
 				5CBAB6E74E9A648911A8727D /* LDWeatherWatchApp.swift */,
 				39965B1F74968CEB39BCF533 /* WatchContentView.swift */,
@@ -377,6 +380,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3384D7B164182E28D548126C /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -458,7 +462,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LDWeatherWatchWidgets/LDWeatherWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8.0;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LDWeatherWatchWidgets/Info.plist;
@@ -468,7 +472,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather.watchkitapp.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -486,7 +490,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LDWeatherWatch/LDWeatherWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8.0;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -498,7 +502,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -641,7 +645,7 @@
 				CODE_SIGN_ENTITLEMENTS = LDWeather/LDWeather.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -684,7 +688,7 @@
 				CODE_SIGN_ENTITLEMENTS = LDWeather/LDWeather.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -725,7 +729,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LDWeatherWatch/LDWeatherWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8.0;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -737,7 +741,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -754,7 +758,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LDWeatherWatchWidgets/LDWeatherWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8.0;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LDWeatherWatchWidgets/Info.plist;
@@ -764,7 +768,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather.watchkitapp.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -784,7 +788,7 @@
 				CODE_SIGN_ENTITLEMENTS = DistanceWidgetExtension.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DistanceWidget/Info.plist;
@@ -795,7 +799,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather.DistanceWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -817,7 +821,7 @@
 				CODE_SIGN_ENTITLEMENTS = DistanceWidgetExtension.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DistanceWidget/Info.plist;
@@ -828,7 +832,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ankur.LDWeather.DistanceWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
