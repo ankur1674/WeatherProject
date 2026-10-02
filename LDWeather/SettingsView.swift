@@ -56,6 +56,8 @@ struct SettingsView: View {
     @AppStorage("use24HourClock")        private var use24HourClock        = false
     @AppStorage("hapticsEnabled")        private var hapticsEnabled        = true
     @AppStorage("animatedSky")           private var animatedSky           = true
+    @AppStorage("pressureUnit")          private var pressureUnit          = ""
+    private var pressureInHg: Bool { pressureUnit.isEmpty ? useImperial : pressureUnit == "inHg" }
     @AppStorage("seasonalIconEnabled")   private var seasonalIconEnabled   = true
     @AppStorage("refreshIntervalMinutes") private var refreshInterval      = 30
 
@@ -160,6 +162,15 @@ struct SettingsView: View {
                             title: "Animated Sky",
                             subtitle: animatedSky ? "Live weather background" : "Static gradient background",
                             isOn: $animatedSky
+                        )
+
+                        settingsToggleCard(
+                            icon: "gauge.with.dots.needle.33percent",
+                            iconColor: myAccent,
+                            title: "Pressure in inHg",
+                            subtitle: pressureInHg ? "29.92 inHg" : "1013 hPa",
+                            isOn: Binding(get: { pressureInHg },
+                                          set: { pressureUnit = $0 ? "inHg" : "hPa" })
                         )
                     }
 

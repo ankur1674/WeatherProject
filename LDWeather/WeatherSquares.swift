@@ -560,6 +560,10 @@ struct PressureSquareView: View {
     let myAccent:    Color
     let herAccent:   Color
     var useImperial: Bool = false
+    // "hPa" / "inHg"; empty = follow the °C/°F setting
+    @AppStorage("pressureUnit") private var pressureUnit = ""
+
+    private var inHg: Bool { pressureUnit.isEmpty ? useImperial : pressureUnit == "inHg" }
 
     private func label(_ hpa: Double) -> String {
         switch hpa {
@@ -572,7 +576,7 @@ struct PressureSquareView: View {
     }
 
     private func fmt(_ hpa: Double) -> String {
-        useImperial ? String(format: "%.2f inHg", hpa * 0.0295300) : "\(Int(hpa.rounded())) hPa"
+        inHg ? String(format: "%.2f inHg", hpa * 0.0295300) : "\(Int(hpa.rounded())) hPa"
     }
 
     var body: some View {
@@ -621,6 +625,11 @@ struct PressureSquareView: View {
                 ),
                 lineWidth: 1.5
             ))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeInOut(duration: 0.2)) { pressureUnit = inHg ? "hPa" : "inHg" }
+        }
     }
 
     @ViewBuilder
