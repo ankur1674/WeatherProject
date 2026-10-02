@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
-class AppDelegate: NSObject, UIApplicationDelegate {
+class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let weatherService = WeatherService()
     private var launchedFromLocation = false
 
@@ -11,6 +12,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Self.migrateThemeIfNeeded()
         application.registerForRemoteNotifications()
+        UNUserNotificationCenter.current().delegate = self
         WatchSync.shared.activate()
         // iOS relaunches a terminated app with this key when a significant location change fires.
         // Re-arm monitoring so the pending update is delivered to didUpdateLocations.
@@ -31,6 +33,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             ud.set("7CB98A", forKey: "myAccentColorHex")
         }
         ud.set(true, forKey: "didMigrateEarthyTheme")
+    }
+
+    // Scheduled notifications (e.g. a Same Sky moment) still show as a banner when
+    // they come due while the app is open.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
     }
 
     // Called when CloudKit fires a silent push (content-available: 1) after partner updates location.

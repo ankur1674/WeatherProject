@@ -43,6 +43,16 @@ enum MoonMath {
         return (rise, set)
     }
 
+    /// Moon altitude above the horizon in degrees.
+    static func altitudeDegrees(lat: Double, lon: Double, at date: Date) -> Double {
+        altitude(lat: lat, lon: lon, epoch: date.timeIntervalSince1970) * 180 / .pi
+    }
+
+    /// Fraction of the disc lit (0 = new, 1 = full).
+    static func illumination(at date: Date = Date()) -> Double {
+        (1 - cos(2 * .pi * phase(at: date))) / 2
+    }
+
     // MARK: - Position
 
     // Refine a bracketed crossing with a few bisection steps.

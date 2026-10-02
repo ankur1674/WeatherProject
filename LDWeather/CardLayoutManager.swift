@@ -16,6 +16,7 @@ struct CardItem: Identifiable, Codable, Equatable {
         case "hourly":    return "Hourly Forecast"
         case "five_day":  return "5-Day Forecast"
         case "moon":      return "Moon Phase"
+        case "same_sky":  return "Same Sky"
         default:          return id
         }
     }
@@ -28,6 +29,7 @@ struct CardItem: Identifiable, Codable, Equatable {
         case "hourly":    return "clock.fill"
         case "five_day":  return "calendar"
         case "moon":      return "moon.stars.fill"
+        case "same_sky":  return "sparkles"
         default:          return "square"
         }
     }
@@ -40,6 +42,7 @@ struct CardItem: Identifiable, Codable, Equatable {
         case "hourly":    return Color(red: 0.65, green: 0.78, blue: 1.0)
         case "five_day":  return Color(red: 0.55, green: 0.90, blue: 0.75)
         case "moon":      return Color(red: 0.80, green: 0.70, blue: 1.0)
+        case "same_sky":  return Color(red: 1.0, green: 0.80, blue: 0.45)
         default:          return .white
         }
     }
@@ -53,6 +56,7 @@ final class CardLayoutManager: ObservableObject {
 
     static let defaultCards: [CardItem] = [
         CardItem(id: "sun_arcs",  isVisible: true),
+        CardItem(id: "same_sky",  isVisible: true),
         CardItem(id: "data_grid", isVisible: true),
         CardItem(id: "radar",     isVisible: true),
         CardItem(id: "hourly",    isVisible: true),
@@ -67,10 +71,10 @@ final class CardLayoutManager: ObservableObject {
     private init() {
         if let data = UserDefaults.standard.data(forKey: "cardLayout"),
            let saved = try? JSONDecoder().decode([CardItem].self, from: data) {
-            // Merge: keep saved order/visibility, add any new cards at the end
+            // Merge: keep saved order/visibility, slot any new cards in at their default position
             var merged = saved
-            for def in Self.defaultCards where !saved.contains(where: { $0.id == def.id }) {
-                merged.append(def)
+            for (i, def) in Self.defaultCards.enumerated() where !saved.contains(where: { $0.id == def.id }) {
+                merged.insert(def, at: min(i, merged.count))
             }
             cards = merged
         } else {

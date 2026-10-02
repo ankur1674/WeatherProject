@@ -385,6 +385,9 @@ struct DashboardView: View {
     @State private var showSkyDetail       = false
     @State private var skyDetailIsMe       = true
     @State private var scrollOffset: CGFloat = 0   // drives Living Sky parallax
+    @State private var showVisitEditor     = false
+    @AppStorage(Visit.dayKey)       private var visitDay       = ""
+    @AppStorage(Visit.toPartnerKey) private var visitToPartner = true
 
     var body: some View {
         NavigationStack {
@@ -433,6 +436,7 @@ struct DashboardView: View {
                         herCity:     herSearchQuery,
                         partnerName: partnerName
                     )
+                    visitSection
                     ForEach(cardLayout.cards) { card in
                         if card.isVisible {
                             cardSection(for: card.id)
@@ -583,6 +587,12 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showPaywall) { PaywallView() }
         .sheet(isPresented: $showCardCustomizer) { CardCustomizationView() }
+        .sheet(isPresented: $showVisitEditor) {
+            VisitEditorSheet(partnerName: partnerName == "Them" ? "them" : partnerName,
+                             accent: partnerAccent) {
+                weatherService.refreshNotifications()
+            }
+        }
         .sheet(isPresented: $showSkyDetail) {
             let daily  = skyDetailIsMe ? weatherService.myWeather?.daily  ?? [] : weatherService.herWeather?.daily  ?? []
             let tzOff  = skyDetailIsMe ? weatherService.myWeather?.timezone_offset ?? 0 : weatherService.herWeather?.timezone_offset ?? 0
@@ -675,6 +685,7 @@ struct DashboardView: View {
         case "hourly":    hourlySection
         case "five_day":  fiveDayComparisonSection
         case "moon":      moonPhaseSection
+        case "same_sky":  sameSkySection
         default:          EmptyView()
         }
     }
@@ -1086,6 +1097,8 @@ struct DashboardView: View {
         let herPressure = weatherService.herWeather?.current.pressure
         let myVis   = weatherService.myWeather?.current.visibility
         let herVis  = weatherService.herWeather?.current.visibility
+        let myUV    = weatherService.myWeather?.current.uvi
+        let herUV   = weatherService.herWeather?.current.uvi
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
@@ -1129,6 +1142,18 @@ struct DashboardView: View {
                         herAccent: partnerAccent
                     )
                 }.buttonStyle(PressableCard())
+                if myUV != nil || herUV != nil {
+                    UVSquareView(
+                        myUV:    myUV,
+                        herUV:   herUV,
+                        myPeak:  weatherService.myWeather?.daily.first?.uvi,
+                        herPeak: weatherService.herWeather?.daily.first?.uvi,
+                        myCity:  mySearchQuery,
+                        herCity: herSearchQuery,
+                        myAccent:  myAccent,
+                        herAccent: partnerAccent
+                    )
+                }
                 if myDew != nil || herDew != nil {
                     DewSquareView(
                         myDew:   myDew,
@@ -1161,7 +1186,8 @@ struct DashboardView: View {
                         myCity:  mySearchQuery,
                         herCity: herSearchQuery,
                         myAccent:  myAccent,
-                        herAccent: partnerAccent
+                        herAccent: partnerAccent,
+                        useImperial: useImperial
                     )
                 }
             }
@@ -1309,6 +1335,28 @@ struct DashboardView: View {
                           myDailyPhases: (weatherService.myWeather?.daily ?? []).map { ($0.dt, $0.moon_phase ?? 0) },
                           myWeatherIcon: weatherService.myWeather?.current.weather.first?.icon ?? "01d",
                           herWeatherIcon: weatherService.herWeather?.current.weather.first?.icon ?? "01d")
+        }
+    }
+
+    @ViewBuilder var sameSkySection: some View {
+        if weatherService.myWeather != nil, weatherService.herWeather != nil, !weatherService.herCity.isEmpty,
+           weatherService.locationState != .proximity {
+            SameSkyCard(moments: weatherService.skyMoments,
+                        partnerName: partnerName,
+                        herCity: herSearchQuery,
+                        herTimeZone: weatherService.herWeather.flatMap { TimeZone(identifier: $0.timezone) } ?? .current,
+                        myAccent: myAccent, partnerAccent: partnerAccent)
+        }
+    }
+
+    @ViewBuilder var visitSection: some View {
+        if let days = Visit.daysUntil(visitDay), days >= 0, !weatherService.herCity.isEmpty {
+            VisitCountdownCard(day: visitDay, toPartner: visitToPartner,
+                               partnerName: partnerName == "Them" ? "them" : partnerName,
+                               myCity: mySearchQuery, herCity: herSearchQuery,
+                               myWeather: weatherService.myWeather, herWeather: weatherService.herWeather,
+                               useImperial: useImperial, myAccent: myAccent, partnerAccent: partnerAccent,
+                               onEdit: { showVisitEditor = true })
         }
     }
 
@@ -2540,6 +2588,112 @@ struct DewSquareView: View {
     }
 }
 
+// MARK: - UV SQUARE
+struct UVSquareView: View {
+    let myUV:     Double?
+    let herUV:    Double?
+    let myPeak:   Double?
+    let herPeak:  Double?
+    let myCity:   String
+    let herCity:  String
+    let myAccent:  Color
+    let herAccent: Color
+
+    // WHO UV index bands
+    static func band(_ uv: Double) -> (label: String, color: Color) {
+        switch uv {
+        case ..<3:  return ("Low",       Color(red: 0.35, green: 0.85, blue: 0.6))
+        case ..<6:  return ("Moderate",  Color(red: 1.0, green: 0.85, blue: 0.35))
+        case ..<8:  return ("High",      Color(red: 1.0, green: 0.6, blue: 0.2))
+        case ..<11: return ("Very High", Color(red: 1.0, green: 0.3, blue: 0.3))
+        default:    return ("Extreme",   Color(red: 0.75, green: 0.4, blue: 1.0))
+        }
+    }
+
+    private var headerColor: Color { Self.band(max(myUV ?? 0, herUV ?? 0)).color }
+
+    private func scaleFraction(_ uv: Double?) -> CGFloat {
+        CGFloat(max(0, min(1, (uv ?? 0) / 11)))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "sun.max.fill").font(.system(size: 11, weight: .bold))
+                Text("UV INDEX").font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.5)
+                Spacer()
+            }
+            .foregroundColor(headerColor)
+            .padding(.bottom, 10)
+
+            uvRow(uv: myUV, peak: myPeak, city: myCity, accent: myAccent)
+            MeetingThread(amplitude: 1.6).padding(.vertical, 3)
+            uvRow(uv: herUV, peak: herPeak, city: herCity, accent: herAccent)
+
+            Spacer(minLength: 4)
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(LinearGradient(
+                            colors: [Self.band(0).color, Self.band(4).color, Self.band(7).color,
+                                     Self.band(9).color, Self.band(11).color],
+                            startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 5)
+                    Circle().fill(myAccent).frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                        .offset(x: (geo.size.width - 8) * scaleFraction(myUV))
+                    Circle().fill(herAccent).frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                        .offset(x: (geo.size.width - 8) * scaleFraction(herUV))
+                }
+            }.frame(height: 10)
+        }
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
+        .frame(width: 160, height: 165)
+        .background(
+            LinearGradient(colors: [headerColor.opacity(0.15), headerColor.opacity(0.05)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(LinearGradient(colors: [headerColor.opacity(0.5), headerColor.opacity(0.2)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.5))
+    }
+
+    @ViewBuilder
+    private func uvRow(uv: Double?, peak: Double?, city: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(city.uppercased())
+                .font(.system(size: 8, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.35))
+                .lineLimit(1)
+            if let uv {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(Int(uv.rounded()))")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundColor(accent)
+                    Text(Self.band(uv).label)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+                if let peak, peak > uv + 0.5 {
+                    Text("Peak \(Int(peak.rounded())) today")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.35))
+                }
+            } else {
+                Text("—")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.3))
+            }
+        }
+    }
+}
+
 // MARK: - PRESSURE SQUARE
 struct PressureSquareView: View {
     let myPressure:  Double?
@@ -2548,6 +2702,7 @@ struct PressureSquareView: View {
     let herCity:     String
     let myAccent:    Color
     let herAccent:   Color
+    var useImperial: Bool = false
 
     private func label(_ hpa: Double) -> String {
         switch hpa {
@@ -2559,7 +2714,9 @@ struct PressureSquareView: View {
         }
     }
 
-    private func fmt(_ hpa: Double) -> String { "\(Int(hpa.rounded())) hPa" }
+    private func fmt(_ hpa: Double) -> String {
+        useImperial ? String(format: "%.2f inHg", hpa * 0.0295300) : "\(Int(hpa.rounded())) hPa"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -6625,6 +6782,9 @@ struct SettingsView: View {
     @State private var myDraft      = ""
     @State private var partnerDraft = ""
     @State private var showAdvanced = false
+    @State private var showVisitEditor = false
+    @AppStorage(Visit.dayKey)       private var visitDay       = ""
+    @AppStorage(Visit.toPartnerKey) private var visitToPartner = true
     @State private var showManageSubscriptions = false
     @State private var showPrivacyPolicy = false
     @AppStorage("interactionGuideSeen") private var interactionGuideSeen = false
@@ -6678,6 +6838,8 @@ struct SettingsView: View {
                             placeholder: "Their name",
                             icon: "heart.fill"
                         )
+
+                        nextVisitRow
                     }
 
                     // MARK: Display — units, clock format, haptics, live activity, refresh
@@ -7249,6 +7411,57 @@ struct SettingsView: View {
         }
     }
 
+    private var nextVisitRow: some View {
+        let name = storedPartnerName == "Them" ? "them" : storedPartnerName
+        let days = Visit.daysUntil(visitDay)
+        let subtitle: String = {
+            guard let days, days >= 0, let d = Visit.date(from: visitDay) else { return "Count down to seeing \(name)" }
+            let when = d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            let label = days == 0 ? "Today" : days == 1 ? "Tomorrow" : "In \(days) days"
+            return "\(label) · \(when) · \(visitToPartner ? "you → \(name)" : "\(name) → you")"
+        }()
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showVisitEditor = true
+        } label: {
+            HStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(partnerAccent.opacity(0.15))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "airplane")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(partnerAccent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Next Visit")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundColor(.white.opacity(0.4))
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.3))
+            }
+            .padding(14)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showVisitEditor) {
+            VisitEditorSheet(partnerName: name, accent: partnerAccent) {
+                weatherService.refreshNotifications()
+            }
+            .presentationDetents([.large])
+        }
+    }
+
     /// Section label inside a glass card
     private func settingsSectionLabel(_ title: String, icon: String) -> some View {
         HStack(spacing: 10) {
@@ -7353,6 +7566,10 @@ struct NotificationSettingsSection: View {
     let myAccent: Color
     @AppStorage("morningReportEnabled") private var morningReportEnabled = true
     @AppStorage("sameWeatherEnabled")   private var sameWeatherEnabled   = true
+    @AppStorage("partnerSkyEnabled")    private var partnerSkyEnabled    = true
+    @AppStorage("partnerAlertsEnabled") private var partnerAlertsEnabled = true
+    @AppStorage("skyMomentsEnabled")    private var skyMomentsEnabled    = true
+    @AppStorage("visitNotifEnabled")    private var visitNotifEnabled    = true
     @AppStorage("morningReportHour")    private var morningReportHour    = 8
     @State private var showTimePicker = false
     @State private var expanded = false
@@ -7413,7 +7630,7 @@ struct NotificationSettingsSection: View {
                 }
                 .padding(14)
                 .onChange(of: morningReportEnabled) { _ in
-                    weatherService.scheduleMorningReports()
+                    weatherService.refreshNotifications()
                 }
 
                 // Time picker — only shown when enabled
@@ -7442,7 +7659,7 @@ struct NotificationSettingsSection: View {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     morningReportHour = h
                                     UserDefaults.standard.set(0, forKey: "notificationsLastScheduled")
-                                    weatherService.scheduleMorningReports()
+                                    weatherService.refreshNotifications()
                                 }) {
                                     let label = h < 12 ? "\(h):00 AM" : "12:00 PM"
                                     if h == morningReportHour {
@@ -7476,36 +7693,61 @@ struct NotificationSettingsSection: View {
                 .stroke(Color.white.opacity(0.12), lineWidth: 1))
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: morningReportEnabled)
 
-            // Same weather alert toggle
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.roseLight.opacity(0.15))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "heart.circle.fill")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.roseLight)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Same Weather Alert")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("Notify when both cities share conditions")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
-                }
-                Spacer()
-                Toggle("", isOn: $sameWeatherEnabled)
-                    .labelsHidden()
-                    .tint(.roseLight)
-            }
-            .padding(14)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1))
+            notifToggle(icon: "heart.circle.fill", color: .roseLight,
+                        title: "Same Weather", subtitle: "When rain, snow or clear skies hit both cities",
+                        isOn: $sameWeatherEnabled)
+            notifToggle(icon: "cloud.snow.fill", color: .skyBlue,
+                        title: "Partner's Sky", subtitle: "When rain, snow or a storm starts where they are",
+                        isOn: $partnerSkyEnabled)
+            notifToggle(icon: "exclamationmark.triangle.fill", color: .yellow,
+                        title: "Partner Weather Alerts", subtitle: "Official alerts in their city",
+                        isOn: $partnerAlertsEnabled)
+            notifToggle(icon: "moon.stars.fill", color: .sunGold,
+                        title: "Same Sky Moments", subtitle: "Shared moonlight, sunsets and sunrises",
+                        isOn: $skyMomentsEnabled)
+            notifToggle(icon: "airplane", color: myAccent,
+                        title: "Visit Countdown", subtitle: "First forecast look, the night before, the day of",
+                        isOn: $visitNotifEnabled)
+
+            Text("Partner's sky, same weather and sky moments stay quiet from 10 PM to 7 AM.")
+                .font(.system(size: 11, weight: .regular, design: .rounded))
+                .foregroundColor(.white.opacity(0.3))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
             }
         }
+    }
+
+    private func notifToggle(icon: String, color: Color, title: String, subtitle: String,
+                             isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(color.opacity(0.15))
+                    .frame(width: 44, height: 44)
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(color)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .regular, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+            Spacer()
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(color)
+                .onChange(of: isOn.wrappedValue) { _ in weatherService.refreshNotifications() }
+        }
+        .padding(14)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 }
 

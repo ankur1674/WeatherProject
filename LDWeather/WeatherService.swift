@@ -47,6 +47,7 @@ struct CurrentWeather: Codable {
     var pressure: Double?
     var visibility: Double?
     var humidity: Int?
+    var uvi: Double? = nil
 }
 
 struct HourlyWeather: Codable, Identifiable {
@@ -204,7 +205,7 @@ private struct OpenMeteoResponse: Decodable {
         return (f.date(from: s)?.timeIntervalSince1970 ?? 0) - Double(utcOffset)
     }
 
-    func toOneCallResponse(dailyOverride: OMDaily? = nil) -> OneCallResponse {
+    func toOneCallResponse(dailyOverride: OMDaily? = nil, uvOverride: Double? = nil) -> OneCallResponse {
         let isDay  = (current.is_day ?? 1) == 1
         let offset = utc_offset_seconds
         let srSrc  = dailyOverride ?? daily
@@ -219,9 +220,10 @@ private struct OpenMeteoResponse: Decodable {
                 description: Self.wmoDescription(current.weather_code),
                 icon:        Self.wmoIcon(current.weather_code, isDay: isDay)
             )],
-            pressure:   current.surface_pressure,
+            pressure:   current.pressure_msl ?? current.surface_pressure,  // sea-level, like other weather apps
             visibility: hourly.visibility?.first ?? nil,
-            humidity:   current.relative_humidity_2m
+            humidity:   current.relative_humidity_2m,
+            uvi:        current.uv_index ?? uvOverride
         )
 
         let now = Date().timeIntervalSince1970
@@ -307,11 +309,14 @@ private struct OpenMeteoResponse: Decodable {
     }
 }
 
-private struct OpenMeteoDailyResponse: Decodable { let daily: OMDaily }
+private struct OpenMeteoDailyResponse: Decodable {
+    struct UV: Decodable { let uv_index: Double? }
+    let daily: OMDaily; let current: UV?
+}
 private struct OMCurrent: Decodable {
     let temperature_2m: Double; let apparent_temperature: Double; let relative_humidity_2m: Int
     let wind_speed_10m: Double; let wind_direction_10m: Int; let weather_code: Int; let is_day: Int?
-    let surface_pressure: Double?
+    let surface_pressure: Double?; let pressure_msl: Double?; let uv_index: Double?
 }
 private struct OMHourly: Decodable {
     let time: [String]; let temperature_2m: [Double?]; let apparent_temperature: [Double?]
@@ -363,6 +368,8 @@ private func stripOWMExtras(_ json: String) -> String {
 class WeatherService: ObservableObject {
     @Published var myWeather: OneCallResponse?
     @Published var herWeather: OneCallResponse?
+    /// Upcoming shared-sky windows (moon / golden hour), recomputed after each fetch.
+    @Published var skyMoments: [SkyMoment] = []
     
     @Published var myAQIForecast: [AQIData] = []
     @Published var herAQIForecast: [AQIData] = []
@@ -670,8 +677,8 @@ class WeatherService: ObservableObject {
             if srcHer == "weather_kit" && herReady { herMinuteForecast = await WeatherService.staticFetchMinuteForecast(lat: lat2, lon: lon2) } else { herMinuteForecast = nil }
 
             updateLiveActivity()
-            scheduleMorningReports()
-            checkSameWeatherAlert(my: myNewWeather, her: herNewWeather)
+            recomputeSkyMoments()
+            refreshNotifications()
 
             if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
                 sharedDefaults.set(lat1, forKey: "myLat")
@@ -778,7 +785,8 @@ class WeatherService: ObservableObject {
             weather:    [WeatherDescription(description: cur.condition.description, icon: wkIcon(cur.condition, isDaytime: cur.isDaylight))],
             pressure:   cur.pressure.converted(to: .hectopascals).value,
             visibility: cur.visibility.converted(to: .meters).value,
-            humidity:   Int(cur.humidity * 100)
+            humidity:   Int(cur.humidity * 100),
+            uvi:        Double(cur.uvIndex.value)
         )
 
         let now = Date()
@@ -915,6 +923,7 @@ class WeatherService: ObservableObject {
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
+            .init(name: "current", value: "uv_index"),   // HRRR has no UV
             .init(name: "wind_speed_unit", value: "kmh")
         ]
 
@@ -923,7 +932,7 @@ class WeatherService: ObservableObject {
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_hrrr"),
             .init(name: "forecast_days", value: "2"),  // HRRR max is 48h
-            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure"),
+            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure,pressure_msl,uv_index"),
             .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "wind_speed_unit", value: "kmh")
         ]
@@ -947,7 +956,7 @@ class WeatherService: ObservableObject {
                 }
                 let hrrrRaw = try lenientDecode(OpenMeteoResponse.self, from: hrrrData)
                 let gfsRaw  = try lenientDecode(OpenMeteoDailyResponse.self, from: gfsData)
-                return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily)
+                return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily, uvOverride: gfsRaw.current?.uv_index)
             } catch { print("HRRR unavailable, falling back to GFS: \(error.localizedDescription)") }
         }
 
@@ -955,7 +964,7 @@ class WeatherService: ObservableObject {
         gfsFullComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
-            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure"),
+            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure,pressure_msl,uv_index"),
             .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "wind_speed_unit", value: "kmh")
@@ -1077,8 +1086,14 @@ class WeatherService: ObservableObject {
         endLiveActivity()
     }
 
-    func checkSameWeatherAlert(my: OneCallResponse, her: OneCallResponse) {}
-    func scheduleMorningReports() {}
+    func recomputeSkyMoments() {
+        guard !(herLat == 0 && herLon == 0), let my = myWeather, let her = herWeather else { skyMoments = []; return }
+        skyMoments = SkyMoments.upcoming(myLat: myLat, myLon: myLon, herLat: herLat, herLon: herLon,
+                                         myHourly: my.hourly, herHourly: her.hourly)
+    }
+
+    /// Re-evaluates every local notification (see SkyNotifier).
+    func refreshNotifications() { SkyNotifier.refresh(self) }
     
     func swapLocations() {
         swap(&myLat, &herLat); swap(&myLon, &herLon)
@@ -1093,6 +1108,7 @@ class WeatherService: ObservableObject {
         UserDefaults.standard.set(herLon, forKey: "lastHerLon")
         UserDefaults.standard.set(herCity, forKey: "lastHerCity")
         
+        recomputeSkyMoments()
         updateLiveActivity()
     }
     
