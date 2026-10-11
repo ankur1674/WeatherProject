@@ -9,45 +9,94 @@ final class PremiumManager: ObservableObject {
     static let monthlyID = "com.ldweather.premium.monthly"
     static let annualID  = "com.ldweather.premium.annually"
 
-    private static let cacheKey = "premium_isPremium_cache"
+    // Cache the subscription's expiration date rather than a bare Bool, so a
+    // lapsed/cancelled subscription locks again on its own even when
+    // currentEntitlements comes back empty (which is exactly what an expired
+    // subscription looks like).
+    private static let expiryCacheKey = "premium_expiry_cache"
+    private static let legacyCacheKey = "premium_isPremium_cache"
 
     @Published private(set) var isPremium: Bool
     @Published private(set) var products: [Product] = []
     @Published var isPurchasing  = false
     @Published var purchaseError: String? = nil
 
+    private var cachedExpiry: Date?
     private var listenerTask: Task<Void, Never>?
+    private var expiryTimer: Task<Void, Never>?
 
     private init() {
         // Optimistic restore from local cache so a transiently-empty entitlement
         // scan (currentEntitlements can return nothing for a beat — or, in local
         // StoreKit testing, be broken outright) never flashes a paying user back
-        // to "locked" on launch.
-        isPremium = UserDefaults.standard.bool(forKey: Self.cacheKey)
+        // to "locked" on launch. The cache carries its own expiry, so it can't
+        // outlive the subscription.
+        UserDefaults.standard.removeObject(forKey: Self.legacyCacheKey)
+        let expiry = UserDefaults.standard.object(forKey: Self.expiryCacheKey) as? Date
+        cachedExpiry = expiry
+        isPremium = (expiry ?? .distantPast) > Date()
 
         listenerTask = Task { [weak self] in
             await self?.loadProducts()
             await self?.refreshPremiumStatus()
             for await result in Transaction.updates {
-                let tx: Transaction?
-                switch result {
-                case .verified(let t):      tx = t
-                case .unverified(let t, _): tx = t
-                }
-                guard let tx else { continue }
+                guard let tx = Self.trustedTransaction(result) else { continue }
                 await tx.finish()
-                // An update always carries a concrete transaction — trust it
-                // directly rather than re-scanning currentEntitlements.
-                self?.setPremium(tx.revocationDate == nil)
+                // Renewals, refunds and cancellations all arrive here. Re-scan so
+                // the newest state wins (an old renewal update must not resurrect
+                // access), falling back to this transaction if the scan is empty.
+                await self?.refreshPremiumStatus(fallback: tx)
             }
+        }
+        scheduleExpiryCheck()
+    }
+
+    deinit {
+        listenerTask?.cancel()
+        expiryTimer?.cancel()
+    }
+
+    // Accept verified transactions everywhere; accept unverified ones only in
+    // the Xcode / sandbox test environments, whose signing chain differs from
+    // production. In production an unverified transaction is forged or tampered.
+    private static func trustedTransaction(_ result: VerificationResult<Transaction>) -> Transaction? {
+        switch result {
+        case .verified(let t):
+            return t
+        case .unverified(let t, let error):
+            #if DEBUG
+            print("[PremiumManager] unverified transaction \(t.productID): \(error)")
+            #endif
+            return t.environment == .production ? nil : t
         }
     }
 
-    deinit { listenerTask?.cancel() }
+    private static func isActive(_ tx: Transaction) -> Bool {
+        tx.revocationDate == nil && (tx.expirationDate ?? .distantFuture) > Date()
+    }
 
-    private func setPremium(_ value: Bool) {
-        isPremium = value
-        UserDefaults.standard.set(value, forKey: Self.cacheKey)
+    private func setExpiry(_ expiry: Date?) {
+        cachedExpiry = expiry
+        if let expiry {
+            UserDefaults.standard.set(expiry, forKey: Self.expiryCacheKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.expiryCacheKey)
+        }
+        isPremium = (expiry ?? .distantPast) > Date()
+        scheduleExpiryCheck()
+    }
+
+    // Re-check entitlements when the cached subscription period ends, so a
+    // session that stays open across expiry locks (or picks up the renewal).
+    private func scheduleExpiryCheck() {
+        expiryTimer?.cancel()
+        guard let expiry = cachedExpiry, expiry > Date() else { return }
+        let delay = expiry.timeIntervalSinceNow + 2
+        expiryTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.refreshPremiumStatus()
+        }
     }
 
     // MARK: Load
@@ -71,20 +120,17 @@ final class PremiumManager: ObservableObject {
             let result = try await product.purchase()
             switch result {
             case .success(let verification):
-                // Grant directly from the just-purchased transaction — don't rely
-                // on Transaction.currentEntitlements, which is flaky in the Xcode
-                // test environment. Accept verified or unverified (test signing).
-                let tx: Transaction?
-                switch verification {
-                case .verified(let t):        tx = t
-                case .unverified(let t, _):   tx = t
+                guard let tx = Self.trustedTransaction(verification) else {
+                    purchaseError = "We couldn't verify this purchase. Please try Restore Purchases."
+                    return
                 }
-                await tx?.finish()
-                // Trust this transaction directly — do NOT call refreshPremiumStatus()
-                // here. currentEntitlements can lag or be empty right after a purchase
-                // (especially in local StoreKit testing), and calling it immediately
-                // would silently flip isPremium back to false a moment after unlocking.
-                setPremium(true)
+                await tx.finish()
+                // Grant directly from the just-purchased transaction — don't rely
+                // on Transaction.currentEntitlements, which can lag or be empty
+                // right after a purchase (especially in local StoreKit testing).
+                if Self.isActive(tx) {
+                    setExpiry(tx.expirationDate ?? .distantFuture)
+                }
             case .userCancelled, .pending:
                 // The "You're already subscribed" system dialog returns
                 // .userCancelled on OK — re-check entitlements so an existing
@@ -104,6 +150,9 @@ final class PremiumManager: ObservableObject {
         do {
             try await AppStore.sync()
             await refreshPremiumStatus()
+            if !isPremium {
+                purchaseError = "No active subscription was found for this Apple Account."
+            }
         } catch {
             purchaseError = "Restore failed. Try again later."
         }
@@ -111,53 +160,35 @@ final class PremiumManager: ObservableObject {
 
     // MARK: Status
 
-    func refreshPremiumStatus() async {
-        var active = false
-        var sawRevoked = false
+    func refreshPremiumStatus(fallback: Transaction? = nil) async {
+        var latestExpiry: Date? = nil
         var seen = 0
         for await result in Transaction.currentEntitlements {
             seen += 1
-            // Extract the transaction from BOTH verified and unverified results.
-            // The Xcode/sandbox StoreKit test environments frequently return
-            // .unverified (their signing chain differs from production), so a
-            // verified-only check leaves paying testers locked out. We trust
-            // unverified transactions everywhere EXCEPT production.
-            let tx: Transaction
-            switch result {
-            case .verified(let t):
-                tx = t
-            case .unverified(let t, let error):
-                #if DEBUG
-                print("[PremiumManager] unverified entitlement \(t.productID): \(error)")
-                #endif
-                if t.environment == .production { continue }
-                tx = t
-            }
-            // The app only sells premium products, so any active, non-revoked
-            // entitlement means premium. Intentionally NOT keyed on an exact
-            // productID — a single ID typo must never silently lock a user out.
-            if tx.revocationDate == nil {
-                active = true
-                break
-            } else {
-                sawRevoked = true
-            }
+            guard let tx = Self.trustedTransaction(result) else { continue }
+            // The app only sells premium products, so any active entitlement
+            // means premium. Intentionally NOT keyed on an exact productID — a
+            // single ID typo must never silently lock a user out.
+            guard Self.isActive(tx) else { continue }
+            let expiry = tx.expirationDate ?? .distantFuture
+            if expiry > (latestExpiry ?? .distantPast) { latestExpiry = expiry }
         }
         #if DEBUG
-        print("[PremiumManager] refreshPremiumStatus: entitlements=\(seen) active=\(active) cached=\(isPremium)")
+        print("[PremiumManager] refreshPremiumStatus: entitlements=\(seen) expiry=\(String(describing: latestExpiry)) cached=\(String(describing: cachedExpiry))")
         #endif
-        if active {
-            setPremium(true)
-        } else if seen == 0 {
-            // No entitlements came back at all. This is indistinguishable from
-            // "genuinely never purchased" — but it's also exactly what a
-            // transiently-empty or broken scan looks like (a known issue in
-            // local StoreKit testing, and possible even in production during a
-            // brief sync hiccup). Never let an empty scan alone downgrade a
-            // cached premium user; only an explicit revocation should do that.
-            return
-        } else if sawRevoked {
-            setPremium(false)
+        if let latestExpiry {
+            setExpiry(latestExpiry)
+        } else if seen > 0 {
+            // Entitlements came back but none are active: revoked or expired.
+            setExpiry(nil)
+        } else if let fallback {
+            // Empty scan right after an update: trust the update itself.
+            setExpiry(Self.isActive(fallback) ? (fallback.expirationDate ?? .distantFuture) : nil)
+        } else {
+            // Empty scan with nothing else to go on. It may be transient, so keep
+            // the cache — but the cache expires on its own, so a lapsed
+            // subscription still locks once its period ends.
+            isPremium = (cachedExpiry ?? .distantPast) > Date()
         }
     }
 }

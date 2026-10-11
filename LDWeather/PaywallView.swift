@@ -11,6 +11,7 @@ struct PaywallView: View {
     // Whether this user can still use the intro trial (one per subscription group,
     // ever). Defaults false so we never advertise a trial a returning user won't get.
     @State private var trialEligible = false
+    @State private var showPrivacyPolicy = false
 
     private var selectedProduct: Product? {
         premium.products.first { $0.id == selectedID } ?? premium.products.first
@@ -362,7 +363,16 @@ struct PaywallView: View {
                 .font(.system(size: 11, design: .rounded))
                 .foregroundColor(.white.opacity(0.2))
                 .multilineTextAlignment(.center)
+            // Required by App Review (3.1.2) for auto-renewable subscriptions.
+            HStack(spacing: 16) {
+                Link("Terms of Use",
+                     destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                Button("Privacy Policy") { showPrivacyPolicy = true }
+            }
+            .font(.system(size: 11, design: .rounded))
+            .foregroundColor(.white.opacity(0.35))
         }
+        .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
     }
 
     // Legal copy adapts to whether the selected plan starts with a free trial.

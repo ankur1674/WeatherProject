@@ -10,6 +10,7 @@
 		0F9C2EAC05A52CF0866627CE /* LDWeatherWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F73869F176A3C15713FC4D6 /* LDWeatherWatchWidgets.swift */; };
 		1230B33A1EF4F3B84A440E00 /* LDWeatherWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 2C556D168BDAA41A982924B8 /* LDWeatherWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		304E0965043DEE867E4AD756 /* LDWeatherWatchWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3384D7B164182E28D548126C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2B41B51906CA3C2054406AC /* Assets.xcassets */; };
 		3B455CD344163F6C88A1226D /* LDWeatherWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CBAB6E74E9A648911A8727D /* LDWeatherWatchApp.swift */; };
 		92610A172F515026006653D0 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92610A162F515026006653D0 /* WidgetKit.framework */; };
 		92610A192F515026006653D0 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92610A182F515026006653D0 /* SwiftUI.framework */; };
@@ -19,7 +20,6 @@
 		AC006F99AB43A5561BB242AE /* WatchWeatherStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 924F5C903980D2BE03DF36C4 /* WatchWeatherStore.swift */; };
 		D3109E1F4836208EBA3E9A7C /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A766AE88A72908326B83E6D /* Foundation.framework */; };
 		DDC0E79BD160BCFF21B79DE6 /* WatchContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39965B1F74968CEB39BCF533 /* WatchContentView.swift */; };
-		3384D7B164182E28D548126C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2B41B51906CA3C2054406AC /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -96,9 +96,9 @@
 		92610A182F515026006653D0 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		928E57E62F65BF8B004BBEAC /* DistanceWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DistanceWidgetExtension.entitlements; sourceTree = "<group>"; };
 		9A766AE88A72908326B83E6D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		A2B41B51906CA3C2054406AC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CE9906A6131506CD88514ACE /* LDWeatherWatchWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LDWeatherWatchWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7EBB5548F040D808DCE978C /* LDWeatherWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = LDWeatherWatch.entitlements; sourceTree = "<group>"; };
-		A2B41B51906CA3C2054406AC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -645,7 +645,7 @@
 				CODE_SIGN_ENTITLEMENTS = LDWeather/LDWeather.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -688,7 +688,7 @@
 				CODE_SIGN_ENTITLEMENTS = LDWeather/LDWeather.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = KX8856QC22;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
