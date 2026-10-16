@@ -470,7 +470,7 @@ struct SettingsView: View {
                                     Text("OurSky")
                                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("Version 3.0 build 6")
+                                    Text("Version 1.0 build 8")
                                         .font(.system(size: 12, design: .rounded))
                                         .foregroundColor(.white.opacity(0.35))
                                 }
@@ -489,6 +489,8 @@ struct SettingsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                        WeatherKitAttributionView().padding(.top, 6)
                     }
                 }
                 .padding(16)
