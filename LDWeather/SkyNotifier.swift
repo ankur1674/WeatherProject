@@ -8,7 +8,7 @@ import UIKit
 //   • Morning report       — both cities' forecast at the chosen hour
 //   • Partner's sky        — rain / snow / a storm just started where they are
 //   • Same weather         — you're both under the same notable weather
-//   • Partner alerts       — official weather alerts in their city (WeatherKit only)
+//   • Partner alerts       — official weather alerts in their city (premium only)
 //   • Same sky moments     — shared moon / golden hour / sunset↔sunrise, scheduled ahead
 //   • Visit countdown      — first forecast look, the evening before, the morning of
 // "Instant" ones are skipped while the app is open (you can already see it) and
@@ -178,8 +178,10 @@ enum SkyNotifier {
     }
 
     // MARK: Official alerts in the partner's city
+    /// Premium-only: instant push the moment an alert posts for their city, not just
+    /// folded into the next morning report.
     private static func partnerAlerts(her: OneCallResponse, city: String, now: Date, send: Bool) {
-        guard enabled("partnerAlertsEnabled") else { return }
+        guard enabled("partnerAlertsEnabled"), PremiumManager.shared.isPremium else { return }
         let active = (her.alerts ?? []).filter { $0.end > now.timeIntervalSince1970 }
         var seen = ud.stringArray(forKey: "notif.alertKeys") ?? []
         for a in active {

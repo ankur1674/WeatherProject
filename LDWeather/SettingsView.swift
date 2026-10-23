@@ -17,29 +17,39 @@ import UserNotifications
 enum WeatherSource: String, CaseIterable {
     case weatherKit   = "weather_kit"
     case openMeteo    = "open_meteo"
+    case google       = "google_weather"
+    case metNorway    = "met_norway"
 
     var displayName: String {
         switch self {
         case .weatherKit:  return "WeatherKit"
         case .openMeteo:   return "Open-Meteo"
+        case .google:      return "Google Weather"
+        case .metNorway:   return "MET Norway"
         }
     }
     var description: String {
         switch self {
         case .weatherKit:  return "Apple Weather — most accurate, native"
         case .openMeteo:   return "HRRR + GFS, free, no API key"
+        case .google:      return "Google Maps Platform forecast"
+        case .metNorway:   return "yr.no model, free, best in Europe"
         }
     }
     var icon: String {
         switch self {
         case .weatherKit:  return "apple.logo"
         case .openMeteo:   return "antenna.radiowaves.left.and.right"
+        case .google:      return "globe"
+        case .metNorway:   return "mountain.2.fill"
         }
     }
     var gradient: LinearGradient {
         switch self {
         case .weatherKit:  return LinearGradient(colors: [Color(red:0.4,green:0.7,blue:1.0), Color(red:0.2,green:0.5,blue:0.9)], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .openMeteo:   return LinearGradient(colors: [Color(red:0.3,green:0.8,blue:0.6), Color(red:0.2,green:0.6,blue:0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .google:      return LinearGradient(colors: [Color(red:0.95,green:0.75,blue:0.3), Color(red:0.9,green:0.5,blue:0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .metNorway:   return LinearGradient(colors: [Color(red:0.55,green:0.6,blue:0.95), Color(red:0.4,green:0.4,blue:0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }
@@ -72,6 +82,7 @@ struct SettingsView: View {
     @AppStorage(Visit.toPartnerKey) private var visitToPartner = true
     @State private var showManageSubscriptions = false
     @State private var showPrivacyPolicy = false
+    @State private var showPaywall = false
     @AppStorage("interactionGuideSeen") private var interactionGuideSeen = false
 
     private let swatches: [(label: String, hex: String)] = [
@@ -317,7 +328,11 @@ struct SettingsView: View {
                         Text(selectedSource == .weatherKit
                             ? "Most accurate. Moon phase & AQI still use OpenWeather."
                             : selectedSource == .openMeteo
-                            ? "Free, no API key. Moon phase & alerts still use OpenWeather."
+                            ? "Free, no API key. HRDPS in Canada, HRRR in the US. Alerts from Apple Weather."
+                            : selectedSource == .google
+                            ? "Forecast & alerts from Google. Widgets and Watch use Open-Meteo."
+                            : selectedSource == .metNorway
+                            ? "Data from MET Norway (CC BY 4.0). Alerts from Apple Weather. Widgets and Watch use Open-Meteo."
                             : "All data from OpenWeather 3.0.")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.25))
@@ -410,6 +425,64 @@ struct SettingsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.25), lineWidth: 1))
                         }
+                    } else {
+                        VStack(spacing: 10) {
+                            settingsSectionLabel("PREMIUM", icon: "sparkles")
+                                .padding(.horizontal, 4)
+
+                            VStack(spacing: 0) {
+                                Button(action: {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    showPaywall = true
+                                }) {
+                                    HStack(spacing: 16) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(LinearGradient(
+                                                    colors: [Color(red: 0.65, green: 0.35, blue: 1.0),
+                                                             Color(red: 0.40, green: 0.65, blue: 1.0)],
+                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                                                .frame(width: 44, height: 44)
+                                            Image(systemName: "sparkles")
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundColor(.white)
+                                        }
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("Upgrade to Premium")
+                                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                                .foregroundColor(.white)
+                                            Text("Unlock everything below")
+                                                .font(.system(size: 12, design: .rounded))
+                                                .foregroundColor(.white.opacity(0.45))
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.white.opacity(0.3))
+                                    }
+                                    .padding(14)
+                                }
+                                .buttonStyle(PressableCard())
+
+                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
+                                appRow(icon: "brain.head.profile", iconColor: Color(red: 0.65, green: 0.35, blue: 1.0),
+                                       title: "AI Vibe Check", chevron: false)
+                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
+                                appRow(icon: "cloud.bolt.rain.fill", iconColor: Color(red: 1.0, green: 0.68, blue: 0.3),
+                                       title: "Storm Radar", chevron: false)
+                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
+                                appRow(icon: "exclamationmark.triangle.fill", iconColor: Color(red: 1.0, green: 0.85, blue: 0.35),
+                                       title: "Partner Weather Alerts", chevron: false)
+                            }
+                            .background(.ultraThinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(
+                                    LinearGradient(colors: [Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.6),
+                                                             Color(red: 0.40, green: 0.65, blue: 1.0).opacity(0.4)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    lineWidth: 1.5))
+                        }
                     }
 
                     // MARK: App — privacy policy, rate, version (replaces verbose Privacy + About)
@@ -481,6 +554,12 @@ struct SettingsView: View {
                                         Text("Apple Weather").font(.system(size: 11, design: .rounded))
                                     }
                                     .foregroundColor(.white.opacity(0.3))
+                                } else if selectedSource == .google {
+                                    Text("Powered by Google").font(.system(size: 11, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.3))
+                                } else if selectedSource == .metNorway {
+                                    Text("Data: MET Norway").font(.system(size: 11, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.3))
                                 }
                             }
                             .padding(14)
@@ -512,6 +591,7 @@ struct SettingsView: View {
             .onDisappear { commit() }
             .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
             .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
+            .sheet(isPresented: $showPaywall) { PaywallView() }
         }
     }
 
@@ -865,7 +945,9 @@ struct NotificationSettingsSection: View {
     @AppStorage("skyMomentsEnabled")    private var skyMomentsEnabled    = true
     @AppStorage("visitNotifEnabled")    private var visitNotifEnabled    = true
     @AppStorage("morningReportHour")    private var morningReportHour    = 8
+    @StateObject private var premium  = PremiumManager.shared
     @State private var showTimePicker = false
+    @State private var showPaywall    = false
     @State private var expanded = false
 
     private let hours = Array(4...11) // 4am to 11am
@@ -994,8 +1076,8 @@ struct NotificationSettingsSection: View {
                         title: "Partner's Sky", subtitle: "When rain, snow or a storm starts where they are",
                         isOn: $partnerSkyEnabled)
             notifToggle(icon: "exclamationmark.triangle.fill", color: .yellow,
-                        title: "Partner Weather Alerts", subtitle: "Official alerts in their city",
-                        isOn: $partnerAlertsEnabled)
+                        title: "Partner Weather Alerts", subtitle: "Instant push the moment one posts in their city",
+                        isOn: $partnerAlertsEnabled, locked: !premium.isPremium)
             notifToggle(icon: "moon.stars.fill", color: .sunGold,
                         title: "Same Sky Moments", subtitle: "Shared moonlight, sunsets and sunrises",
                         isOn: $skyMomentsEnabled)
@@ -1010,10 +1092,11 @@ struct NotificationSettingsSection: View {
                 .padding(.horizontal, 6)
             }
         }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
     }
 
     private func notifToggle(icon: String, color: Color, title: String, subtitle: String,
-                             isOn: Binding<Bool>) -> some View {
+                             isOn: Binding<Bool>, locked: Bool = false) -> some View {
         HStack(spacing: 16) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1024,24 +1107,41 @@ struct NotificationSettingsSection: View {
                     .foregroundColor(color)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white)
+                HStack(spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    if locked {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(Color(red: 0.65, green: 0.35, blue: 1.0))
+                    }
+                }
                 Text(subtitle)
                     .font(.system(size: 12, weight: .regular, design: .rounded))
                     .foregroundColor(.white.opacity(0.4))
             }
             Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(color)
-                .onChange(of: isOn.wrappedValue) { _ in weatherService.refreshNotifications() }
+            if locked {
+                Text("Unlock")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Capsule().fill(Color(red: 0.65, green: 0.35, blue: 1.0)))
+            } else {
+                Toggle("", isOn: isOn)
+                    .labelsHidden()
+                    .tint(color)
+                    .onChange(of: isOn.wrappedValue) { _ in weatherService.refreshNotifications() }
+            }
         }
         .padding(14)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture { if locked { showPaywall = true } }
     }
 }
 

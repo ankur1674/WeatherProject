@@ -201,6 +201,13 @@ struct PaywallView: View {
                 title: "Storm Radar",
                 subtitle: "Live radar when storms approach either city"
             )
+            Divider().background(Color.white.opacity(0.07))
+            featureRow(
+                icon: "exclamationmark.triangle.fill",
+                color: Color(red: 1.0, green: 0.85, blue: 0.35),
+                title: "Partner Weather Alerts",
+                subtitle: "Instant push the moment severe weather hits their city"
+            )
         }
         .padding(20)
         .background(.ultraThinMaterial)

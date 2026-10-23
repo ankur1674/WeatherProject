@@ -130,24 +130,7 @@ struct DashboardView: View {
             .refreshable {
                 await weatherService.fetchAllData()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                if let myW = weatherService.myWeather, let herW = weatherService.herWeather {
-                    aiService.fetchVibesIfNeeded(
-                        myCity:      weatherService.myCity,
-                        herCity:     weatherService.herCity,
-                        myName:      myName,
-                        herName:     partnerName,
-                        myTemp:      Int(myW.current.temp),
-                        herTemp:     Int(herW.current.temp),
-                        myDesc:      myW.current.weather.first?.description ?? "",
-                        herDesc:     herW.current.weather.first?.description ?? "",
-                        myHumidity:  myW.current.humidity ?? myW.daily.first?.humidity ?? 0,
-                        herHumidity: herW.current.humidity ?? herW.daily.first?.humidity ?? 0,
-                        myWind:      Int(myW.current.wind_speed),
-                        herWind:     Int(herW.current.wind_speed),
-                        isImperial:  useImperial,
-                        forceRefresh: true
-                    )
-                }
+                fetchVibes(force: true)
             }
             .navigationBarHidden(true)
             .background(
@@ -208,23 +191,15 @@ struct DashboardView: View {
         }
         .task {
             await weatherService.fetchAllData()
-            guard let myW = weatherService.myWeather,
-                  let herW = weatherService.herWeather else { return }
-            aiService.fetchVibesIfNeeded(
-                myCity:      weatherService.myCity,
-                herCity:     weatherService.herCity,
-                myName:      myName,
-                herName:     partnerName,
-                myTemp:      Int(myW.current.temp),
-                herTemp:     Int(herW.current.temp),
-                myDesc:      myW.current.weather.first?.description ?? "",
-                herDesc:     herW.current.weather.first?.description ?? "",
-                myHumidity:  myW.current.humidity ?? myW.daily.first?.humidity ?? 0,
-                herHumidity: herW.current.humidity ?? herW.daily.first?.humidity ?? 0,
-                myWind:      Int(myW.current.wind_speed),
-                herWind:     Int(herW.current.wind_speed),
-                isImperial:  useImperial
-            )
+            fetchVibes(force: false)
+        }
+        // Load AI vibes and re-arm partner weather alerts the moment someone upgrades
+        // (both are skipped while locked)
+        .onChange(of: premium.isPremium) { unlocked in
+            if unlocked {
+                fetchVibes(force: false)
+                weatherService.refreshNotifications()
+            }
         }
         .onAppear {
             myAccent      = Color(hex: myAccentHex)
@@ -917,6 +892,29 @@ struct DashboardView: View {
         Fmt.hourLabel(unix: unix, tz: tz)
     }
 
+    // MARK: AI Vibes
+    /// AI Vibe Check is premium-only, so free users never trigger AI worker calls.
+    private func fetchVibes(force: Bool) {
+        guard premium.isPremium,
+              let myW = weatherService.myWeather, let herW = weatherService.herWeather else { return }
+        aiService.fetchVibesIfNeeded(
+            myCity:      weatherService.myCity,
+            herCity:     weatherService.herCity,
+            myName:      myName,
+            herName:     partnerName,
+            myTemp:      Int(myW.current.temp),
+            herTemp:     Int(herW.current.temp),
+            myDesc:      myW.current.weather.first?.description ?? "",
+            herDesc:     herW.current.weather.first?.description ?? "",
+            myHumidity:  myW.current.humidity ?? myW.daily.first?.humidity ?? 0,
+            herHumidity: herW.current.humidity ?? herW.daily.first?.humidity ?? 0,
+            myWind:      Int(myW.current.wind_speed),
+            herWind:     Int(herW.current.wind_speed),
+            isImperial:  useImperial,
+            forceRefresh: force
+        )
+    }
+
     // MARK: Storm Radar
     @ViewBuilder var stormRadarSection: some View {
         let myHourly  = weatherService.myWeather?.hourly  ?? []
@@ -1085,7 +1083,14 @@ struct DashboardView: View {
     func sourceLabel(_ source: String, lat: Double, lon: Double) -> String {
         switch source {
         case "weather_kit": return "WeatherKit"
-        case "open_meteo":  return WeatherService.isOutsideHRRR(lat: lat, lon: lon) ? "GFS" : "HRRR+GFS"
+        case "google_weather": return "Google"
+        case "met_norway":  return "MET Norway"
+        case "open_meteo":
+            switch WeatherService.shortRangeModel(lat: lat, lon: lon, country: WeatherService.cachedPlace(lat: lat, lon: lon)?.country) {
+            case "gem_hrdps_continental": return "HRDPS"
+            case "gfs_hrrr":              return "HRRR+GFS"
+            default:                      return "Open-Meteo"   // best_match picks the regional model
+            }
         default:            return "OWM"
         }
     }

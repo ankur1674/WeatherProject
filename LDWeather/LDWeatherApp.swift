@@ -73,6 +73,8 @@ struct LDWeatherApp: App {
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
             SeasonalIconManager.syncIfNeeded()
+            // Catch expiries/refunds that happened while the app was closed
+            Task { await PremiumManager.shared.refreshPremiumStatus() }
             // Push our location and pull partner's every time app comes to foreground
             Task {
                 let pls = PartnerLocationService.shared

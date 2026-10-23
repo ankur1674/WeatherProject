@@ -205,7 +205,7 @@ private struct OpenMeteoResponse: Decodable {
         return (f.date(from: s)?.timeIntervalSince1970 ?? 0) - Double(utcOffset)
     }
 
-    func toOneCallResponse(dailyOverride: OMDaily? = nil, uvOverride: Double? = nil) -> OneCallResponse {
+    func toOneCallResponse(dailyOverride: OMDaily? = nil, uvOverride: Double? = nil, hourlyFill: OMHourlyFill? = nil) -> OneCallResponse {
         let isDay  = (current.is_day ?? 1) == 1
         let offset = utc_offset_seconds
         let srSrc  = dailyOverride ?? daily
@@ -221,10 +221,19 @@ private struct OpenMeteoResponse: Decodable {
                 icon:        Self.wmoIcon(current.weather_code, isDay: isDay)
             )],
             pressure:   current.pressure_msl ?? current.surface_pressure,  // sea-level, like other weather apps
-            visibility: hourly.visibility?.first ?? nil,
+            visibility: (hourly.visibility?.first ?? nil) ?? (hourlyFill?.visibility?.first ?? nil),
             humidity:   current.relative_humidity_2m,
             uvi:        current.uv_index ?? uvOverride
         )
+
+        // Both requests use timezone=auto, so local time strings line up across them.
+        var popFill: [String: Int] = [:], visFill: [String: Double] = [:]
+        if let fill = hourlyFill {
+            for (i, t) in fill.time.enumerated() {
+                if let p = fill.precipitation_probability, i < p.count, let v = p[i] { popFill[t] = v }
+                if let vs = fill.visibility, i < vs.count, let v = vs[i] { visFill[t] = v }
+            }
+        }
 
         let now = Date().timeIntervalSince1970
         let allHourly: [HourlyWeather] = hourly.time.indices.compactMap { i in
@@ -241,14 +250,14 @@ private struct OpenMeteoResponse: Decodable {
             let dewPt: Double?
             if let dps = hourly.dew_point_2m, i < dps.count { dewPt = dps[i] } else { dewPt = nil }
             let vis: Double?
-            if let viss = hourly.visibility, i < viss.count { vis = viss[i] } else { vis = nil }
+            if let viss = hourly.visibility, i < viss.count, let v = viss[i] { vis = v } else { vis = visFill[hourly.time[i]] }
             let precipAmt: Double?
             if let precips = hourly.precipitation, i < precips.count { precipAmt = precips[i] } else { precipAmt = nil }
             return HourlyWeather(
                 dt:         ts,
                 temp:       temp,
                 feels_like: feels,
-                pop:        hourly.precipitation_probability[i].map { Double($0) / 100.0 },
+                pop:        (hourly.precipitation_probability[i] ?? popFill[hourly.time[i]]).map { Double($0) / 100.0 },
                 wind_speed: windSpd,
                 wind_deg:   hourly.wind_direction_10m[i].map { Double($0) },
                 wind_gust:  gust,
@@ -311,7 +320,12 @@ private struct OpenMeteoResponse: Decodable {
 
 private struct OpenMeteoDailyResponse: Decodable {
     struct UV: Decodable { let uv_index: Double? }
-    let daily: OMDaily; let current: UV?
+    let daily: OMDaily; let current: UV?; let hourly: OMHourlyFill?
+}
+/// best_match hourly fields used to patch gaps in the short-range model (HRDPS has no
+/// precipitation probability or visibility).
+private struct OMHourlyFill: Decodable {
+    let time: [String]; let precipitation_probability: [Int?]?; let visibility: [Double?]?
 }
 private struct OMCurrent: Decodable {
     let temperature_2m: Double; let apparent_temperature: Double; let relative_humidity_2m: Int
@@ -419,6 +433,40 @@ class WeatherService: ObservableObject {
 
     static func isOutsideHRRR(lat: Double, lon: Double) -> Bool {
         !(lat >= 15 && lat <= 60 && lon >= -170 && lon <= -50)
+    }
+
+    // MARK: - Place lookup (country + time zone)
+    // Reverse-geocoded once per ~1 km cell and cached, since the country decides
+    // the short-range model and MET Norway needs the local zone to build days.
+    private static func placeKey(lat: Double, lon: Double) -> String {
+        String(format: "%.2f,%.2f", lat, lon)
+    }
+
+    static func cachedPlace(lat: Double, lon: Double) -> (country: String?, timeZone: TimeZone?)? {
+        guard let raw = (UserDefaults.standard.dictionary(forKey: "placeCache") as? [String: String])?[placeKey(lat: lat, lon: lon)] else { return nil }
+        let parts = raw.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        return (parts.first.flatMap { $0.isEmpty ? nil : $0 },
+                parts.count > 1 ? TimeZone(identifier: parts[1]) : nil)
+    }
+
+    static func place(lat: Double, lon: Double) async -> (country: String?, timeZone: TimeZone?) {
+        if let hit = cachedPlace(lat: lat, lon: lon) { return hit }
+        guard let request = MKReverseGeocodingRequest(location: CLLocation(latitude: lat, longitude: lon)),
+              let item = try? await request.mapItems.first else { return (nil, nil) }
+        let country = item.addressRepresentations?.region?.identifier
+        let tz = item.timeZone
+        var cache = (UserDefaults.standard.dictionary(forKey: "placeCache") as? [String: String]) ?? [:]
+        if cache.count > 200 { cache.removeAll() }
+        cache[placeKey(lat: lat, lon: lon)] = "\(country ?? "")|\(tz?.identifier ?? "")"
+        UserDefaults.standard.set(cache, forKey: "placeCache")
+        return (country, tz)
+    }
+
+    /// High-res model for Open-Meteo's first 48h: HRDPS in Canada, HRRR elsewhere in
+    /// North America, none outside. Falls back to the HRRR box if the country is unknown.
+    static func shortRangeModel(lat: Double, lon: Double, country: String?) -> String? {
+        if country == "CA" { return "gem_hrdps_continental" }
+        return isOutsideHRRR(lat: lat, lon: lon) ? nil : "gfs_hrrr"
     }
 
     init() {
@@ -619,17 +667,28 @@ class WeatherService: ObservableObject {
             let srcHer  = herWeatherSource
 
             // Moon (phase + rise/set) is now computed locally, so no source needs
-            // the OpenWeather key. WeatherKit keeps its native alerts; Open-Meteo has
-            // none. Any legacy "open_weather" preference falls through to Open-Meteo.
+            // the OpenWeather key. WeatherKit and Google carry their own alerts;
+            // Open-Meteo and MET Norway borrow WeatherKit's. Any legacy "open_weather"
+            // preference falls through to Open-Meteo.
             func fetchOne(lat: Double, lon: Double, source: String) async throws -> OneCallResponse {
                 switch source {
                 case "weather_kit":
                     let base = try await WeatherService.staticFetchWeatherKit(lat: lat, lon: lon)
                     return WeatherService.injectLocalMoon(into: base, lat: lat, lon: lon)
-                default:
-                    let skip = WeatherService.isOutsideHRRR(lat: lat, lon: lon)
-                    let base = try await WeatherService.staticFetchOpenMeteo(lat: lat, lon: lon, skipHRRR: skip)
+                case "google_weather":
+                    let base = try await WeatherService.staticFetchGoogle(lat: lat, lon: lon)
                     return WeatherService.injectLocalMoon(into: base, lat: lat, lon: lon)
+                case "met_norway":
+                    async let alerts = WeatherService.staticFetchWeatherKitAlerts(lat: lat, lon: lon)
+                    let tz = await WeatherService.place(lat: lat, lon: lon).timeZone
+                    let base = try await WeatherService.staticFetchMETNorway(lat: lat, lon: lon, timeZone: tz)
+                    return WeatherService.injectLocalMoon(into: WeatherService.withAlerts(base, await alerts), lat: lat, lon: lon)
+                default:
+                    async let alerts = WeatherService.staticFetchWeatherKitAlerts(lat: lat, lon: lon)
+                    let country = await WeatherService.place(lat: lat, lon: lon).country
+                    let model = WeatherService.shortRangeModel(lat: lat, lon: lon, country: country)
+                    let base = try await WeatherService.staticFetchOpenMeteo(lat: lat, lon: lon, shortRangeModel: model)
+                    return WeatherService.injectLocalMoon(into: WeatherService.withAlerts(base, await alerts), lat: lat, lon: lon)
                 }
             }
 
@@ -840,7 +899,11 @@ class WeatherService: ObservableObject {
             )
         }
 
-        let mappedAlerts: [AlertWeather]? = wkAlerts?.map { a in
+        return OneCallResponse(lat: lat, lon: lon, timezone: "UTC", timezone_offset: 0, current: currentWeather, hourly: hourlyWeather, daily: dailyWeather, alerts: mapWeatherKitAlerts(wkAlerts))
+    }
+
+    private static func mapWeatherKitAlerts(_ alerts: [WeatherAlert]?) -> [AlertWeather]? {
+        alerts?.map { a in
             AlertWeather(
                 sender_name: a.source,
                 event:       a.summary,
@@ -849,8 +912,20 @@ class WeatherService: ObservableObject {
                 description: a.summary
             )
         }
+    }
 
-        return OneCallResponse(lat: lat, lon: lon, timezone: "UTC", timezone_offset: 0, current: currentWeather, hourly: hourlyWeather, daily: dailyWeather, alerts: mappedAlerts)
+    /// Official alerts from WeatherKit, used for sources that have none of their own
+    /// (Open-Meteo, MET Norway). Nil on failure so a forecast is never blocked by it.
+    static func staticFetchWeatherKitAlerts(lat: Double, lon: Double) async -> [AlertWeather]? {
+        let location = CLLocation(latitude: lat, longitude: lon)
+        guard let alerts = try? await WeatherKit.WeatherService().weather(for: location, including: .alerts) else { return nil }
+        return mapWeatherKitAlerts(alerts)
+    }
+
+    static func withAlerts(_ base: OneCallResponse, _ alerts: [AlertWeather]?) -> OneCallResponse {
+        OneCallResponse(lat: base.lat, lon: base.lon, timezone: base.timezone,
+                        timezone_offset: base.timezone_offset, current: base.current,
+                        hourly: base.hourly, daily: base.daily, alerts: alerts)
     }
 
     static func staticFetchMinuteForecast(lat: Double, lon: Double) async -> [MinuteWeather]? {
@@ -917,21 +992,22 @@ class WeatherService: ObservableObject {
         return AQIResponse(list: out)
     }
 
-    static func staticFetchOpenMeteo(lat: Double, lon: Double, skipHRRR: Bool = false) async throws -> OneCallResponse {
+    static func staticFetchOpenMeteo(lat: Double, lon: Double, shortRangeModel: String?) async throws -> OneCallResponse {
         var gfsComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         gfsComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
             .init(name: "timezone", value: "auto"), .init(name: "models", value: "best_match"), .init(name: "forecast_days", value: "7"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,relative_humidity_2m_mean,sunrise,sunset,precipitation_sum"),
             .init(name: "current", value: "uv_index"),   // HRRR has no UV
+            .init(name: "hourly", value: "precipitation_probability,visibility"),   // HRDPS has neither
             .init(name: "wind_speed_unit", value: "kmh")
         ]
 
         var hrrrComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         hrrrComps.queryItems = [
             .init(name: "latitude", value: "\(lat)"), .init(name: "longitude", value: "\(lon)"),
-            .init(name: "timezone", value: "auto"), .init(name: "models", value: "gfs_hrrr"),
-            .init(name: "forecast_days", value: "2"),  // HRRR max is 48h
+            .init(name: "timezone", value: "auto"), .init(name: "models", value: shortRangeModel ?? "gfs_hrrr"),
+            .init(name: "forecast_days", value: "2"),  // HRRR / HRDPS max is 48h
             .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,surface_pressure,pressure_msl,uv_index"),
             .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,weather_code,visibility"),
             .init(name: "wind_speed_unit", value: "kmh")
@@ -941,11 +1017,11 @@ class WeatherService: ObservableObject {
         var gfsReq = URLRequest(url: gfsURL)
         gfsReq.cachePolicy = .reloadIgnoringLocalCacheData
 
-        if !skipHRRR, let hrrrURL = hrrrComps.url {
+        if shortRangeModel != nil, let hrrrURL = hrrrComps.url {
             var hrrrReq = URLRequest(url: hrrrURL)
             hrrrReq.cachePolicy = .reloadIgnoringLocalCacheData
             do {
-                // Fetch HRRR (current+hourly) and GFS (daily) in parallel
+                // Fetch HRRR/HRDPS (current+hourly) and GFS (daily) in parallel
                 async let hrrrFetch = URLSession.shared.data(for: hrrrReq)
                 async let gfsFetch  = URLSession.shared.data(for: gfsReq)
                 let (hrrrData, hrrrResp) = try await hrrrFetch
@@ -956,8 +1032,9 @@ class WeatherService: ObservableObject {
                 }
                 let hrrrRaw = try lenientDecode(OpenMeteoResponse.self, from: hrrrData)
                 let gfsRaw  = try lenientDecode(OpenMeteoDailyResponse.self, from: gfsData)
-                return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily, uvOverride: gfsRaw.current?.uv_index)
-            } catch { print("HRRR unavailable, falling back to GFS: \(error.localizedDescription)") }
+                return hrrrRaw.toOneCallResponse(dailyOverride: gfsRaw.daily, uvOverride: gfsRaw.current?.uv_index,
+                                                 hourlyFill: gfsRaw.hourly)
+            } catch { print("\(shortRangeModel ?? "") unavailable, falling back to GFS: \(error.localizedDescription)") }
         }
 
         var gfsFullComps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
