@@ -111,7 +111,9 @@ struct DashboardView: View {
                             cardSection(for: card.id)
                         }
                     }
-
+                    if weatherSourceRaw == WeatherSource.weatherKit.rawValue {
+                        WeatherKitAttributionView().padding(.top, 6)
+                    }
                 }
                 .padding(16)
                 .padding(.bottom, 130)
