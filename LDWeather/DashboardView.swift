@@ -128,6 +128,9 @@ struct DashboardView: View {
                 }
             }
             .coordinateSpace(name: "skyScroll")
+            .environment(\.skyTint, .live(weatherService))
+            // Cards dissolve into the sky at the top edge instead of being cut off
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .onPreferenceChange(SkyScrollKey.self) { scrollOffset = $0 }
             .refreshable {
                 await weatherService.fetchAllData()
@@ -336,26 +339,9 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: Background — Living Sky (animated), falls back to the same gradient
+    // MARK: Background — Living Sky (animated), scrolled as a backdrop
     var backgroundLayer: some View {
-        let myCur  = weatherService.myWeather?.current
-        let herCur = weatherService.herWeather?.current
-        let myIcon  = myCur?.weather.first?.icon  ?? "01d"
-        let herIcon = herCur?.weather.first?.icon ?? "01d"
-        let now = Date().timeIntervalSince1970
-        let mySun  = SkySun(sunrise: myCur?.sunrise  ?? 0, sunset: myCur?.sunset  ?? 0, now: now)
-        let herSun = SkySun(sunrise: herCur?.sunrise ?? 0, sunset: herCur?.sunset ?? 0, now: now)
-        // Normalised temperature gap: 12°C (≈22°F) or more reads as fully "far apart"
-        let spread: Double = {
-            guard let a = myCur?.temp, let b = herCur?.temp else { return 0 }
-            return min(1, abs(a - b) / (useImperial ? 22 : 12))
-        }()
-        return LivingSkyView(topIcon: myIcon, botIcon: herIcon,
-                             topWind: myCur?.wind_speed ?? 0, botWind: herCur?.wind_speed ?? 0,
-                             topSun: mySun, botSun: herSun,
-                             topMoonPhase: weatherService.myWeather?.daily.first?.moon_phase  ?? 0.25,
-                             botMoonPhase: weatherService.herWeather?.daily.first?.moon_phase ?? 0.25,
-                             tempSpread: spread, scrollOffset: scrollOffset)
+        SkyBackdrop(weatherService: weatherService, scrollOffset: scrollOffset, stretch: 1.35)
     }
 
     // MARK: Header
@@ -385,7 +371,7 @@ struct DashboardView: View {
                         .animation(weatherService.isLocating ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: weatherService.isLocating)
                 }
                 .frame(width: 30, height: 30)
-                .background(.ultraThinMaterial)
+                .background(SkyGlass())
                 .clipShape(Circle())
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: gpsSuccess)
             }
@@ -408,7 +394,7 @@ struct DashboardView: View {
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(.ultraThinMaterial)
+                .background(SkyGlass())
                 .foregroundColor(showFeelsLike ? .sunGold : .white)
                 .clipShape(Capsule())
             }
@@ -424,7 +410,7 @@ struct DashboardView: View {
                 }
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .padding(.horizontal, 8).padding(.vertical, 7)
-                .background(.ultraThinMaterial).clipShape(Capsule())
+                .background(SkyGlass()).clipShape(Capsule())
             }
         }.padding(.top, 10)
     }
@@ -452,11 +438,11 @@ struct DashboardView: View {
                             .foregroundColor(.yellow)
                         Text("\(allAlerts.count) weather alert\(allAlerts.count > 1 ? "s" : "")")
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.85))
+                            .foregroundColor(.white.opacity(0.91))
                         Spacer()
                         Image(systemName: showAlerts ? "chevron.up" : "chevron.down")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white.opacity(0.4))
+                            .foregroundColor(.white.opacity(0.64))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Color.yellow.opacity(0.12))
@@ -538,10 +524,10 @@ struct DashboardView: View {
                     Text(sourceName)
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                 }
-                .foregroundColor(.white.opacity(0.25))
+                .foregroundColor(.white.opacity(0.55))
                 .padding(.bottom, 10)
             }
-            .background(.ultraThinMaterial)
+            .background(SkyGlass())
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -570,7 +556,7 @@ struct DashboardView: View {
             
             Text("You're both in \(mySearchQuery) right now!")
                 .font(.system(size: 15, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(.white.opacity(0.82))
                 .multilineTextAlignment(.center)
             
             if let weather = weatherService.myWeather {
@@ -589,7 +575,7 @@ struct DashboardView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
             .stroke(LinearGradient(colors: [myAccent.opacity(0.6), partnerAccent.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5))
@@ -627,13 +613,13 @@ struct DashboardView: View {
             .frame(height: 6)
             
             HStack {
-                Text(mySearchQuery).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                Text(mySearchQuery).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.76))
                 Spacer()
-                Text(herSearchQuery).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                Text(herSearchQuery).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.76))
             }
         }
         .padding(28)
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
             .stroke(LinearGradient(colors: [myAccent.opacity(0.5), partnerAccent.opacity(0.5)], startPoint: .leading, endPoint: .trailing), lineWidth: 1.5))
@@ -723,7 +709,7 @@ struct DashboardView: View {
                 )
             }
         }
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))

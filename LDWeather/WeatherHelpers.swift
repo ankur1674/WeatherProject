@@ -56,25 +56,34 @@ struct SkyScrollKey: PreferenceKey {
 func sendText(message:String) { if let url=URL(string:"sms:&body=\(message.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "")") { UIApplication.shared.open(url) } }
 func shiftedDate(unix:TimeInterval,offset:Int)->Date { Date(timeIntervalSince1970:unix+Double(offset)-Double(TimeZone.current.secondsFromGMT())) }
 func getChartTime(_ d:Date)->String { Fmt.chartTime(d) }
+// Display P3 throughout: iPhone panels show more saturation than sRGB can express,
+// so the same sky reads noticeably more vivid on device.
+private func p3(_ r: Double, _ g: Double, _ b: Double) -> Color {
+    Color(.displayP3, red: r, green: g, blue: b)
+}
+
 func getSkyColor(for icon:String,isTop:Bool)->Color {
     let n=icon.hasSuffix("n")
 
-    // ── NIGHT: deep navy / indigo ──────────────────────────────────────────────
+    // ── NIGHT: true night — near-black zenith, soft neutral haze at the horizon.
+    // Depth comes from the gradient + stars/moon, not from a coloured tint.
     if n {
-        if icon.contains("01") { return isTop ? Color(red:0.04,green:0.06,blue:0.18) : Color(red:0.08,green:0.10,blue:0.26) }
-        if icon.contains("02") { return isTop ? Color(red:0.07,green:0.08,blue:0.20) : Color(red:0.10,green:0.12,blue:0.28) }
-        if icon.contains("13") { return isTop ? Color(red:0.12,green:0.14,blue:0.26) : Color(red:0.18,green:0.20,blue:0.35) }
-        return isTop ? Color(red:0.05,green:0.06,blue:0.16) : Color(red:0.08,green:0.09,blue:0.20)
+        if icon.contains("01") { return isTop ? p3(0.012,0.016,0.030) : p3(0.090,0.105,0.135) }
+        if icon.contains("02") { return isTop ? p3(0.020,0.024,0.036) : p3(0.110,0.120,0.145) }
+        // snow reflects light — the brightest night sky
+        if icon.contains("13") { return isTop ? p3(0.060,0.065,0.075) : p3(0.200,0.210,0.230) }
+        // clouds / rain / storm / fog at night: overcast charcoal
+        return isTop ? p3(0.030,0.032,0.038) : p3(0.100,0.105,0.115)
     }
 
     // ── DAY: rich, sky-accurate colours ───────────────────────────────────────
-    // 01d — clear sky: vivid cerulean → warm azure
+    // 01d — clear sky: vivid cerulean → luminous azure
     if icon.contains("01") {
-        return isTop ? Color(red:0.20,green:0.62,blue:0.95) : Color(red:0.55,green:0.82,blue:1.00)
+        return isTop ? p3(0.06,0.50,1.00) : p3(0.40,0.79,1.00)
     }
     // 02d — few clouds: bright sky blue with soft depth
     if icon.contains("02") {
-        return isTop ? Color(red:0.28,green:0.58,blue:0.88) : Color(red:0.60,green:0.80,blue:0.98)
+        return isTop ? p3(0.14,0.50,0.96) : p3(0.48,0.78,1.00)
     }
     // 03d/04d — scattered/broken clouds: cool steel blue
     if icon.contains("03")||icon.contains("04") {
@@ -97,7 +106,7 @@ func getSkyColor(for icon:String,isTop:Bool)->Color {
         return isTop ? Color(red:0.42,green:0.52,blue:0.68) : Color(red:0.58,green:0.68,blue:0.80)
     }
     // fallback
-    return isTop ? Color(red:0.28,green:0.52,blue:0.80) : Color(red:0.52,green:0.72,blue:0.94)
+    return isTop ? p3(0.16,0.48,0.94) : p3(0.46,0.74,1.00)
 }
 struct Line: Shape {
     func path(in rect:CGRect)->Path { var p=Path();p.move(to:.init(x:0,y:rect.midY));p.addLine(to:.init(x:rect.width,y:rect.midY));return p }

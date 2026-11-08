@@ -107,7 +107,7 @@ struct SunriseSyncBar: View {
                     .foregroundColor(.sunGold.opacity(0.7))
                 Text(syncMessage)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .italic()
             }
             .padding(.bottom, 12)
@@ -228,7 +228,7 @@ struct SkyArcContent: View {
         VStack(spacing: 6) {
             Text(title)
                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.4))
+                .foregroundColor(.white.opacity(0.64))
 
             // Arc — taller for more visual presence
             GeometryReader { geo in
@@ -251,7 +251,7 @@ struct SkyArcContent: View {
                 HStack {
                     Text(fmtTime(sunset))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.7))
                     Spacer()
                     Text("\(illumination)% lit")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -259,7 +259,7 @@ struct SkyArcContent: View {
                     Spacer()
                     Text(sunriseCountdown)
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.7))
                 }
                 .padding(.horizontal, 10)
                 .transition(.opacity)
@@ -560,7 +560,7 @@ struct SkyDetailSheet: View {
                         Button { dismiss() } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 28))
-                                .foregroundStyle(.white.opacity(0.3))
+                                .foregroundStyle(.white.opacity(0.58))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -609,7 +609,7 @@ struct SkyDetailSheet: View {
                                         .foregroundColor(.white)
                                     Text("\(moonIllumination(phase))% illuminated")
                                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.5))
+                                        .foregroundColor(.white.opacity(0.7))
 
                                     HStack(spacing: 12) {
                                         if let mr = d.moonrise, mr > 0 {
@@ -620,7 +620,7 @@ struct SkyDetailSheet: View {
                                         if let ms = d.moonset, ms > 0 {
                                             Label(fmt(ms), systemImage: "moon")
                                                 .font(.system(size: 12, weight: .medium, design: .rounded))
-                                                .foregroundColor(.white.opacity(0.4))
+                                                .foregroundColor(.white.opacity(0.64))
                                         }
                                     }
                                 }
@@ -691,7 +691,7 @@ struct SkyDetailSheet: View {
 
             Text(dayLength(d))
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.4))
+                .foregroundColor(.white.opacity(0.64))
                 .frame(width: 52, alignment: .trailing)
 
             if let sr = d.sunrise {
@@ -726,7 +726,7 @@ struct SkyDetailSheet: View {
                 .foregroundColor(.white)
             Text(label)
                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.4))
+                .foregroundColor(.white.opacity(0.64))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -741,10 +741,10 @@ struct SkyDetailSheet: View {
         HStack(spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundColor(.white.opacity(0.35))
+                .foregroundColor(.white.opacity(0.61))
             Text(title)
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundColor(.white.opacity(0.35))
+                .foregroundColor(.white.opacity(0.61))
                 .tracking(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

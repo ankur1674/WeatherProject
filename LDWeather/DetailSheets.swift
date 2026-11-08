@@ -78,19 +78,19 @@ struct WeatherAlertBanner: View {
                             .foregroundColor(severityColor)
                         Text(cityName)
                             .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.55))
+                            .foregroundColor(.white.opacity(0.73))
                     }
 
                     Spacer()
 
                     Text(fmtAlertTime(alert.end))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.45))
+                        .foregroundColor(.white.opacity(0.67))
                         .multilineTextAlignment(.trailing)
 
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.4))
+                        .foregroundColor(.white.opacity(0.64))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -103,7 +103,7 @@ struct WeatherAlertBanner: View {
 
                         Text(alert.description)
                             .font(.system(size: 12, weight: .regular, design: .rounded))
-                            .foregroundColor(.white.opacity(0.75))
+                            .foregroundColor(.white.opacity(0.85))
                             .lineSpacing(3)
                             .padding(.horizontal, 14)
                             .padding(.bottom, 6)
@@ -114,14 +114,14 @@ struct WeatherAlertBanner: View {
                             Text("\(fmtAlertTime(alert.start)) – \(fmtAlertTime(alert.end))")
                                 .font(.system(size: 10, weight: .medium, design: .rounded))
                         }
-                        .foregroundColor(.white.opacity(0.4))
+                        .foregroundColor(.white.opacity(0.64))
                         .padding(.horizontal, 14)
                         .padding(.bottom, 12)
 
                         if !alert.sender_name.isEmpty {
                             Text("Source: \(alert.sender_name)")
                                 .font(.system(size: 10, design: .rounded))
-                                .foregroundColor(.white.opacity(0.3))
+                                .foregroundColor(.white.opacity(0.58))
                                 .padding(.horizontal, 14)
                                 .padding(.bottom, 10)
                         }
@@ -226,10 +226,10 @@ struct AQIDetailSheet: View {
                     .foregroundColor(color)
                     .tracking(0.5)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                Text("·").foregroundColor(.white.opacity(0.3))
+                Text("·").foregroundColor(.white.opacity(0.58))
                 Text(city.uppercased())
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .lineLimit(1).truncationMode(.tail)
             }
 
@@ -257,7 +257,7 @@ struct AQIDetailSheet: View {
                             .contentTransition(.numericText())
                         Text("US AQI")
                             .font(.system(size: 8, weight: .heavy, design: .rounded))
-                            .foregroundColor(.white.opacity(0.4))
+                            .foregroundColor(.white.opacity(0.64))
                             .tracking(0.5)
                     }
                 }
@@ -276,7 +276,7 @@ struct AQIDetailSheet: View {
 
                     Text(aqiAdvice(aqi))
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.7))
                         .lineSpacing(2)
                 }
                 Spacer()
@@ -311,13 +311,13 @@ struct AQIDetailSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name)
                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(.white.opacity(0.7))
             Text(String(format: "%.1f", value))
                 .font(.system(size: 15, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
             Text("μg/m³")
                 .font(.system(size: 8, weight: .medium))
-                .foregroundColor(.white.opacity(0.3))
+                .foregroundColor(.white.opacity(0.58))
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -340,9 +340,9 @@ struct AQIDetailSheet: View {
 
     func comp(n: String, v: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(n).font(.system(size: 8)).bold().foregroundColor(.white.opacity(0.4))
+            Text(n).font(.system(size: 8)).bold().foregroundColor(.white.opacity(0.64))
             Text(String(format: "%.1f", v)).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-            Text("μg/m³").font(.system(size: 6)).foregroundColor(.white.opacity(0.3))
+            Text("μg/m³").font(.system(size: 6)).foregroundColor(.white.opacity(0.58))
         }.padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.04)).cornerRadius(8)
     }
 }
@@ -396,7 +396,7 @@ struct AQIGaugeView: View {
                     .foregroundColor(aqiColor)
                 Text("AQI")
                     .font(.system(size: 8, weight: .bold))
-                    .foregroundColor(.white.opacity(0.35))
+                    .foregroundColor(.white.opacity(0.61))
             }
         }
         .onAppear {
@@ -463,13 +463,13 @@ struct AQIChart: View {
 
     var body: some View {
         if chartData.isEmpty {
-            Text("No forecast data").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.3))
+            Text("No forecast data").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.58))
                 .frame(maxWidth: .infinity).frame(height: 100)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text("12-HOUR FORECAST")
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .tracking(1)
 
                 Chart(chartData, id: \.dt) { item in
@@ -497,7 +497,7 @@ struct AQIChart: View {
                             if let n = v.as(Int.self) {
                                 Text("\(n)")
                                     .font(.system(size: 8, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.35))
+                                    .foregroundColor(.white.opacity(0.61))
                             }
                         }
                     }
@@ -508,7 +508,7 @@ struct AQIChart: View {
                             AxisValueLabel(anchor: .top) {
                                 Text(getChartTime(d))
                                     .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(.white.opacity(0.67))
                                     .fixedSize()
                             }
                         }
@@ -589,10 +589,10 @@ struct RainDetailBlock: View {
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
                     .foregroundColor(color)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                Text("·").foregroundColor(.white.opacity(0.3))
+                Text("·").foregroundColor(.white.opacity(0.58))
                 Text(city)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .lineLimit(1).truncationMode(.tail)
                     .layoutPriority(-1)
                 Spacer(minLength: 6)
@@ -728,7 +728,7 @@ struct WindDetailSheet: View {
                         Spacer()
                         Text(useImperial ? "mph" : "km/h")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.35))
+                            .foregroundColor(.white.opacity(0.61))
                     }
                     .padding(.top, 4)
 
@@ -789,10 +789,10 @@ struct WindDetailBlock: View {
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
                     .foregroundColor(color)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                Text("·").foregroundColor(.white.opacity(0.3))
+                Text("·").foregroundColor(.white.opacity(0.58))
                 Text(city)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .lineLimit(1).truncationMode(.tail)
                     .layoutPriority(-1)
                 Spacer(minLength: 6)
@@ -877,7 +877,7 @@ struct WindCompassCell: View {
             // Wind strength label
             Text(windLabel)
                 .font(.system(size: 8, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.35))
+                .foregroundColor(.white.opacity(0.61))
 
             // Time label
             Text(label)
@@ -937,7 +937,7 @@ struct SourcePickerSheet: View {
                         .multilineTextAlignment(.center)
                     Text("HRRR radar isn't available here — \(personName) needs a different source.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.45))
+                        .foregroundColor(.white.opacity(0.67))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                 }
@@ -962,12 +962,12 @@ struct SourcePickerSheet: View {
                                         .foregroundColor(.white)
                                     Text(source.desc)
                                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.45))
+                                        .foregroundColor(.white.opacity(0.67))
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.25))
+                                    .foregroundColor(.white.opacity(0.55))
                             }
                             .padding(.horizontal, 18)
                             .padding(.vertical, 14)

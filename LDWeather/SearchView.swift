@@ -71,7 +71,7 @@ struct SearchView: View {
             // Search bar
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .font(.system(size: 15))
                 TextField("Search a city…", text: $completer.searchQuery)
                     .foregroundColor(.white)
@@ -85,7 +85,7 @@ struct SearchView: View {
                         focused = true
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.white.opacity(0.4))
+                            .foregroundColor(.white.opacity(0.64))
                     }
                 }
             }
@@ -138,7 +138,7 @@ struct SearchView: View {
                                     .foregroundColor(.white.opacity(0.15))
                                 Text("Search for any city to see its weather\nor set it as your location.")
                                     .font(.system(size: 14, weight: .medium, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.3))
+                                    .foregroundColor(.white.opacity(0.58))
                                     .multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity)
@@ -169,13 +169,13 @@ struct SearchView: View {
                                         if !r.subtitle.isEmpty {
                                             Text(r.subtitle)
                                                 .font(.system(size: 12))
-                                                .foregroundColor(.white.opacity(0.45))
+                                                .foregroundColor(.white.opacity(0.67))
                                         }
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 11, weight: .bold))
-                                        .foregroundColor(.white.opacity(0.2))
+                                        .foregroundColor(.white.opacity(0.52))
                                 }
                                 .padding(.horizontal, 20).padding(.vertical, 12)
                             }
@@ -303,7 +303,7 @@ struct SearchView: View {
     private func sectionHeader(icon: String, iconColor: Color, title: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon).foregroundColor(iconColor).font(.system(size: 10))
-            Text(title).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5))
+            Text(title).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.7))
         }
         .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
     }
@@ -365,7 +365,7 @@ struct CityActionSheet: View {
                         .foregroundColor(.white)
                     Text("Set as location for")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.35))
+                        .foregroundColor(.white.opacity(0.61))
                 }
                 .padding(.bottom, 32)
 
@@ -469,7 +469,7 @@ struct CityActionSheet: View {
                         .foregroundColor(.white)
                     Text(subtitle)
                         .font(.system(size: 13, weight: .regular, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
+                        .foregroundColor(.white.opacity(0.64))
                 }
 
                 Spacer()

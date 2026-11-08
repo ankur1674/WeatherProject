@@ -25,7 +25,7 @@ struct WeatherKitAttributionView: View {
                     .font(.system(size: 11, weight: .medium, design: .rounded))
             }
         }
-        .foregroundColor(.white.opacity(0.5))
+        .foregroundColor(.white.opacity(0.7))
         .frame(maxWidth: .infinity)
         .task {
             attribution = try? await WeatherKit.WeatherService.shared.attribution

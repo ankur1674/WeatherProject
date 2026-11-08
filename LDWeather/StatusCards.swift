@@ -198,7 +198,7 @@ struct DistancePill: View {
 
             Image(systemName: "arrow.left.arrow.right")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundColor(.white.opacity(0.75))
+                .foregroundColor(.white.opacity(0.85))
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(
@@ -248,7 +248,7 @@ struct LocatingCard: View {
                     .foregroundColor(.white)
                 Text("Please allow location access when prompted.")
                     .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(.white.opacity(0.67))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
             }
@@ -257,7 +257,7 @@ struct LocatingCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 36)
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(myAccent.opacity(0.15), lineWidth: 1))
@@ -301,14 +301,14 @@ struct NoPartnerCityCard: View {
                     .foregroundColor(.white)
                 Text("Search for their city to see their weather alongside yours.")
                     .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(.white.opacity(0.67))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 36)
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(partnerAccent.opacity(0.15), lineWidth: 1))
@@ -346,16 +346,16 @@ struct ErrorRetryCard: View {
                     .frame(width: 64, height: 64)
                 Image(systemName: sfIcon)
                     .font(.system(size: 26, weight: .medium))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
             }
 
             VStack(spacing: 6) {
                 Text("Couldn\'t load weather")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.85))
+                    .foregroundColor(.white.opacity(0.91))
                 Text(error)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .multilineTextAlignment(.center)
             }
 
@@ -393,7 +393,7 @@ struct ErrorRetryCard: View {
         .padding(.vertical, 36)
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
             .stroke(Color.white.opacity(0.08), lineWidth: 1))
@@ -409,7 +409,7 @@ struct SkeletonHeroCard: View {
             Divider().background(Color.white.opacity(0.06))
             skeletonRow()
         }
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
             .stroke(Color.white.opacity(0.08), lineWidth: 1))

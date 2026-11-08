@@ -54,6 +54,107 @@ enum WeatherSource: String, CaseIterable {
     }
 }
 
+// MARK: - SETTINGS LAYOUT
+// One grouped glass card per section, rows split by hairlines — the same
+// SkyGlass as the dashboard cards, over the same sky, so Settings feels like
+// part of OurSky rather than a separate page.
+private struct SettingsGroup<Content: View>: View {
+    let title: String
+    var footer: String? = nil
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .foregroundColor(.white.opacity(0.76))
+                .tracking(1)
+                .padding(.leading, 6)
+            VStack(spacing: 0) { content }
+                .background(SkyGlass())
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 1))
+            if let footer {
+                Text(footer)
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundColor(.white.opacity(0.7))
+                    .padding(.horizontal, 6)
+            }
+        }
+    }
+}
+
+private struct SettingsRow<Trailing: View>: View {
+    let icon: String
+    let tint: Color
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 32, height: 32)
+                .background(tint.opacity(0.18), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12, design: .rounded))
+                        .foregroundColor(.white.opacity(0.7))
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct RowDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.08))
+            .frame(height: 0.5)
+            .padding(.leading, 58)
+    }
+}
+
+private struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(.white.opacity(0.58))
+    }
+}
+
+/// Current value + up/down chevrons, used as the label of a Menu picker
+private struct ValuePill: View {
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(text)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .opacity(0.6)
+        }
+        .foregroundColor(tint)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(tint.opacity(0.14), in: Capsule())
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var weatherService: WeatherService
     @AppStorage("useFahrenheit")         private var useImperial           = false
@@ -95,17 +196,29 @@ struct SettingsView: View {
     ]
 
     private let refreshOptions: [(label: String, minutes: Int)] = [
-        ("15m", 15), ("30m", 30), ("1h", 60), ("2h", 120), ("Off", 0),
+        ("15 min", 15), ("30 min", 30), ("1 hour", 60), ("2 hours", 120), ("Off", 0),
     ]
 
     private var selectedSource: WeatherSource {
         WeatherSource(rawValue: weatherSourceRaw) ?? .openMeteo
     }
 
+    private var appVersion: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–"
+        return "Version \(v) (\(b))"
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 24) {
+                    // Same title treatment as the dashboard's "OurSky" header
+                    Text("Settings")
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.top, 10)
+                        .padding(.leading, 4)
 
                     // MARK: Partner pairing — hidden for now (kept in code)
                     if FeatureFlags.partnerLocationSharing {
@@ -114,474 +227,28 @@ struct SettingsView: View {
                                         onConnect:    { weatherService.clearPartnerData() })
                     }
 
-                    // MARK: People + Colors
-                    VStack(spacing: 12) {
-                        settingsSectionLabel("PEOPLE", icon: "person.2.fill")
-                            .padding(.horizontal, 4)
-
-                        personCard(
-                            draft: $myDraft,
-                            accentHex: $myAccentHex,
-                            label: "You",
-                            placeholder: "Your name",
-                            icon: "person.fill"
-                        )
-
-                        personCard(
-                            draft: $partnerDraft,
-                            accentHex: $partnerAccentHex,
-                            label: "Partner",
-                            placeholder: "Their name",
-                            icon: "heart.fill"
-                        )
-
-                        nextVisitRow
-                    }
-
-                    // MARK: Display — units, clock format, haptics, live activity, refresh
-                    VStack(spacing: 10) {
-                        settingsSectionLabel("DISPLAY", icon: "slider.horizontal.3")
-                            .padding(.horizontal, 4)
-
-                        settingsToggleCard(
-                            icon: "thermometer.medium",
-                            iconColor: myAccent,
-                            title: useImperial ? "Imperial" : "Metric",
-                            subtitle: useImperial ? "°F, mph" : "°C, km/h",
-                            isOn: $useImperial
-                        )
-
-                        settingsToggleCard(
-                            icon: "clock",
-                            iconColor: myAccent,
-                            title: use24HourClock ? "24-Hour Clock" : "12-Hour Clock",
-                            subtitle: use24HourClock ? "14:30, 23:00" : "2:30 PM, 11:00 PM",
-                            isOn: $use24HourClock
-                        )
-
-                        settingsToggleCard(
-                            icon: "iphone.radiowaves.left.and.right",
-                            iconColor: myAccent,
-                            title: "Haptics",
-                            subtitle: hapticsEnabled ? "Touch feedback on" : "Touch feedback off",
-                            isOn: $hapticsEnabled
-                        )
-
-                        settingsToggleCard(
-                            icon: "sparkles",
-                            iconColor: myAccent,
-                            title: "Animated Sky",
-                            subtitle: animatedSky ? "Live weather background" : "Static gradient background",
-                            isOn: $animatedSky
-                        )
-
-                        settingsToggleCard(
-                            icon: "gauge.with.dots.needle.33percent",
-                            iconColor: myAccent,
-                            title: "Pressure in inHg",
-                            subtitle: pressureInHg ? "29.92 inHg" : "1013 hPa",
-                            isOn: Binding(get: { pressureInHg },
-                                          set: { pressureUnit = $0 ? "inHg" : "hPa" })
-                        )
-                    }
-
-                    // MARK: Advanced — collapsed by default to keep Settings calm
-                    collapsibleSection("ADVANCED", icon: "gearshape.2.fill",
-                                        isExpanded: $showAdvanced) {
-                        settingsToggleCard(
-                            icon: "leaf",
-                            iconColor: myAccent,
-                            title: "Seasonal Icon",
-                            subtitle: seasonalIconEnabled ? "App icon changes with the season" : "Always use the default icon",
-                            isOn: $seasonalIconEnabled
-                        )
-                        .onChange(of: seasonalIconEnabled) { enabled in
-                            if enabled {
-                                SeasonalIconManager.syncIfNeeded()
-                            } else {
-                                SeasonalIconManager.resetToDefault()
-                            }
-                        }
-
-                        settingsToggleCard(
-                            icon: "apps.iphone.badge.plus",
-                            iconColor: myAccent,
-                            title: "Live Activity",
-                            subtitle: "Dynamic Island & Lock Screen",
-                            isOn: $isLiveActivityEnabled
-                        )
-                        .onChange(of: isLiveActivityEnabled) { enabled in
-                            if enabled { weatherService.updateLiveActivity() }
-                            else { weatherService.endLiveActivity() }
-                        }
-
-                        // Refresh interval chips — inline, no separate section needed
-                        VStack(spacing: 8) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.4))
-                                Text("Refresh interval")
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.6))
-                                Spacer()
-                                Text(refreshOptions.first(where: { $0.minutes == refreshInterval })?.label ?? "")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                                    .foregroundColor(myAccent)
-                            }
-                            HStack(spacing: 6) {
-                                ForEach(refreshOptions, id: \.minutes) { option in
-                                    let isSelected = option.minutes == refreshInterval
-                                    Button(action: {
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        refreshInterval = option.minutes
-                                        weatherService.scheduleBackgroundRefresh()
-                                    }) {
-                                        Text(option.label)
-                                            .font(.system(size: 13, weight: isSelected ? .bold : .medium, design: .rounded))
-                                            .foregroundColor(isSelected ? .white : .white.opacity(0.45))
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 8)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .fill(isSelected ? myAccent.opacity(0.25) : Color.white.opacity(0.05))
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                            .stroke(isSelected ? myAccent.opacity(0.5) : Color.white.opacity(0.07), lineWidth: 1)
-                                                    )
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                    .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isSelected)
-                                }
-                            }
-                            Text("iOS may adjust background refresh based on usage patterns.")
-                                .font(.system(size: 11, design: .rounded))
-                                .foregroundColor(.white.opacity(0.22))
-                        }
-                        .padding(14)
-                        .background(.ultraThinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(Color.white.opacity(0.12), lineWidth: 1))
-
-                        // MARK: Weather Source
-                        VStack(spacing: 10) {
-                        settingsSectionLabel("WEATHER SOURCE", icon: "antenna.radiowaves.left.and.right")
-                            .padding(.horizontal, 4)
-
-                        VStack(spacing: 8) {
-                            ForEach(WeatherSource.allCases, id: \.self) { source in
-                                let isSelected = source == selectedSource
-                                Button(action: {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    weatherSourceRaw = source.rawValue
-                                    weatherService.myWeatherSource  = source.rawValue
-                                    weatherService.herWeatherSource = source.rawValue
-                                    UserDefaults.standard.set(source.rawValue, forKey: "myWeatherSource")
-                                    UserDefaults.standard.set(source.rawValue, forKey: "herWeatherSource")
-                                    Task { await weatherService.fetchAllData() }
-                                }) {
-                                    HStack(spacing: 16) {
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(isSelected
-                                                    ? myAccent.opacity(0.2)
-                                                    : Color.white.opacity(0.06))
-                                                .frame(width: 44, height: 44)
-                                            Image(systemName: source.icon)
-                                                .font(.system(size: 18, weight: .medium))
-                                                .foregroundColor(isSelected ? myAccent : .white.opacity(0.4))
-                                        }
-                                        .animation(.spring(response: 0.3), value: isSelected)
-
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(source.displayName)
-                                                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                                .foregroundColor(isSelected ? .white : .white.opacity(0.65))
-                                            Text(source.description)
-                                                .font(.system(size: 12, weight: .regular, design: .rounded))
-                                                .foregroundColor(.white.opacity(0.35))
-                                        }
-                                        Spacer()
-                                        if isSelected {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 20))
-                                                .foregroundColor(myAccent)
-                                                .transition(.scale.combined(with: .opacity))
-                                        }
-                                    }
-                                    .padding(14)
-                                    .background(.ultraThinMaterial)
-                                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                        .fill(isSelected ? myAccent.opacity(0.08) : Color.clear))
-                                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                        .stroke(isSelected ? myAccent.opacity(0.4) : Color.white.opacity(0.12), lineWidth: 1))
-                                    .shadow(color: isSelected ? myAccent.opacity(0.15) : .clear, radius: 12, y: 4)
-                                }
-                                .buttonStyle(PressableCard())
-                                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isSelected)
-                            }
-                        }
-
-                        Text(selectedSource == .weatherKit
-                            ? "Most accurate. Moon phase & AQI still use OpenWeather."
-                            : selectedSource == .openMeteo
-                            ? "Free, no API key. HRDPS in Canada, HRRR in the US. Alerts from Apple Weather."
-                            : selectedSource == .google
-                            ? "Forecast & alerts from Google. Widgets and Watch use Open-Meteo."
-                            : selectedSource == .metNorway
-                            ? "Data from MET Norway (CC BY 4.0). Alerts from Apple Weather. Widgets and Watch use Open-Meteo."
-                            : "All data from OpenWeather 3.0.")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.25))
-                            .padding(.horizontal, 4)
-                    }
-
-                    // MARK: Cards
-                    VStack(spacing: 10) {
-                        settingsSectionLabel("CARDS", icon: "rectangle.3.group.fill")
-                            .padding(.horizontal, 4)
-                        NavigationLink(destination: CardCustomizationView()) {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(myAccent.opacity(0.14))
-                                        .frame(width: 36, height: 36)
-                                    Image(systemName: "rectangle.3.group.fill")
-                                        .font(.system(size: 15))
-                                        .foregroundColor(myAccent)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Customize Cards")
-                                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white)
-                                    Text("Show, hide, and reorder dashboard cards")
-                                        .font(.system(size: 11, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.4))
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.2))
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 12)
-                            .background(Color.white.opacity(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 1))
-                        }
-                        .buttonStyle(PressableCard())
-                    }
-                    }
-
-                    // MARK: Notifications
+                    peopleSection
+                    displaySection
                     NotificationSettingsSection(weatherService: weatherService, myAccent: myAccent)
-
-                    // MARK: Premium
-                    if premium.isPremium {
-                        VStack(spacing: 10) {
-                            settingsSectionLabel("PREMIUM", icon: "sparkles")
-                                .padding(.horizontal, 4)
-
-                            VStack(spacing: 0) {
-                                HStack(spacing: 16) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.18))
-                                            .frame(width: 44, height: 44)
-                                        Image(systemName: "checkmark.seal.fill")
-                                            .font(.system(size: 18))
-                                            .foregroundStyle(LinearGradient(
-                                                colors: [Color(red: 0.65, green: 0.35, blue: 1.0),
-                                                         Color(red: 0.40, green: 0.65, blue: 1.0)],
-                                                startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("OurSky Premium")
-                                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                            .foregroundColor(.white)
-                                        Text("Active subscription")
-                                            .font(.system(size: 12, design: .rounded))
-                                            .foregroundColor(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.8))
-                                    }
-                                    Spacer()
-                                }
-                                .padding(14)
-
-                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-
-                                // Opens Apple's native manage/cancel sheet in-app.
-                                // (Apps can't cancel a subscription directly — only Apple can.)
-                                Button(action: { showManageSubscriptions = true }) {
-                                    appRow(icon: "creditcard.fill", iconColor: Color(red: 0.65, green: 0.35, blue: 1.0),
-                                           title: "Manage or Cancel Subscription", chevron: true)
-                                }
-                                .buttonStyle(PressableCard())
-                            }
-                            .background(.ultraThinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.25), lineWidth: 1))
-                        }
-                    } else {
-                        VStack(spacing: 10) {
-                            settingsSectionLabel("PREMIUM", icon: "sparkles")
-                                .padding(.horizontal, 4)
-
-                            VStack(spacing: 0) {
-                                Button(action: {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    showPaywall = true
-                                }) {
-                                    HStack(spacing: 16) {
-                                        ZStack {
-                                            Circle()
-                                                .fill(LinearGradient(
-                                                    colors: [Color(red: 0.65, green: 0.35, blue: 1.0),
-                                                             Color(red: 0.40, green: 0.65, blue: 1.0)],
-                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
-                                                .frame(width: 44, height: 44)
-                                            Image(systemName: "sparkles")
-                                                .font(.system(size: 18, weight: .semibold))
-                                                .foregroundColor(.white)
-                                        }
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text("Upgrade to Premium")
-                                                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                                .foregroundColor(.white)
-                                            Text("Unlock everything below")
-                                                .font(.system(size: 12, design: .rounded))
-                                                .foregroundColor(.white.opacity(0.45))
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(.white.opacity(0.3))
-                                    }
-                                    .padding(14)
-                                }
-                                .buttonStyle(PressableCard())
-
-                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-                                appRow(icon: "brain.head.profile", iconColor: Color(red: 0.65, green: 0.35, blue: 1.0),
-                                       title: "AI Vibe Check", chevron: false)
-                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-                                appRow(icon: "cloud.bolt.rain.fill", iconColor: Color(red: 1.0, green: 0.68, blue: 0.3),
-                                       title: "Storm Radar", chevron: false)
-                                Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-                                appRow(icon: "exclamationmark.triangle.fill", iconColor: Color(red: 1.0, green: 0.85, blue: 0.35),
-                                       title: "Partner Weather Alerts", chevron: false)
-                            }
-                            .background(.ultraThinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(
-                                    LinearGradient(colors: [Color(red: 0.65, green: 0.35, blue: 1.0).opacity(0.6),
-                                                             Color(red: 0.40, green: 0.65, blue: 1.0).opacity(0.4)],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    lineWidth: 1.5))
-                        }
-                    }
-
-                    // MARK: App — privacy policy, rate, version (replaces verbose Privacy + About)
-                    VStack(spacing: 10) {
-                        settingsSectionLabel("APP", icon: "info.circle")
-                            .padding(.horizontal, 4)
-
-                        VStack(spacing: 0) {
-                            // Tips & gestures — re-shows the first-launch guide
-                            Button(action: {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                interactionGuideSeen = false
-                            }) {
-                                appRow(icon: "hand.tap.fill", iconColor: myAccent,
-                                       title: "Tips & Gestures", chevron: true)
-                            }
-                            .buttonStyle(PressableCard())
-
-                            Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-
-                            // Privacy Policy — shown in-app, not opened in Safari
-                            Button(action: {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                showPrivacyPolicy = true
-                            }) {
-                                appRow(icon: "lock.shield.fill", iconColor: myAccent,
-                                       title: "Privacy Policy", chevron: true)
-                            }
-                            .buttonStyle(PressableCard())
-
-                            Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-
-                            // Rate OurSky
-                            Button(action: {
-                                if let scene = UIApplication.shared.connectedScenes
-                                    .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
-                                    SKStoreReviewController.requestReview(in: scene)
-                                }
-                            }) {
-                                appRow(icon: "star.fill", iconColor: Color(hex: "FFD966"),
-                                       title: "Rate OurSky", chevron: false)
-                            }
-                            .buttonStyle(PressableCard())
-
-                            Divider().background(Color.white.opacity(0.07)).padding(.horizontal, 14)
-
-                            // Version
-                            HStack(spacing: 16) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color.white.opacity(0.06))
-                                        .frame(width: 44, height: 44)
-                                    Image(systemName: "cloud.sun.fill")
-                                        .font(.system(size: 18))
-                                        .symbolRenderingMode(.multicolor)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("OurSky")
-                                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                        .foregroundColor(.white)
-                                    Text("Version 1.0 build 8")
-                                        .font(.system(size: 12, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.35))
-                                }
-                                Spacer()
-                                if selectedSource == .weatherKit {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "apple.logo").font(.system(size: 10))
-                                        Text("Apple Weather").font(.system(size: 11, design: .rounded))
-                                    }
-                                    .foregroundColor(.white.opacity(0.3))
-                                } else if selectedSource == .google {
-                                    Text("Powered by Google").font(.system(size: 11, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.3))
-                                } else if selectedSource == .metNorway {
-                                    Text("Data: MET Norway").font(.system(size: 11, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.3))
-                                }
-                            }
-                            .padding(14)
-                        }
-                        .background(.ultraThinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(Color.white.opacity(0.12), lineWidth: 1))
-
-                        WeatherKitAttributionView().padding(.top, 6)
-                    }
+                    premiumSection
+                    advancedSection
+                    appSection
                 }
                 .padding(16)
                 .padding(.bottom, 110)
             }
-            .navigationTitle("Settings")
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .environment(\.skyTint, .live(weatherService))
             .background(
-                LinearGradient(
-                    colors: [Color.appBG, Color.appBGDeep],
-                    startPoint: .top, endPoint: .bottom
-                ).ignoresSafeArea()
+                ZStack {
+                    // The dashboard's sky, held still — Settings lives in the same world
+                    SkyBackdrop(weatherService: weatherService, live: false)
+                    // A whisper of shade for the section titles that sit on the sky
+                    Color.black.opacity(0.12)
+                }
+                .ignoresSafeArea()
             )
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 myDraft       = storedMyName
                 partnerDraft  = storedPartnerName
@@ -597,9 +264,248 @@ struct SettingsView: View {
         }
     }
 
-    /// Full-width person card with initials avatar + glow + swatches
+    // MARK: People — both of you in one card, joined by the meeting thread
+    private var peopleSection: some View {
+        SettingsGroup(title: "PEOPLE") {
+            personRow(draft: $myDraft, accentHex: $myAccentHex,
+                      label: "You", placeholder: "Your name", icon: "person.fill")
+            MeetingThread()
+                .padding(.horizontal, 18)
+            personRow(draft: $partnerDraft, accentHex: $partnerAccentHex,
+                      label: "Them", placeholder: "Their name", icon: "heart.fill")
+            RowDivider()
+            nextVisitRow
+        }
+    }
+
+    // MARK: Display
+    private var displaySection: some View {
+        SettingsGroup(title: "DISPLAY") {
+            SettingsRow(icon: "thermometer.medium", tint: myAccent, title: "Imperial Units",
+                        subtitle: useImperial ? "°F, mph" : "°C, km/h") { toggle($useImperial) }
+            RowDivider()
+            SettingsRow(icon: "clock", tint: myAccent, title: "24-Hour Time",
+                        subtitle: use24HourClock ? "14:30, 23:00" : "2:30 PM, 11:00 PM") { toggle($use24HourClock) }
+            RowDivider()
+            SettingsRow(icon: "gauge.with.dots.needle.33percent", tint: myAccent, title: "Pressure in inHg",
+                        subtitle: pressureInHg ? "29.92 inHg" : "1013 hPa") {
+                toggle(Binding(get: { pressureInHg },
+                               set: { pressureUnit = $0 ? "inHg" : "hPa" }))
+            }
+            RowDivider()
+            SettingsRow(icon: "sparkles", tint: myAccent, title: "Animated Sky",
+                        subtitle: animatedSky ? "Live weather background" : "Still background") { toggle($animatedSky) }
+            RowDivider()
+            SettingsRow(icon: "iphone.radiowaves.left.and.right", tint: myAccent, title: "Haptics",
+                        subtitle: hapticsEnabled ? "Touch feedback on" : "Touch feedback off") { toggle($hapticsEnabled) }
+            RowDivider()
+            NavigationLink(destination: CardCustomizationView()) {
+                SettingsRow(icon: "rectangle.3.group.fill", tint: myAccent, title: "Customize Cards",
+                            subtitle: "Show, hide and reorder dashboard cards") { Chevron() }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: Premium — gold, the app's existing "special" colour
     @ViewBuilder
-    private func personCard(
+    private var premiumSection: some View {
+        if premium.isPremium {
+            SettingsGroup(title: "PREMIUM") {
+                SettingsRow(icon: "checkmark.seal.fill", tint: .sunGold, title: "OurSky Premium",
+                            subtitle: "Active subscription") { EmptyView() }
+                RowDivider()
+                // Opens Apple's native manage/cancel sheet in-app.
+                // (Apps can't cancel a subscription directly — only Apple can.)
+                Button { showManageSubscriptions = true } label: {
+                    SettingsRow(icon: "creditcard.fill", tint: .sunGold,
+                                title: "Manage or Cancel Subscription") { Chevron() }
+                }
+                .buttonStyle(.plain)
+            }
+        } else {
+            SettingsGroup(title: "PREMIUM") {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showPaywall = true
+                } label: {
+                    SettingsRow(icon: "sparkles", tint: .sunGold, title: "Upgrade to Premium",
+                                subtitle: "AI Vibe Check, Storm Radar, alerts in their city") { Chevron() }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: Advanced — tucked away so Settings stays calm
+    private var advancedSection: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup(title: "ADVANCED") {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showAdvanced.toggle() }
+                } label: {
+                    SettingsRow(icon: "gearshape.2.fill", tint: .white.opacity(0.75), title: "Advanced Settings",
+                                subtitle: "Weather source, refresh, Live Activity") {
+                        Chevron().rotationEffect(.degrees(showAdvanced ? 90 : 0))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            if showAdvanced {
+                SettingsGroup(title: "SYSTEM",
+                              footer: "iOS may adjust background refresh based on usage patterns.") {
+                    SettingsRow(icon: "apps.iphone.badge.plus", tint: myAccent, title: "Live Activity",
+                                subtitle: "Dynamic Island & Lock Screen") { toggle($isLiveActivityEnabled) }
+                        .onChange(of: isLiveActivityEnabled) { enabled in
+                            if enabled { weatherService.updateLiveActivity() }
+                            else { weatherService.endLiveActivity() }
+                        }
+                    RowDivider()
+                    SettingsRow(icon: "leaf", tint: myAccent, title: "Seasonal Icon",
+                                subtitle: seasonalIconEnabled ? "App icon changes with the season" : "Always use the default icon") {
+                        toggle($seasonalIconEnabled)
+                    }
+                    .onChange(of: seasonalIconEnabled) { enabled in
+                        if enabled {
+                            SeasonalIconManager.syncIfNeeded()
+                        } else {
+                            SeasonalIconManager.resetToDefault()
+                        }
+                    }
+                    RowDivider()
+                    SettingsRow(icon: "arrow.clockwise", tint: myAccent, title: "Refresh Interval") {
+                        Menu {
+                            ForEach(refreshOptions, id: \.minutes) { option in
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    refreshInterval = option.minutes
+                                    weatherService.scheduleBackgroundRefresh()
+                                } label: {
+                                    if option.minutes == refreshInterval {
+                                        Label(option.label, systemImage: "checkmark")
+                                    } else {
+                                        Text(option.label)
+                                    }
+                                }
+                            }
+                        } label: {
+                            ValuePill(text: refreshOptions.first(where: { $0.minutes == refreshInterval })?.label ?? "",
+                                      tint: myAccent)
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+
+                SettingsGroup(title: "WEATHER SOURCE", footer: sourceFootnote) {
+                    ForEach(Array(WeatherSource.allCases.enumerated()), id: \.element) { i, source in
+                        let isSelected = source == selectedSource
+                        if i > 0 { RowDivider() }
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            weatherSourceRaw = source.rawValue
+                            weatherService.myWeatherSource  = source.rawValue
+                            weatherService.herWeatherSource = source.rawValue
+                            UserDefaults.standard.set(source.rawValue, forKey: "myWeatherSource")
+                            UserDefaults.standard.set(source.rawValue, forKey: "herWeatherSource")
+                            Task { await weatherService.fetchAllData() }
+                        } label: {
+                            SettingsRow(icon: source.icon, tint: isSelected ? myAccent : .white.opacity(0.55),
+                                        title: source.displayName, subtitle: source.description) {
+                                if isSelected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundColor(myAccent)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private var sourceFootnote: String {
+        switch selectedSource {
+        case .weatherKit: return "Most accurate. Moon phase & AQI still use OpenWeather."
+        case .openMeteo:  return "Free, no API key. HRDPS in Canada, HRRR in the US. Alerts from Apple Weather."
+        case .google:     return "Forecast & alerts from Google. Widgets and Watch use Open-Meteo."
+        case .metNorway:  return "Data from MET Norway (CC BY 4.0). Alerts from Apple Weather. Widgets and Watch use Open-Meteo."
+        }
+    }
+
+    // MARK: App — tips, privacy policy, rate, version
+    private var appSection: some View {
+        VStack(spacing: 14) {
+            SettingsGroup(title: "APP") {
+                // Tips & gestures — re-shows the first-launch guide
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    interactionGuideSeen = false
+                } label: {
+                    SettingsRow(icon: "hand.tap.fill", tint: myAccent, title: "Tips & Gestures") { Chevron() }
+                }
+                .buttonStyle(.plain)
+                RowDivider()
+                // Privacy Policy — shown in-app, not opened in Safari
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showPrivacyPolicy = true
+                } label: {
+                    SettingsRow(icon: "lock.shield.fill", tint: myAccent, title: "Privacy Policy") { Chevron() }
+                }
+                .buttonStyle(.plain)
+                RowDivider()
+                Button {
+                    if let scene = UIApplication.shared.connectedScenes
+                        .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
+                        SKStoreReviewController.requestReview(in: scene)
+                    }
+                } label: {
+                    SettingsRow(icon: "star.fill", tint: Color(hex: "FFD966"), title: "Rate OurSky") { EmptyView() }
+                }
+                .buttonStyle(.plain)
+                RowDivider()
+                SettingsRow(icon: "cloud.sun.fill", tint: .white.opacity(0.8), title: "OurSky",
+                            subtitle: appVersion) { sourceCredit }
+            }
+            WeatherKitAttributionView()
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var sourceCredit: some View {
+        Group {
+            switch selectedSource {
+            case .weatherKit:
+                HStack(spacing: 4) {
+                    Image(systemName: "apple.logo").font(.system(size: 10))
+                    Text("Apple Weather")
+                }
+            case .google:    Text("Powered by Google")
+            case .metNorway: Text("Data: MET Norway")
+            case .openMeteo: EmptyView()
+            }
+        }
+        .font(.system(size: 11, design: .rounded))
+        .foregroundColor(.white.opacity(0.64))
+    }
+
+    // MARK: Rows
+    private func toggle(_ isOn: Binding<Bool>) -> some View {
+        Toggle("", isOn: isOn)
+            .labelsHidden()
+            .tint(myAccent)
+    }
+
+    /// Avatar + editable name, with the accent swatches underneath
+    private func personRow(
         draft: Binding<String>,
         accentHex: Binding<String>,
         label: String,
@@ -614,177 +520,48 @@ struct SettingsView: View {
             .joined()
             .uppercased()
 
-        ZStack(alignment: .topTrailing) {
-            // Glow background
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(accent.opacity(0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(accent.opacity(0.25), lineWidth: 1)
-                )
-                .shadow(color: accent.opacity(0.20), radius: 16, x: 0, y: 4)
-
-            // Radial glow blob
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [accent.opacity(0.22), .clear],
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: 80
-                    )
-                )
-                .frame(width: 160, height: 160)
-                .offset(x: -20, y: -30)
-                .clipped()
-                .allowsHitTesting(false)
-
-            VStack(spacing: 16) {
-                HStack(spacing: 16) {
-                    // Large avatar with initials
-                    ZStack {
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [accent, accent.opacity(0.6)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 58, height: 58)
-                            .shadow(color: accent.opacity(0.5), radius: 10, x: 0, y: 4)
-                        if initials.isEmpty {
-                            Image(systemName: icon)
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundColor(.white)
-                        } else {
-                            Text(initials)
-                                .font(.system(size: initials.count == 1 ? 24 : 18, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
-                        }
-                    }
-                    .animation(.spring(response: 0.3), value: accentHex.wrappedValue)
-                    .animation(.spring(response: 0.3), value: draft.wrappedValue)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(label.uppercased())
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundColor(accent.opacity(0.8))
-                            .tracking(1)
-                        HStack(spacing: 8) {
-                            TextField(placeholder, text: draft)
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.words)
-                                .onSubmit { commit() }
-                            Image(systemName: "pencil")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(accent.opacity(0.5))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .background(Color.white.opacity(0.06))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(draft.wrappedValue.isEmpty ? Color.white.opacity(0.1) : accent.opacity(0.5), lineWidth: 1.5)
-                        )
-                        .animation(.easeInOut(duration: 0.2), value: draft.wrappedValue.isEmpty)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(LinearGradient(colors: [accent, accent.opacity(0.6)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 46, height: 46)
+                        .shadow(color: accent.opacity(0.35), radius: 8, y: 3)
+                    if initials.isEmpty {
+                        Image(systemName: icon)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(.white)
+                    } else {
+                        Text(initials)
+                            .font(.system(size: initials.count == 1 ? 20 : 16, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
                     }
                 }
+                .animation(.spring(response: 0.3), value: accentHex.wrappedValue)
+                .animation(.spring(response: 0.3), value: draft.wrappedValue)
 
-                // Swatches row
-                inlineSwatches(selectedHex: accentHex)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label.uppercased())
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundColor(accent)
+                        .tracking(1)
+                    TextField(placeholder, text: draft)
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.done)
+                        .onSubmit { commit() }
+                }
+                Image(systemName: "pencil")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white.opacity(0.61))
             }
-            .padding(18)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    /// Toggle row as a standalone card with icon badge
-    @ViewBuilder
-    private func settingsToggleCard(icon: String, iconColor: Color, title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(iconColor.opacity(0.15))
-                    .frame(width: 44, height: 44)
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(iconColor)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white)
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
-            }
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(iconColor)
+            inlineSwatches(selectedHex: accentHex)
+                .padding(.leading, 58)
         }
         .padding(14)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(Color.white.opacity(0.12), lineWidth: 1))
-    }
-
-    /// Glass card wrapper
-    @ViewBuilder
-    private func glassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding(16)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1))
-    }
-
-    /// Collapsible section — a tappable header that expands/collapses its content.
-    /// Keeps rarely-used settings tucked away so the page feels calm.
-    @ViewBuilder
-    private func collapsibleSection<Content: View>(
-        _ title: String, icon: String, isExpanded: Binding<Bool>,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(spacing: 10) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                    isExpanded.wrappedValue.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white.opacity(0.4))
-                    Text(title)
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
-                        .tracking(1)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white.opacity(0.35))
-                        .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
-                }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded.wrappedValue {
-                content()
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
     }
 
     private var nextVisitRow: some View {
@@ -800,34 +577,7 @@ struct SettingsView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             showVisitEditor = true
         } label: {
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(partnerAccent.opacity(0.15))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "airplane")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(partnerAccent)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Next Visit")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
-                        .lineLimit(1)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.3))
-            }
-            .padding(14)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1))
+            SettingsRow(icon: "airplane", tint: partnerAccent, title: "Next Visit", subtitle: subtitle) { Chevron() }
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showVisitEditor) {
@@ -838,80 +588,22 @@ struct SettingsView: View {
         }
     }
 
-    /// Section label inside a glass card
-    private func settingsSectionLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(LinearGradient(
-                    gradient: Gradient(colors: [
-                        Color(red: 0.15, green: 0.55, blue: 0.95),
-                        Color(red: 0.90, green: 0.45, blue: 0.75)
-                    ]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-            Text(title)
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                .foregroundStyle(LinearGradient(
-                    gradient: Gradient(colors: [
-                        Color(red: 0.15, green: 0.55, blue: 0.95),
-                        Color(red: 0.90, green: 0.45, blue: 0.75)
-                    ]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-                .tracking(0.5)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 12)
-    }
-
-    /// Single app-info row (Privacy Policy, Rate, etc.)
-    @ViewBuilder
-    private func appRow(icon: String, iconColor: Color, title: String, chevron: Bool) -> some View {
-        HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(iconColor.opacity(0.15))
-                    .frame(width: 44, height: 44)
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(iconColor)
-            }
-            Text(title)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundColor(.white)
-            Spacer()
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.25))
-            }
-        }
-        .padding(14)
-    }
-
     /// Inline colored swatch row — shows actual colors, tap to select
-    @ViewBuilder
     private func inlineSwatches(selectedHex: Binding<String>) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 9) {
             ForEach(swatches, id: \.hex) { swatch in
-                Button(action: {
+                let isSelected = selectedHex.wrappedValue.uppercased() == swatch.hex
+                Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
                         selectedHex.wrappedValue = swatch.hex
                     }
-                }) {
+                } label: {
                     Circle()
                         .fill(Color(hex: swatch.hex))
-                        .frame(width: 28, height: 28)
-                        .overlay(
-                            Circle()
-                                .stroke(Color.white, lineWidth: selectedHex.wrappedValue.uppercased() == swatch.hex ? 2.5 : 0)
-                                .padding(1)
-                        )
-                        .scaleEffect(selectedHex.wrappedValue.uppercased() == swatch.hex ? 1.15 : 1.0)
+                        .frame(width: 26, height: 26)
+                        .overlay(Circle().stroke(Color.white, lineWidth: isSelected ? 2.5 : 0).padding(1))
+                        .scaleEffect(isSelected ? 1.12 : 1.0)
                         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: selectedHex.wrappedValue)
                 }
                 .buttonStyle(.plain)
@@ -922,7 +614,7 @@ struct SettingsView: View {
                 set: { selectedHex.wrappedValue = $0.toHex() }
             ), supportsOpacity: false)
             .labelsHidden()
-            .frame(width: 28, height: 28)
+            .frame(width: 26, height: 26)
         }
     }
 
@@ -948,202 +640,100 @@ struct NotificationSettingsSection: View {
     @AppStorage("visitNotifEnabled")    private var visitNotifEnabled    = true
     @AppStorage("morningReportHour")    private var morningReportHour    = 8
     @StateObject private var premium  = PremiumManager.shared
-    @State private var showTimePicker = false
     @State private var showPaywall    = false
-    @State private var expanded = false
 
     private let hours = Array(4...11) // 4am to 11am
 
     var body: some View {
-        VStack(spacing: 10) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "bell.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white.opacity(0.4))
-                    Text("NOTIFICATIONS")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
-                        .tracking(1)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white.opacity(0.35))
-                        .rotationEffect(.degrees(expanded ? 0 : -90))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
+        SettingsGroup(title: "NOTIFICATIONS",
+                      footer: "Their sky, same weather and sky moments stay quiet from 10 PM to 7 AM.") {
+            SettingsRow(icon: "sun.horizon.fill", tint: myAccent, title: "Morning Report",
+                        subtitle: "Daily forecast for both cities") {
+                Toggle("", isOn: $morningReportEnabled)
+                    .labelsHidden()
+                    .tint(myAccent)
             }
-            .buttonStyle(.plain)
+            .onChange(of: morningReportEnabled) { _ in
+                weatherService.refreshNotifications()
+            }
 
-            if expanded {
-            // Morning report toggle + time picker
-            VStack(spacing: 0) {
-                HStack(spacing: 16) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(myAccent.opacity(0.15))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: "sun.horizon.fill")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundColor(myAccent)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Morning Weather Report")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white)
-                        Text("Daily forecast for both cities")
-                            .font(.system(size: 12, weight: .regular, design: .rounded))
-                            .foregroundColor(.white.opacity(0.4))
-                    }
-                    Spacer()
-                    Toggle("", isOn: $morningReportEnabled)
-                        .labelsHidden()
-                        .tint(myAccent)
-                }
-                .padding(14)
-                .onChange(of: morningReportEnabled) { _ in
-                    weatherService.refreshNotifications()
-                }
-
-                // Time picker — only shown when enabled
-                if morningReportEnabled {
-                    Divider()
-                        .background(Color.white.opacity(0.08))
-                        .padding(.horizontal, 14)
-
-                    HStack(spacing: 16) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.clear)
-                                .frame(width: 44, height: 44)
-                            Image(systemName: "clock.fill")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.white.opacity(0.3))
-                        }
-                        Text("Send at")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white)
-                        Spacer()
-                        // Hour selector
-                        Menu {
-                            ForEach(hours, id: \.self) { h in
-                                Button(action: {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    morningReportHour = h
-                                    UserDefaults.standard.set(0, forKey: "notificationsLastScheduled")
-                                    weatherService.refreshNotifications()
-                                }) {
-                                    let label = h < 12 ? "\(h):00 AM" : "12:00 PM"
-                                    if h == morningReportHour {
-                                        Label(label, systemImage: "checkmark")
-                                    } else {
-                                        Text(label)
-                                    }
+            // Time picker — only shown when enabled
+            if morningReportEnabled {
+                RowDivider()
+                SettingsRow(icon: "clock.fill", tint: myAccent, title: "Send At") {
+                    Menu {
+                        ForEach(hours, id: \.self) { h in
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                morningReportHour = h
+                                UserDefaults.standard.set(0, forKey: "notificationsLastScheduled")
+                                weatherService.refreshNotifications()
+                            } label: {
+                                if h == morningReportHour {
+                                    Label(hourLabel(h), systemImage: "checkmark")
+                                } else {
+                                    Text(hourLabel(h))
                                 }
                             }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(morningReportHour < 12 ? "\(morningReportHour):00 AM" : "12:00 PM")
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundColor(myAccent)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(myAccent.opacity(0.6))
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(myAccent.opacity(0.12))
-                            .clipShape(Capsule())
                         }
+                    } label: {
+                        ValuePill(text: hourLabel(morningReportHour), tint: myAccent)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .transition(.opacity)
                 }
+                .transition(.opacity)
             }
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1))
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: morningReportEnabled)
 
-            notifToggle(icon: "heart.circle.fill", color: .roseLight,
-                        title: "Same Weather", subtitle: "When rain, snow or clear skies hit both cities",
-                        isOn: $sameWeatherEnabled)
-            notifToggle(icon: "cloud.snow.fill", color: .skyBlue,
-                        title: "Partner's Sky", subtitle: "When rain, snow or a storm starts where they are",
-                        isOn: $partnerSkyEnabled)
-            notifToggle(icon: "exclamationmark.triangle.fill", color: .yellow,
-                        title: "Partner Weather Alerts", subtitle: "Instant push the moment one posts in their city",
-                        isOn: $partnerAlertsEnabled, locked: !premium.isPremium)
-            notifToggle(icon: "moon.stars.fill", color: .sunGold,
-                        title: "Same Sky Moments", subtitle: "Shared moonlight, sunsets and sunrises",
-                        isOn: $skyMomentsEnabled)
-            notifToggle(icon: "airplane", color: myAccent,
-                        title: "Visit Countdown", subtitle: "First forecast look, the night before, the day of",
-                        isOn: $visitNotifEnabled)
-
-            Text("Partner's sky, same weather and sky moments stay quiet from 10 PM to 7 AM.")
-                .font(.system(size: 11, weight: .regular, design: .rounded))
-                .foregroundColor(.white.opacity(0.3))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 6)
-            }
+            RowDivider()
+            notifRow(icon: "heart.circle.fill", color: .roseLight,
+                     title: "Same Weather", subtitle: "When rain, snow or clear skies hit both cities",
+                     isOn: $sameWeatherEnabled)
+            RowDivider()
+            notifRow(icon: "cloud.snow.fill", color: .auroMint,
+                     title: "Their Sky", subtitle: "When rain, snow or a storm starts where they are",
+                     isOn: $partnerSkyEnabled)
+            RowDivider()
+            notifRow(icon: "exclamationmark.triangle.fill", color: .sunGold,
+                     title: "Alerts in Their City", subtitle: "Instant push the moment one posts in their city",
+                     isOn: $partnerAlertsEnabled, locked: !premium.isPremium)
+            RowDivider()
+            notifRow(icon: "moon.stars.fill", color: .sunGold,
+                     title: "Same Sky Moments", subtitle: "Shared moonlight, sunsets and sunrises",
+                     isOn: $skyMomentsEnabled)
+            RowDivider()
+            notifRow(icon: "airplane", color: myAccent,
+                     title: "Visit Countdown", subtitle: "First forecast look, the night before, the day of",
+                     isOn: $visitNotifEnabled)
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: morningReportEnabled)
         .sheet(isPresented: $showPaywall) { PaywallView() }
     }
 
-    private func notifToggle(icon: String, color: Color, title: String, subtitle: String,
-                             isOn: Binding<Bool>, locked: Bool = false) -> some View {
-        HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(color.opacity(0.15))
-                    .frame(width: 44, height: 44)
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(color)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(title)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white)
-                    if locked {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(Color(red: 0.65, green: 0.35, blue: 1.0))
-                    }
+    private func hourLabel(_ h: Int) -> String {
+        h < 12 ? "\(h):00 AM" : "12:00 PM"
+    }
+
+    @ViewBuilder
+    private func notifRow(icon: String, color: Color, title: String, subtitle: String,
+                          isOn: Binding<Bool>, locked: Bool = false) -> some View {
+        if locked {
+            Button { showPaywall = true } label: {
+                SettingsRow(icon: icon, tint: color, title: title, subtitle: subtitle) {
+                    Text("Unlock")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.black.opacity(0.8))
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Capsule().fill(Color.sunGold))
                 }
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
             }
-            Spacer()
-            if locked {
-                Text("Unlock")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Capsule().fill(Color(red: 0.65, green: 0.35, blue: 1.0)))
-            } else {
+            .buttonStyle(.plain)
+        } else {
+            SettingsRow(icon: icon, tint: color, title: title, subtitle: subtitle) {
                 Toggle("", isOn: isOn)
                     .labelsHidden()
                     .tint(color)
                     .onChange(of: isOn.wrappedValue) { _ in weatherService.refreshNotifications() }
             }
         }
-        .padding(14)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(Color.white.opacity(0.12), lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture { if locked { showPaywall = true } }
     }
 }
 
@@ -1162,7 +752,7 @@ struct PairCodeSection: View {
     private var partnerLabel: String {
         if !service.partnerDisplayName.isEmpty { return service.partnerDisplayName }
         if !service.partnerCityName.isEmpty    { return service.partnerCityName }
-        return "Partner"
+        return "Them"
     }
     @State private var enteredCode  = ""
     @State private var isConnecting = false
@@ -1174,10 +764,10 @@ struct PairCodeSection: View {
             HStack(spacing: 6) {
                 Image(systemName: "link")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                 Text("PARTNER SYNC")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .tracking(1)
                 Spacer()
             }
@@ -1197,7 +787,7 @@ struct PairCodeSection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Your Code")
                             .font(.system(size: 11, design: .rounded))
-                            .foregroundColor(.white.opacity(0.35))
+                            .foregroundColor(.white.opacity(0.61))
                         Text(service.myCode)
                             .font(.system(size: 22, weight: .bold, design: .monospaced))
                             .foregroundColor(.white)
@@ -1225,7 +815,7 @@ struct PairCodeSection: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(.white.opacity(0.67))
                     }
                 }
 
@@ -1244,7 +834,7 @@ struct PairCodeSection: View {
                                     .foregroundColor(.green)
                                 Text("Synced with \(partnerLabel)")
                                     .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.4))
+                                    .foregroundColor(.white.opacity(0.64))
                             }
                             Spacer()
                             Button("Disconnect") {
@@ -1267,7 +857,7 @@ struct PairCodeSection: View {
                                      ? "\(service.partnerCityName)  ·  \(seen.formatted(.relative(presentation: .named)))"
                                      : "Updated \(seen.formatted(.relative(presentation: .named)))")
                                     .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.3))
+                                    .foregroundColor(.white.opacity(0.58))
                                 Spacer()
                             }
                         }
@@ -1302,12 +892,12 @@ struct PairCodeSection: View {
                                 .tint(.orange)
                                 .scaleEffect(0.8)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("Waiting for partner...")
+                                Text("Waiting for them...")
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                                     .foregroundColor(.orange)
                                 Text("They'll connect automatically when they open the app.")
                                     .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.35))
+                                    .foregroundColor(.white.opacity(0.61))
                             }
                             Spacer()
                             Button("Cancel") {
@@ -1322,10 +912,10 @@ struct PairCodeSection: View {
                         HStack(spacing: 5) {
                             Image(systemName: "info.circle")
                                 .font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.25))
-                            Text("Only one person needs to enter a code — your partner connects automatically once they open the app.")
+                                .foregroundColor(.white.opacity(0.55))
+                            Text("Only one person needs to enter a code — the other person connects automatically once they open the app.")
                                 .font(.system(size: 10, design: .rounded))
-                                .foregroundColor(.white.opacity(0.25))
+                                .foregroundColor(.white.opacity(0.55))
                         }
                     }
 
@@ -1333,7 +923,7 @@ struct PairCodeSection: View {
                     // ── ENTRY STATE ───────────────────────────────────────
                     VStack(spacing: 8) {
                         HStack(spacing: 10) {
-                            TextField("Enter partner's code", text: $enteredCode)
+                            TextField("Enter their code", text: $enteredCode)
                                 .font(.system(size: 16, weight: .medium, design: .monospaced))
                                 .foregroundColor(.white)
                                 .autocorrectionDisabled()
@@ -1366,10 +956,10 @@ struct PairCodeSection: View {
                         HStack(spacing: 5) {
                             Image(systemName: "info.circle")
                                 .font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.25))
-                            Text("Share your 6-digit code above with your partner. Then enter theirs here — only one of you needs to do this.")
+                                .foregroundColor(.white.opacity(0.55))
+                            Text("Share your 6-digit code above with them. Then enter theirs here — only one of you needs to do this.")
                                 .font(.system(size: 10, design: .rounded))
-                                .foregroundColor(.white.opacity(0.25))
+                                .foregroundColor(.white.opacity(0.55))
                         }
                     }
                 } else {
@@ -1380,17 +970,17 @@ struct PairCodeSection: View {
                                 .font(.system(size: 14))
                                 .foregroundColor(Color(red: 0.65, green: 0.35, blue: 1.0))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Partner Sync requires Premium")
+                                Text("Location Sync requires Premium")
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                                     .foregroundColor(.white)
                                 Text("Tap to unlock real-time location sharing")
                                     .font(.system(size: 11, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.4))
+                                    .foregroundColor(.white.opacity(0.64))
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.25))
+                                .foregroundColor(.white.opacity(0.55))
                         }
                         .padding(.vertical, 4)
                     }

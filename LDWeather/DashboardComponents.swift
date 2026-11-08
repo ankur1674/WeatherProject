@@ -45,7 +45,7 @@ struct ConnectionBadgeView: View {
                     .foregroundColor(badge.color)
                 Text(badge.text)
                     .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.9))
+                    .foregroundColor(.white.opacity(0.94))
             }
             .padding(.horizontal, 18).padding(.vertical, 9)
             .background(
@@ -101,10 +101,10 @@ struct HourlySectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: "clock.fill").foregroundColor(.white.opacity(0.5)).font(.system(size: 11))
+                Image(systemName: "clock.fill").foregroundColor(.white.opacity(0.7)).font(.system(size: 11))
                 Text("HOURLY FORECAST")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
+                    .foregroundColor(.white.opacity(0.76))
                     .tracking(1.5)
             }
             .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 14)
@@ -118,7 +118,7 @@ struct HourlySectionView: View {
             }
             .padding(.bottom, 20)
         }
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
@@ -130,8 +130,8 @@ struct HourlySectionView: View {
         HStack(spacing: 5) {
             Text(name.uppercased()).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(color)
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            Text("·").foregroundColor(.white.opacity(0.25))
-            Text(city.uppercased()).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.55))
+            Text("·").foregroundColor(.white.opacity(0.55))
+            Text(city.uppercased()).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.73))
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
         }.padding(.horizontal, 20)
@@ -191,7 +191,7 @@ struct FiveDaySectionView: View {
                 .padding(.horizontal, 20).padding(.bottom, 20)
             }
         }
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
@@ -216,10 +216,10 @@ struct FiveDaySectionView: View {
 
     private var headerRow: some View {
         HStack {
-            Image(systemName: "calendar").foregroundColor(.white.opacity(0.5)).font(.system(size: 11))
+            Image(systemName: "calendar").foregroundColor(.white.opacity(0.7)).font(.system(size: 11))
             Text("5-DAY FORECAST")
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundColor(.white.opacity(0.6))
+                .foregroundColor(.white.opacity(0.76))
                 .tracking(1.5)
             Spacer()
             if let match = sharedWeatherMatch {
@@ -236,14 +236,14 @@ struct FiveDaySectionView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(myName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(myAccent)
                     .lineLimit(1).truncationMode(.tail)
-                Text(myCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+                Text(myCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.7))
                     .lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(partnerName.uppercased()).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundColor(partnerAccent)
                     .lineLimit(1).truncationMode(.tail)
-                Text(herCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.5))
+                Text(herCity.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundColor(.white.opacity(0.7))
                     .lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -294,7 +294,7 @@ struct HourlyCell: View {
         VStack(spacing: 5) {
             Text(timeStr)
                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(.white.opacity(0.91))
             Image(systemName: getWeatherIcon(for: item.weather.first?.icon ?? "01d"))
                 .symbolRenderingMode(.multicolor)
                 .font(.system(size: 22))
@@ -314,7 +314,7 @@ struct HourlyCell: View {
             } else {
                 Text(windStr)
                     .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.55))
+                    .foregroundColor(.white.opacity(0.73))
             }
         }
     }
@@ -409,7 +409,7 @@ struct HeroLocationRow: View {
 
     /// Name · city · local time as a single Text run so it can wrap mid-line.
     private var headerLine: Text {
-        let sep = Text(" · ").foregroundColor(.white.opacity(0.2))
+        let sep = Text(" · ").foregroundColor(.white.opacity(0.52))
         var line = Text(displayName.uppercased())
             .font(.system(size: 9, weight: .heavy, design: .rounded))
             .foregroundColor(nameColor)
@@ -423,12 +423,12 @@ struct HeroLocationRow: View {
         line = line
             + Text(query.uppercased())
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(.white.opacity(0.7))
                 .tracking(0.5)
             + sep
             + Text(localTime)
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(.white.opacity(0.7))
                 .tracking(0.5)
         return line
     }
@@ -456,10 +456,10 @@ struct HeroLocationRow: View {
                             .foregroundColor(.white)
                         Text("Feels \(fmtTemp(feelsLike))")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.white.opacity(0.7))
+                            .foregroundColor(.white.opacity(0.82))
                         Text("H:\(fmtTemp(high))  L:\(fmtTemp(low))")
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.5))
+                            .foregroundColor(.white.opacity(0.7))
                     }
                 }
                 Text(fmtTemp(showFeelsLike ? feelsLike : temp))
@@ -473,10 +473,10 @@ struct HeroLocationRow: View {
                             .foregroundColor(.white)
                         Text("Feels \(fmtTemp(feelsLike))")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.white.opacity(0.7))
+                            .foregroundColor(.white.opacity(0.82))
                         Text("H:\(fmtTemp(high))  L:\(fmtTemp(low))")
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.5))
+                            .foregroundColor(.white.opacity(0.7))
                     }
                 }
             }
@@ -494,7 +494,7 @@ struct HeroLocationRow: View {
                             .animation(.easeInOut(duration: 0.4), value: deg)
                     }
                 }
-                .foregroundColor(.white.opacity(0.45))
+                .foregroundColor(.white.opacity(0.67))
 
                 // UV pill
                 if uvi > 0 {
@@ -626,7 +626,7 @@ struct VibeCheckView: View {
                 Image(systemName: "tshirt.fill").font(.system(size: 9))
                 Text(outfit).font(.system(size: 10, weight: .semibold, design: .rounded))
             }
-            .foregroundColor(.white.opacity(0.8))
+            .foregroundColor(.white.opacity(0.88))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Color.white.opacity(0.1)).clipShape(Capsule())
 

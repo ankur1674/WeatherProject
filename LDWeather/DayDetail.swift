@@ -118,7 +118,7 @@ struct DayCardView: View {
             if let phase = myDaily.moon_phase {
                 Image(systemName: moonPhaseIconName(phase))
                     .font(.system(size: 8))
-                    .foregroundColor(.white.opacity(0.25))
+                    .foregroundColor(.white.opacity(0.55))
                     .frame(height: 10)
             } else {
                 Color.clear.frame(height: 10)
@@ -457,13 +457,13 @@ struct DayDetailSheet: View {
                             HStack {
                                 Text(isToday ? "TODAY" : dayTitle.uppercased())
                                     .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.45))
+                                    .foregroundColor(.white.opacity(0.67))
                                     .tracking(1.5)
                                 Spacer()
                                 Button(action: { dismiss() }) {
                                     Image(systemName: "xmark")
                                         .font(.system(size: 12, weight: .bold))
-                                        .foregroundColor(.white.opacity(0.4))
+                                        .foregroundColor(.white.opacity(0.64))
                                         .padding(9)
                                         .background(Color.white.opacity(0.08))
                                         .clipShape(Circle())
@@ -491,7 +491,7 @@ struct DayDetailSheet: View {
                                         .shadow(color: myAccent.opacity(0.6), radius: 20, x: 0, y: 0)
                                     Text("Low \(fmtTemp(myDaily.temp.min))")
                                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.35))
+                                        .foregroundColor(.white.opacity(0.61))
                                     Text(myDaily.weather.first?.description.capitalized ?? "")
                                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                                         .foregroundColor(myAccent)
@@ -524,7 +524,7 @@ struct DayDetailSheet: View {
                                         .shadow(color: partnerAccent.opacity(0.6), radius: 20, x: 0, y: 0)
                                     Text("Low \(fmtTemp(herDaily.temp.min))")
                                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.35))
+                                        .foregroundColor(.white.opacity(0.61))
                                     Text(herDaily.weather.first?.description.capitalized ?? "")
                                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                                         .foregroundColor(partnerAccent)
@@ -540,7 +540,7 @@ struct DayDetailSheet: View {
                     // ── STORY LINE ────────────────────────────────────────
                     Text(storyLine)
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.55))
+                        .foregroundColor(.white.opacity(0.73))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .lineSpacing(4)
@@ -584,7 +584,7 @@ struct DayDetailSheet: View {
                                 .foregroundColor(.sunGold.opacity(0.6))
                             Text("SUN & MOON")
                                 .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white.opacity(0.25))
+                                .foregroundColor(.white.opacity(0.55))
                                 .tracking(1.5)
                             Spacer()
                         }
@@ -602,7 +602,7 @@ struct DayDetailSheet: View {
                                         Image(systemName: "sunrise.fill").foregroundColor(.sunGold).font(.system(size: 12))
                                         Text(Fmt.get(format: "h:mm a", tz: myOffset).string(from: Date(timeIntervalSince1970: sr)))
                                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.75))
+                                            .foregroundColor(.white.opacity(0.85))
                                     }
                                 }
                                 if let ss = myDaily.sunset {
@@ -610,15 +610,15 @@ struct DayDetailSheet: View {
                                         Image(systemName: "sunset.fill").foregroundColor(.roseLight).font(.system(size: 12))
                                         Text(Fmt.get(format: "h:mm a", tz: myOffset).string(from: Date(timeIntervalSince1970: ss)))
                                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.75))
+                                            .foregroundColor(.white.opacity(0.85))
                                     }
                                 }
                                 if let phase = myDaily.moon_phase {
                                     HStack(spacing: 5) {
-                                        Image(systemName: moonPhaseIconName(phase)).foregroundColor(.white.opacity(0.55)).font(.system(size: 12))
+                                        Image(systemName: moonPhaseIconName(phase)).foregroundColor(.white.opacity(0.73)).font(.system(size: 12))
                                         Text(moonPhaseName(phase))
                                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.45))
+                                            .foregroundColor(.white.opacity(0.67))
                                     }
                                 }
                             }
@@ -634,7 +634,7 @@ struct DayDetailSheet: View {
                                     HStack(spacing: 5) {
                                         Text(Fmt.get(format: "h:mm a", tz: herOffset).string(from: Date(timeIntervalSince1970: sr)))
                                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.75))
+                                            .foregroundColor(.white.opacity(0.85))
                                         Image(systemName: "sunrise.fill").foregroundColor(.sunGold).font(.system(size: 12))
                                     }
                                 }
@@ -642,7 +642,7 @@ struct DayDetailSheet: View {
                                     HStack(spacing: 5) {
                                         Text(Fmt.get(format: "h:mm a", tz: herOffset).string(from: Date(timeIntervalSince1970: ss)))
                                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.75))
+                                            .foregroundColor(.white.opacity(0.85))
                                         Image(systemName: "sunset.fill").foregroundColor(.roseLight).font(.system(size: 12))
                                     }
                                 }
@@ -650,8 +650,8 @@ struct DayDetailSheet: View {
                                     HStack(spacing: 5) {
                                         Text(moonPhaseName(phase))
                                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.45))
-                                        Image(systemName: moonPhaseIconName(phase)).foregroundColor(.white.opacity(0.55)).font(.system(size: 12))
+                                            .foregroundColor(.white.opacity(0.67))
+                                        Image(systemName: moonPhaseIconName(phase)).foregroundColor(.white.opacity(0.73)).font(.system(size: 12))
                                     }
                                 }
                             }
@@ -755,10 +755,10 @@ struct DayDetailSheet: View {
                     VStack(spacing: 3) {
                         Image(systemName: icon)
                             .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.25))
+                            .foregroundColor(.white.opacity(0.55))
                         Text(label)
                             .font(.system(size: 8, weight: .heavy, design: .rounded))
-                            .foregroundColor(.white.opacity(0.22))
+                            .foregroundColor(.white.opacity(0.53))
                             .tracking(0.8)
                         if drill != nil {
                             Image(systemName: "chevron.right")
@@ -984,7 +984,7 @@ struct MetricDrillSheet: View {
                                     Text("Back")
                                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                                 }
-                                .foregroundColor(.white.opacity(0.65))
+                                .foregroundColor(.white.opacity(0.79))
                             }
                             Spacer()
                             HStack(spacing: 8) {
@@ -993,7 +993,7 @@ struct MetricDrillSheet: View {
                                     .foregroundColor(myAccent.opacity(0.8))
                                 Text(title.uppercased())
                                     .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.6))
+                                    .foregroundColor(.white.opacity(0.76))
                                     .tracking(1.5)
                             }
                             Spacer()
@@ -1066,7 +1066,7 @@ struct MetricDrillSheet: View {
                             .padding(.bottom, 4)
                         Text("Daily value · no hourly breakdown available")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.35))
+                            .foregroundColor(.white.opacity(0.61))
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 8)
                     } else {
@@ -1077,7 +1077,7 @@ struct MetricDrillSheet: View {
                             .padding(.bottom, 4)
                         Text("Daily value · no hourly breakdown available")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.35))
+                            .foregroundColor(.white.opacity(0.61))
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 8)
                     }
@@ -1085,7 +1085,7 @@ struct MetricDrillSheet: View {
                     // ── Insight ────────────────────────────────────────────
                     Text(insight)
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.55))
+                        .foregroundColor(.white.opacity(0.73))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .lineSpacing(4)
@@ -1279,7 +1279,7 @@ private struct DrillChart: View {
                     if i % step == 0 || i == allHours.count - 1 {
                         Text(hourLabel(h))
                             .font(.system(size: 9, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.3))
+                            .foregroundColor(.white.opacity(0.58))
                             .frame(maxWidth: .infinity)
                     } else {
                         Spacer().frame(maxWidth: .infinity)
@@ -1291,7 +1291,7 @@ private struct DrillChart: View {
             HStack(spacing: 16) {
                 HStack(spacing: 5) {
                     Capsule().fill(myAccent).frame(width: 14, height: 2.5)
-                    Text(myName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.5))
+                    Text(myName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.7))
                 }
                 HStack(spacing: 5) {
                     // Dashed line indicator for partner
@@ -1300,7 +1300,7 @@ private struct DrillChart: View {
                             Capsule().fill(partnerAccent.opacity(0.85)).frame(width: 4, height: 2)
                         }
                     }
-                    Text(partnerName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.5))
+                    Text(partnerName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.7))
                 }
             }
         }
@@ -1371,11 +1371,11 @@ private struct UVScaleView: View {
 
             // Labels
             HStack {
-                Text("0 Low").font(.system(size: 9, design: .rounded)).foregroundColor(.white.opacity(0.3))
+                Text("0 Low").font(.system(size: 9, design: .rounded)).foregroundColor(.white.opacity(0.58))
                 Spacer()
-                Text("6 High").font(.system(size: 9, design: .rounded)).foregroundColor(.white.opacity(0.3))
+                Text("6 High").font(.system(size: 9, design: .rounded)).foregroundColor(.white.opacity(0.58))
                 Spacer()
-                Text("10+ Extreme").font(.system(size: 9, design: .rounded)).foregroundColor(.white.opacity(0.3))
+                Text("10+ Extreme").font(.system(size: 9, design: .rounded)).foregroundColor(.white.opacity(0.58))
             }
         }
         .padding(.vertical, 20)
@@ -1406,7 +1406,7 @@ private struct HumidityBars: View {
                 Spacer()
                 Text("\(value)%")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(.white.opacity(0.82))
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -1420,7 +1420,7 @@ private struct HumidityBars: View {
             .frame(height: 8)
             Text(value > 70 ? "Feels muggy" : value < 30 ? "Very dry air" : "Comfortable")
                 .font(.system(size: 9, design: .rounded))
-                .foregroundColor(.white.opacity(0.3))
+                .foregroundColor(.white.opacity(0.58))
         }
     }
 }
@@ -1513,7 +1513,7 @@ private struct DrillHourScroll: View {
                                     } else {
                                         Text("=")
                                             .font(.system(size: 8, weight: .bold, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.2))
+                                            .foregroundColor(.white.opacity(0.52))
                                     }
                                 } else {
                                     Text("").font(.system(size: 8))
@@ -1555,7 +1555,7 @@ private struct DrillHourScroll: View {
                         } else {
                             Text("No data")
                                 .font(.system(size: 14, design: .rounded))
-                                .foregroundColor(.white.opacity(0.2))
+                                .foregroundColor(.white.opacity(0.52))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1564,7 +1564,7 @@ private struct DrillHourScroll: View {
                     VStack(spacing: 4) {
                         Text(slot.label)
                             .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.5))
+                            .foregroundColor(.white.opacity(0.7))
                         if let mv = slot.my.map({ myValue($0) }),
                            let hv = slot.her.map({ myValue($0) }) {
                             let diff = mv - hv
@@ -1572,7 +1572,7 @@ private struct DrillHourScroll: View {
                             if absDiff < 1 {
                                 Text("Same")
                                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.3))
+                                    .foregroundColor(.white.opacity(0.58))
                             } else {
                                 let leader = diff > 0 ? myName : partnerName
                                 Text("\(leader) +\(Int(absDiff.rounded()))")
@@ -1596,7 +1596,7 @@ private struct DrillHourScroll: View {
                         } else {
                             Text("No data")
                                 .font(.system(size: 14, design: .rounded))
-                                .foregroundColor(.white.opacity(0.2))
+                                .foregroundColor(.white.opacity(0.52))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1613,11 +1613,11 @@ private struct DrillHourScroll: View {
             HStack(spacing: 16) {
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 2).fill(myAccent).frame(width: 10, height: 10)
-                    Text(myName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.4))
+                    Text(myName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.64))
                 }
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 2).fill(partnerAccent).frame(width: 10, height: 10)
-                    Text(partnerName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.4))
+                    Text(partnerName).font(.system(size: 10, design: .rounded)).foregroundColor(.white.opacity(0.64))
                 }
             }
             .padding(.horizontal, 20)
@@ -1700,7 +1700,7 @@ fileprivate struct DayHourBands: View {
                             Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5)
                             Text(group.0)
                                 .font(.system(size: 8, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white.opacity(0.2))
+                                .foregroundColor(.white.opacity(0.52))
                                 .tracking(1)
                                 .fixedSize()
                             Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5)
@@ -1761,7 +1761,7 @@ fileprivate struct HourBandRow: View {
             // ── Time ──────────────────────────────────────────────────────
             Text(timeLabel)
                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.28))
+                .foregroundColor(.white.opacity(0.57))
                 .monospacedDigit()
                 .frame(width: 38, alignment: .leading)
                 .padding(.leading, 16)

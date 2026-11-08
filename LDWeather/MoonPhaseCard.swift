@@ -180,12 +180,12 @@ struct MoonPhaseCard: View {
                     .foregroundColor(accent)
                 Text(vis.label)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
+                    .foregroundColor(.white.opacity(0.85))
             }
             Spacer()
             Text(city)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.3))
+                .foregroundColor(.white.opacity(0.58))
                 .lineLimit(1)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -213,7 +213,7 @@ struct MoonPhaseCard: View {
         if isSameMoon {
             return "Same moon, different cities. \(myName) & \(partnerName) sharing the same \(phaseName(myPhase).lowercased()) tonight."
         }
-        return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, same love."
+        return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, still connected."
     }
 
     @State private var showDetails = false
@@ -239,7 +239,7 @@ struct MoonPhaseCard: View {
                         .foregroundColor(moonColor)
                     Text("TONIGHT'S MOON")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.7))
                         .tracking(1.5)
                 }
                 Spacer()
@@ -274,7 +274,7 @@ struct MoonPhaseCard: View {
                         .foregroundColor(myAccent)
                     Text(myCity.uppercased())
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.35))
+                        .foregroundColor(.white.opacity(0.61))
                     // Illumination pill
                     HStack(spacing: 3) {
                         Image(systemName: "circle.lefthalf.filled")
@@ -313,7 +313,7 @@ struct MoonPhaseCard: View {
                         .foregroundColor(partnerAccent)
                     Text(herCity.uppercased())
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.35))
+                        .foregroundColor(.white.opacity(0.61))
                     HStack(spacing: 3) {
                         Image(systemName: "circle.lefthalf.filled")
                             .font(.system(size: 8))
@@ -345,7 +345,7 @@ struct MoonPhaseCard: View {
                                 .foregroundColor(myAccent)
                             Text(myVis.shortLabel)
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.8))
+                                .foregroundColor(.white.opacity(0.88))
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity)
@@ -362,7 +362,7 @@ struct MoonPhaseCard: View {
                                 .foregroundColor(partnerAccent)
                             Text(herVis.shortLabel)
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.8))
+                                .foregroundColor(.white.opacity(0.88))
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity)
@@ -370,7 +370,7 @@ struct MoonPhaseCard: View {
                         // Chevron
                         Image(systemName: showDetails ? "chevron.up" : "chevron.down")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(.white.opacity(0.3))
+                            .foregroundColor(.white.opacity(0.58))
                             .padding(.leading, 8)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
@@ -392,7 +392,7 @@ struct MoonPhaseCard: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("UPCOMING PHASES")
                                 .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white.opacity(0.3))
+                                .foregroundColor(.white.opacity(0.58))
                                 .tracking(1)
                                 .padding(.top, 4)
 
@@ -445,7 +445,7 @@ struct MoonPhaseCard: View {
                 HStack {
                     Text("Lunar cycle")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.35))
+                        .foregroundColor(.white.opacity(0.61))
                     Spacer()
                     Text("Day \(Int((myPhase * 29.53).rounded())) of 29")
                         .font(.system(size: 10, weight: .semibold))
@@ -471,12 +471,12 @@ struct MoonPhaseCard: View {
             // Romantic copy
             Text(romanticCopy)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.65))
+                .foregroundColor(.white.opacity(0.79))
                 .lineSpacing(3)
                 .multilineTextAlignment(.leading)
         }
         .padding(20)
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(moonColor.opacity(isFullMoon ? 0.4 : 0.15), lineWidth: 1))

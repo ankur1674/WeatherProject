@@ -56,7 +56,7 @@ struct GlassSquareView: View {
 
             Text(activeCity.isEmpty ? "—" : activeCity)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.45))
+                .foregroundColor(.white.opacity(0.67))
                 .lineLimit(1)
                 .padding(.top, 1)
 
@@ -112,7 +112,7 @@ struct GlassSquareView: View {
                 endPoint: .bottomTrailing
             )
         )
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(
@@ -243,7 +243,7 @@ struct AQISquareView: View {
                 Text("AIR").font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.5)
                 Spacer()
                 Text("US AQI").font(.system(size: 7, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white.opacity(0.3)).tracking(0.5)
+                    .foregroundColor(.white.opacity(0.58)).tracking(0.5)
             }.foregroundColor(getAQIColor(myAQI))
             .padding(.bottom, 10)
 
@@ -287,7 +287,7 @@ struct AQISquareView: View {
                 endPoint: .bottomTrailing
             )
         )
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(
@@ -409,7 +409,7 @@ struct DewSquareView: View {
                 endPoint: .bottomTrailing
             )
         )
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(
@@ -512,7 +512,7 @@ struct UVSquareView: View {
             LinearGradient(colors: [headerColor.opacity(0.15), headerColor.opacity(0.05)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         )
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(LinearGradient(colors: [headerColor.opacity(0.5), headerColor.opacity(0.2)],
@@ -525,7 +525,7 @@ struct UVSquareView: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(city.uppercased())
                 .font(.system(size: 8, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.35))
+                .foregroundColor(.white.opacity(0.61))
                 .lineLimit(1)
             if let uv {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -534,18 +534,18 @@ struct UVSquareView: View {
                         .foregroundColor(accent)
                     Text(Self.band(uv).label)
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.7))
                         .lineLimit(1)
                 }
                 if let peak, peak > uv + 0.5 {
                     Text("Peak \(Int(peak.rounded())) today")
                         .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.35))
+                        .foregroundColor(.white.opacity(0.61))
                 }
             } else {
                 Text("—")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.3))
+                    .foregroundColor(.white.opacity(0.58))
             }
         }
     }
@@ -584,10 +584,10 @@ struct PressureSquareView: View {
             HStack(spacing: 6) {
                 Image(systemName: "gauge.with.dots.needle.33percent")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                 Text("PRESSURE")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .tracking(0.5)
             }
 
@@ -611,7 +611,7 @@ struct PressureSquareView: View {
                 endPoint: .bottomTrailing
             )
         )
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(
@@ -637,7 +637,7 @@ struct PressureSquareView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(city.uppercased())
                 .font(.system(size: 8, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.35))
+                .foregroundColor(.white.opacity(0.61))
                 .lineLimit(1)
             if let p = hpa {
                 Text(fmt(p))
@@ -645,11 +645,11 @@ struct PressureSquareView: View {
                     .foregroundColor(accent)
                 Text(label(p))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
             } else {
                 Text("—")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.3))
+                    .foregroundColor(.white.opacity(0.58))
             }
         }
     }

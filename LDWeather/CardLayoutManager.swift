@@ -129,7 +129,7 @@ struct CardCustomizationView: View {
                     } header: {
                         Text("Drag to reorder · Toggle to show/hide")
                             .font(.system(size: 11, design: .rounded))
-                            .foregroundColor(.white.opacity(0.3))
+                            .foregroundColor(.white.opacity(0.58))
                             .textCase(nil)
                     }
                 }

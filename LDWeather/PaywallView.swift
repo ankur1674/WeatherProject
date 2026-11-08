@@ -128,7 +128,7 @@ struct PaywallView: View {
             Button(action: { dismiss() }) {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .padding(9)
                     .background(Circle().fill(Color.white.opacity(0.08)))
             }
@@ -169,7 +169,7 @@ struct PaywallView: View {
                     .foregroundColor(.white)
                 Text("Connect closer, whatever the weather.")
                     .font(.system(size: 15, weight: .light, design: .rounded))
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(.white.opacity(0.67))
                     .multilineTextAlignment(.center)
             }
         }
@@ -184,7 +184,7 @@ struct PaywallView: View {
                 featureRow(
                     icon: "link.circle.fill",
                     color: Color(red: 0.45, green: 0.78, blue: 1.0),
-                    title: "Partner Sync",
+                    title: "Location Sync",
                     subtitle: "Real-time location sharing with your person"
                 )
                 Divider().background(Color.white.opacity(0.07))
@@ -206,7 +206,7 @@ struct PaywallView: View {
             featureRow(
                 icon: "exclamationmark.triangle.fill",
                 color: Color(red: 1.0, green: 0.85, blue: 0.35),
-                title: "Partner Weather Alerts",
+                title: "Alerts in Their City",
                 subtitle: "Instant push the moment severe weather hits their city"
             )
         }
@@ -235,7 +235,7 @@ struct PaywallView: View {
                     .foregroundColor(.white)
                 Text(subtitle)
                     .font(.system(size: 12, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
             }
             Spacer()
             Image(systemName: "checkmark")
@@ -287,7 +287,7 @@ struct PaywallView: View {
                         .foregroundColor(.white)
                     Text("\(product.displayPrice)\(isAnnual ? " / year" : " / month")")
                         .font(.system(size: 13, design: .rounded))
-                        .foregroundColor(.white.opacity(0.45))
+                        .foregroundColor(.white.opacity(0.67))
                     if let trial = trialPeriod(for: product) {
                         Text("\(trial.value)-\(trial.unit) free trial")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -363,12 +363,12 @@ struct PaywallView: View {
             } label: {
                 Text("Restore Purchases")
                     .font(.system(size: 13, design: .rounded))
-                    .foregroundColor(.white.opacity(0.35))
+                    .foregroundColor(.white.opacity(0.61))
                     .underline()
             }
             Text(legalCopy)
                 .font(.system(size: 11, design: .rounded))
-                .foregroundColor(.white.opacity(0.2))
+                .foregroundColor(.white.opacity(0.52))
                 .multilineTextAlignment(.center)
             // Required by App Review (3.1.2) for auto-renewable subscriptions.
             HStack(spacing: 16) {
@@ -377,7 +377,7 @@ struct PaywallView: View {
                 Button("Privacy Policy") { showPrivacyPolicy = true }
             }
             .font(.system(size: 11, design: .rounded))
-            .foregroundColor(.white.opacity(0.35))
+            .foregroundColor(.white.opacity(0.61))
         }
         .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
     }
@@ -428,7 +428,7 @@ struct LockedFeatureCard: View {
                     }
                     Text(subtitle)
                         .font(.system(size: 12, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
+                        .foregroundColor(.white.opacity(0.64))
                 }
 
                 Spacer()

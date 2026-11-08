@@ -159,9 +159,9 @@ struct ShareCardView: View {
         let diff = abs(myWeather.current.temp - herWeather.current.temp)
         if myIcon.prefix(3) == herIcon.prefix(3) && diff < 2 { return "Same sky, different cities" }
         if isThunder               { return "Even storms can't reach you" }
-        if isSnow                  { return "Snow can't freeze what we have" }
+        if isSnow                  { return "Snow days, miles apart" }
         if isRain                  { return "Every raindrop, thinking of you" }
-        if isClear && herIcon.contains("01") { return "Clear skies and clearer hearts" }
+        if isClear && herIcon.contains("01") { return "Clear skies in both cities" }
         if isNight                 { return "Sharing the same stars tonight" }
         if diff < 4                { return "Almost the same weather today" }
         if myWeather.current.temp > herWeather.current.temp { return "\(myName) sends warmth your way" }
@@ -201,7 +201,7 @@ struct ShareCardView: View {
                     Spacer()
                     Text(Date(), format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
                         .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.28))
+                        .foregroundColor(.white.opacity(0.57))
                 }
                 .padding(.horizontal, 26)
                 .padding(.top, 34)
@@ -292,7 +292,7 @@ struct ShareCardView: View {
                         .padding(.horizontal, 16)
                     Text(romanticLine)
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.55))
+                        .foregroundColor(.white.opacity(0.73))
                         .multilineTextAlignment(.center)
                         .italic()
                         .lineLimit(2)
@@ -320,7 +320,7 @@ struct ShareCardView: View {
                 .lineLimit(1)
             Text(name)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.40))
+                .foregroundColor(.white.opacity(0.64))
 
             HStack(alignment: .top, spacing: 4) {
                 if !leading {
@@ -346,10 +346,10 @@ struct ShareCardView: View {
 
             Text(weather.current.weather.first?.description.capitalized ?? "")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.65))
+                .foregroundColor(.white.opacity(0.79))
             Text(fmtFeels(weather.current.feels_like))
                 .font(.system(size: 10, weight: .regular, design: .rounded))
-                .foregroundColor(.white.opacity(0.32))
+                .foregroundColor(.white.opacity(0.59))
         }
         .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
     }
@@ -363,7 +363,7 @@ struct ShareCardView: View {
                 .foregroundColor(color)
             Text(label)
                 .font(.system(size: 7, weight: .heavy, design: .rounded))
-                .foregroundColor(.white.opacity(0.22))
+                .foregroundColor(.white.opacity(0.53))
                 .tracking(0.8)
             HStack(spacing: 5) {
                 Text(myVal)
@@ -629,7 +629,7 @@ struct OurSkyWatermark: View {
             .frame(width: 22, height: 13)
             Text("OurSky")
                 .font(.system(size: 13, weight: .heavy, design: .rounded))
-                .foregroundColor(.white.opacity(0.48))
+                .foregroundColor(.white.opacity(0.69))
                 .tracking(0.4)
         }
     }

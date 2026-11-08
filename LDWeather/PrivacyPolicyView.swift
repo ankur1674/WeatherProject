@@ -78,7 +78,7 @@ struct PrivacyPolicyView: View {
 
                     Text("Last updated \(lastUpdated)")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.3))
+                        .foregroundColor(.white.opacity(0.58))
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 4)
                         .padding(.bottom, 24)
@@ -107,7 +107,7 @@ struct PrivacyPolicyView: View {
                     .foregroundColor(.white)
                 Text("OurSky")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
             }
             Spacer(minLength: 8)
             Button(action: {
@@ -116,7 +116,7 @@ struct PrivacyPolicyView: View {
             }) {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .frame(width: 30, height: 30)
                     .background(Color.white.opacity(0.08))
                     .clipShape(Circle())
@@ -134,7 +134,7 @@ struct PrivacyPolicyView: View {
                 .tracking(1.2)
             Text("There is no account, so there is nothing to attach data to. Your location is used to fetch weather and is not stored on any server run by this app. The only thing sent out is what you ask for when you tap AI Vibe Check.")
                 .font(.system(size: 14, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(.white.opacity(0.91))
                 .fixedSize(horizontal: false, vertical: true)
                 .lineSpacing(3)
         }
@@ -182,7 +182,7 @@ struct PrivacyPolicyView: View {
     private func para(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 13.5, weight: .regular, design: .rounded))
-            .foregroundColor(.white.opacity(0.7))
+            .foregroundColor(.white.opacity(0.82))
             .fixedSize(horizontal: false, vertical: true)
             .lineSpacing(3)
     }
@@ -195,7 +195,7 @@ struct PrivacyPolicyView: View {
                 .padding(.top, 7)
             Text(text)
                 .font(.system(size: 13.5, weight: .regular, design: .rounded))
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(.white.opacity(0.82))
                 .fixedSize(horizontal: false, vertical: true)
                 .lineSpacing(3)
         }
@@ -208,7 +208,7 @@ struct PrivacyPolicyView: View {
                 .foregroundColor(.white)
             Text("Write to \(contactEmail) and you will get a real reply.")
                 .font(.system(size: 13.5, weight: .regular, design: .rounded))
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(.white.opacity(0.82))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .lineSpacing(3)

@@ -15,8 +15,9 @@ import Combine
 //   • Real celestial position — each sun/moon is placed by that side's own
 //     sunrise/sunset progress, so two suns sit at different heights and you feel
 //     the time-zone gap.
-//   • Parallax — stars, celestial and clouds shift by depth on device tilt
-//     (CoreMotion) and on scroll, turning the flat Canvas into a diorama.
+//   • Parallax — stars, celestial and clouds shift gently by depth on device
+//     tilt (CoreMotion). Scrolling moves the whole sky as one piece (see
+//     SkyBackdrop), so nothing drifts behind the cards on its own.
 //
 // Battery guards (all on by default):
 //   • 30fps cap via TimelineView(minimumInterval:)
@@ -34,7 +35,11 @@ struct LivingSkyView: View {
     var topMoonPhase: Double = 0.25   // 0 = new, 0.5 = full (API moon_phase)
     var botMoonPhase: Double = 0.25
     var tempSpread: Double = 0   // 0 = in sync, 1 = far apart
-    var scrollOffset: CGFloat = 0
+    /// How many screens tall the sky is drawn. >1 when the host scrolls the sky
+    /// as a backdrop; sun/moon/seam sizes stay screen-relative regardless.
+    var stretch: CGFloat = 1
+    /// false renders a single still frame (secondary screens like Settings)
+    var live: Bool = true
 
     @AppStorage("animatedSky") private var animatedSky = true
     @Environment(\.scenePhase) private var scenePhase
@@ -46,7 +51,7 @@ struct LivingSkyView: View {
     private let field = SkyField()
 
     private var shouldAnimate: Bool {
-        animatedSky && !reduceMotion && !lowPower && scenePhase == .active
+        live && animatedSky && !reduceMotion && !lowPower && scenePhase == .active
     }
 
     var body: some View {
@@ -71,7 +76,6 @@ struct LivingSkyView: View {
                 }
             } else {
                 // Static illustrated frame — still shows sun/moon/clouds, zero cost.
-                // Scroll parallax still applies (scrollOffset change re-renders this).
                 Canvas { ctx, size in draw(ctx, size, 0, tilt: false) }
                     .allowsHitTesting(false)
             }
@@ -97,15 +101,14 @@ struct LivingSkyView: View {
         let W = size.width, H = size.height
 
         // Parallax offset per layer depth (0 = anchored, 1 = nearest/most movement).
-        // Tilt is device-only (CoreMotion is inert in the Simulator); scroll works
-        // everywhere and is the dominant, always-visible parallax cue.
+        // Tilt only, and kept small so the sky feels steady behind the cards.
+        // Tilt is device-only (CoreMotion is inert in the Simulator).
         if tilt { motion.sample() }
         let tiltX = tilt ? motion.x : 0
         let tiltY = tilt ? motion.y : 0
-        let scroll = max(-400, min(400, scrollOffset))
         let par: (CGFloat) -> CGSize = { depth in
-            CGSize(width: CGFloat(tiltX) * 60 * depth,
-                   height: CGFloat(tiltY) * 60 * depth + scroll * 0.14 * depth)
+            CGSize(width: CGFloat(tiltX) * 14 * depth,
+                   height: CGFloat(tiltY) * 14 * depth)
         }
 
         let top = Scene(icon: topIcon, wind: topWind, sun: topSun, moonPhase: topMoonPhase)
@@ -241,7 +244,7 @@ struct LivingSkyView: View {
         let alpha = (0.06 + 0.16 * calm + 0.12 * turb) * breath
 
         // Band width grows with the temperature gap; wave amplitude with turbulence
-        let bandH = H * (0.035 + 0.09 * spread + 0.03 * turb)
+        let bandH = H / stretch * (0.035 + 0.09 * spread + 0.03 * turb)
         let amp = bandH * (0.15 + 0.85 * turb)
 
         var path = Path()
@@ -266,7 +269,7 @@ struct LivingSkyView: View {
     private func drawSun(_ ctx: GraphicsContext, _ W: CGFloat, _ H: CGFloat,
                          _ x: CGFloat, _ cy: CGFloat, _ alpha: Double, rays: Bool, t: Double) {
         var g = ctx; g.opacity = alpha
-        let r = H * 0.055
+        let r = H / stretch * 0.055
         if rays {
             for i in 0..<12 {
                 let a = Double(i) / 12 * .pi * 2 + t * 0.05
@@ -298,7 +301,7 @@ struct LivingSkyView: View {
     private func drawMoon(_ ctx: GraphicsContext, _ W: CGFloat, _ H: CGFloat,
                           _ x: CGFloat, _ cy: CGFloat, _ alpha: Double, phase: Double) {
         var g = ctx; g.opacity = alpha
-        let r = H * 0.05
+        let r = H / stretch * 0.05
         let p = min(1, max(0, phase))
         let lit = (p <= 0.5 ? p * 2 : (1 - p) * 2)   // illumination fraction 0…1
 
@@ -462,6 +465,54 @@ struct LivingSkyView: View {
 }
 
 // MARK: - Sun times (epoch seconds, timezone-independent)
+// MARK: - Shared backdrop
+/// The live two-location sky built from WeatherService. Used behind the dashboard
+/// and Settings so every top-level screen sits in the same sky.
+struct SkyBackdrop: View {
+    @ObservedObject var weatherService: WeatherService
+    var scrollOffset: CGFloat = 0
+    /// >1 draws the sky taller than the screen and scrolls it at a fraction of
+    /// the content speed, so the seam rises and their sky comes up behind the
+    /// cards about them. 1 keeps it fixed.
+    var stretch: CGFloat = 1
+    var live: Bool = true
+    @AppStorage("useFahrenheit") private var useImperial = false
+
+    var body: some View {
+        let myCur  = weatherService.myWeather?.current
+        let herCur = weatherService.herWeather?.current
+        let now = Date().timeIntervalSince1970
+        // Normalised temperature gap: 12°C (≈22°F) or more reads as fully "far apart"
+        let spread: Double = {
+            guard let a = myCur?.temp, let b = herCur?.temp else { return 0 }
+            return min(1, abs(a - b) / (useImperial ? 22 : 12))
+        }()
+        GeometryReader { g in
+            let screenH = g.size.height
+            let travel  = screenH * (stretch - 1)
+            LivingSkyView(topIcon: myCur?.weather.first?.icon  ?? "01d",
+                          botIcon: herCur?.weather.first?.icon ?? "01d",
+                          topWind: myCur?.wind_speed ?? 0, botWind: herCur?.wind_speed ?? 0,
+                          topSun: SkySun(sunrise: myCur?.sunrise ?? 0, sunset: myCur?.sunset ?? 0, now: now),
+                          botSun: SkySun(sunrise: herCur?.sunrise ?? 0, sunset: herCur?.sunset ?? 0, now: now),
+                          topMoonPhase: weatherService.myWeather?.daily.first?.moon_phase  ?? 0.25,
+                          botMoonPhase: weatherService.herWeather?.daily.first?.moon_phase ?? 0.25,
+                          tempSpread: spread,
+                          stretch: stretch, live: live)
+                .frame(width: g.size.width, height: screenH * stretch)
+                .offset(y: max(-travel, min(0, scrollOffset * 0.25)))
+        }
+    }
+}
+
+extension SkyTint {
+    /// Deep zenith stop of each live sky — what cards saturate their SkyGlass with
+    static func live(_ ws: WeatherService) -> SkyTint {
+        SkyTint(top: getSkyColor(for: ws.myWeather?.current.weather.first?.icon ?? "01d", isTop: true),
+                bottom: getSkyColor(for: ws.herWeather?.current.weather.first?.icon ?? "01d", isTop: true))
+    }
+}
+
 struct SkySun {
     var sunrise: TimeInterval = 0
     var sunset: TimeInterval = 0
@@ -570,9 +621,9 @@ final class SkyField {
     private static func make(yLo: CGFloat, yHi: CGFloat, seed: UInt64) -> Set {
         var r = LCG(seed: seed)
         func y() -> CGFloat { yLo + CGFloat(r.next()) * (yHi - yLo) }
-        let stars = (0..<50).map { _ in
-            Star(nx: CGFloat(r.next()), ny: y(), r: 0.4 + CGFloat(r.next()) * 0.9,
-                 base: 0.15 + CGFloat(r.next()) * 0.45, amp: 0.1 + CGFloat(r.next()) * 0.3,
+        let stars = (0..<80).map { _ in
+            Star(nx: CGFloat(r.next()), ny: y(), r: 0.4 + CGFloat(r.next()) * 1.0,
+                 base: 0.30 + CGFloat(r.next()) * 0.50, amp: 0.1 + CGFloat(r.next()) * 0.3,
                  sp: 0.6 + CGFloat(r.next()) * 1.6, ph: CGFloat(r.next()) * .pi * 2) }
         let rain = (0..<64).map { _ in
             Drop(nx: CGFloat(r.next()), ny: CGFloat(r.next()),

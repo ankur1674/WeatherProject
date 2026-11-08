@@ -68,7 +68,7 @@ struct WelcomeGuideView: View {
                     .multilineTextAlignment(.center)
                 Text("A quick note on where things hide.")
                     .font(.system(size: 14, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
             }
 
             VStack(spacing: 12) {
@@ -102,7 +102,7 @@ struct WelcomeGuideView: View {
 
             Text("Reopen anytime from Settings")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.3))
+                .foregroundColor(.white.opacity(0.58))
         }
         .padding(24)
         .background(.ultraThinMaterial)
@@ -134,7 +134,7 @@ struct WelcomeGuideView: View {
                     .foregroundColor(.white)
                 Text(hint.subtitle)
                     .font(.system(size: 12, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

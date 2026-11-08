@@ -72,7 +72,7 @@ KNOWING WHEN TO REACH OUT
 
 If it starts storming where they are, a button appears that sends them a message about it. Snow gets a different one. Freezing gets a different one again. You're not going to be checking their forecast at 2pm on a Tuesday. The app is.
 
-Turn on a morning report and get one notification with both forecasts, at whatever hour you choose. Some people set it to their partner's morning instead of their own.
+Turn on a morning report and get one notification with both forecasts, at whatever hour you choose. Some people set it to the other person's morning instead of their own.
 
 There's also an alert for when your two cities end up under the same conditions, because "it's raining on both of us right now" is a text worth sending.
 
@@ -105,7 +105,7 @@ Everything above is free. Premium adds live storm radar over both cities when we
 $4.99 per month or $35.99 per year, with a 3-day free trial. Payment is charged to your Apple ID at confirmation. Subscriptions renew automatically unless turned off at least 24 hours before the period ends. Manage or cancel any time in Settings.
 
 
-If you love someone a few time zones away, this was built for you. Genuinely, it was built for one specific person, and everyone else is a bonus.
+If someone you love is a few time zones away — a partner, a parent, a best friend — this was built for you. Genuinely, it was built for one specific person, and everyone else is a bonus.
 
 {LINK: Privacy Policy}
 {LINK: Terms of Use}
@@ -118,9 +118,9 @@ Roughly 3,300 characters, comfortably inside the limit.
 ## Keywords (100 char limit, comma separated, NO spaces after commas)
 
 ```
-long distance,ldr,couples,timezone,partner,two cities,relationship,moon phase,sunrise,widget
+long distance,ldr,family,friends,timezone,two cities,couples,moon phase,sunrise,widget
 ```
-92 characters. Do not repeat words already in your app name or subtitle, Apple indexes those
+86 characters. Do not repeat words already in your app name or subtitle, Apple indexes those
 separately and duplicating them wastes the field. That's why "weather" and "sky" are absent.
 
 ---

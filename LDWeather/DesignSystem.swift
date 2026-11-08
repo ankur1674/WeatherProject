@@ -121,6 +121,46 @@ extension Color {
     }
 }
 
+// MARK: - SKY GLASS
+/// The deep (zenith) colour of each live sky, published by the dashboard and
+/// Settings so cards can take on the weather behind them.
+struct SkyTint {
+    var top: Color
+    var bottom: Color
+}
+
+private struct SkyTintKey: EnvironmentKey {
+    static let defaultValue: SkyTint? = nil
+}
+
+extension EnvironmentValues {
+    var skyTint: SkyTint? {
+        get { self[SkyTintKey.self] }
+        set { self[SkyTintKey.self] = newValue }
+    }
+}
+
+/// Card background used instead of raw `.ultraThinMaterial`. Frosted blur
+/// saturated with the sky's deep zenith colour — a rich azure on a sunny day,
+/// near-black at night — so cards stay vivid and white text keeps its contrast
+/// on a bright sky without greying the app out. A faint top sheen makes them
+/// read as lit glass. Without a tint in the environment it's frost + sheen.
+struct SkyGlass: View {
+    @Environment(\.skyTint) private var tint
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            if let tint {
+                LinearGradient(colors: [tint.top.opacity(0.45), tint.bottom.opacity(0.45)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            LinearGradient(colors: [.white.opacity(0.08), .white.opacity(0.0)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
 // MARK: - SHARED CARD LANGUAGE
 // One press behaviour for every tappable card: a soft spring press-down.
 struct PressableCard: ButtonStyle {

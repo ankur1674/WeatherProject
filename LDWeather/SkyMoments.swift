@@ -163,18 +163,18 @@ struct SameSkyCard: View {
                     .foregroundColor(gold)
                 Text("SAME SKY")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.64))
                     .tracking(0.5)
                 Spacer()
                 Text("Next 36 hours")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.3))
+                    .foregroundColor(.white.opacity(0.58))
             }
 
             if moments.isEmpty {
                 Text("No shared sky moments coming up. When the Moon or golden hour lines up for you both, it'll show here.")
                     .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(Array(moments.prefix(3).enumerated()), id: \.element.id) { i, m in
@@ -189,7 +189,7 @@ struct SameSkyCard: View {
             LinearGradient(colors: [gold.opacity(0.10), partnerAccent.opacity(0.08)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         )
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.12), lineWidth: 1))
@@ -219,7 +219,7 @@ struct SameSkyCard: View {
                 }
                 Text(timeLine(m))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
+                    .foregroundColor(.white.opacity(0.76))
                 Text(skyLine(m))
                     .font(.system(size: 11, weight: .regular, design: .rounded))
                     .foregroundColor(m.clearForBoth ? Color(red: 0.55, green: 0.9, blue: 0.65) : .white.opacity(0.4))

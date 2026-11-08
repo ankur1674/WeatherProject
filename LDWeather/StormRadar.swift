@@ -230,7 +230,7 @@ struct StormRadarCard: View {
                         .foregroundColor(.green.opacity(0.9))
                     Text("LIVE RADAR")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.55))
+                        .foregroundColor(.white.opacity(0.73))
                         .tracking(1.5)
                 }
                 Spacer()
@@ -240,7 +240,7 @@ struct StormRadarCard: View {
                             .opacity(isPlaying ? 1 : 0.5)
                         Text(frame.ageLabel)
                             .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.38))
+                            .foregroundColor(.white.opacity(0.63))
                             .contentTransition(.numericText())
                     }
                 }
@@ -256,7 +256,7 @@ struct StormRadarCard: View {
                             ProgressView().tint(.white.opacity(0.4))
                             Text("Fetching radar…")
                                 .font(.system(size: 12, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.28))
+                                .foregroundColor(.white.opacity(0.57))
                         }
                     }
                 } else if radar.failed || radar.frames.isEmpty {
@@ -264,7 +264,7 @@ struct StormRadarCard: View {
                         Color.white.opacity(0.03)
                         Text("Radar unavailable")
                             .font(.system(size: 13, design: .rounded))
-                            .foregroundColor(.white.opacity(0.28))
+                            .foregroundColor(.white.opacity(0.57))
                     }
                 } else {
                     RadarMapView(
@@ -301,7 +301,7 @@ struct StormRadarCard: View {
                     HStack(spacing: 4) {
                         Text("Light")
                             .font(.system(size: 8, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.28))
+                            .foregroundColor(.white.opacity(0.57))
                         LinearGradient(
                             colors: [Color(red: 0.15, green: 0.75, blue: 0.35),
                                      Color(red: 0.15, green: 0.45, blue: 1.0),
@@ -312,7 +312,7 @@ struct StormRadarCard: View {
                         .clipShape(Capsule())
                         Text("Heavy")
                             .font(.system(size: 8, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.28))
+                            .foregroundColor(.white.opacity(0.57))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -332,7 +332,7 @@ struct StormRadarCard: View {
                     } label: {
                         Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white.opacity(0.75))
+                            .foregroundColor(.white.opacity(0.85))
                             .frame(width: 28, height: 28)
                             .background(Circle().fill(Color.white.opacity(0.1)))
                             .overlay(Circle().stroke(Color.white.opacity(0.1), lineWidth: 1))
@@ -354,7 +354,7 @@ struct StormRadarCard: View {
 
                     Text(currentFrame?.ageLabel ?? "")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.35))
+                        .foregroundColor(.white.opacity(0.61))
                         .frame(width: 46, alignment: .trailing)
                         .contentTransition(.numericText())
                 }
@@ -363,7 +363,7 @@ struct StormRadarCard: View {
                 Spacer().frame(height: 18)
             }
         }
-        .background(.ultraThinMaterial)
+        .background(SkyGlass())
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .stroke(Color.white.opacity(0.1), lineWidth: 1))
@@ -378,7 +378,7 @@ struct StormRadarCard: View {
                 .shadow(color: color.opacity(0.8), radius: 3)
             Text(name.prefix(10))
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.55))
+                .foregroundColor(.white.opacity(0.73))
                 .lineLimit(1)
         }
     }

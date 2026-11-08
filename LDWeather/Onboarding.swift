@@ -275,9 +275,9 @@ struct OBWelcomeScreen: View {
                     .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 22)
                     .animation(.spring(response: 0.65, dampingFraction: 0.78).delay(0.35), value: appeared)
 
-                Text("Two cities.\nOne heart.\nOne sky.")
+                Text("Two cities.\nOne sky.")
                     .font(.system(size: 20, weight: .light, design: .rounded))
-                    .foregroundColor(.white.opacity(0.48))
+                    .foregroundColor(.white.opacity(0.69))
                     .multilineTextAlignment(.center).lineSpacing(8)
                     .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 14)
                     .animation(.spring(response: 0.65, dampingFraction: 0.8).delay(0.52), value: appeared)
@@ -355,7 +355,7 @@ struct OBFeatureCarousel: View {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.45))
+                        .foregroundColor(.white.opacity(0.67))
                         .padding(10)
                         .background(Circle().fill(Color.white.opacity(0.08)))
                 }
@@ -369,7 +369,7 @@ struct OBFeatureCarousel: View {
                 Text("What's inside")
                     .font(.system(size: 30, weight: .bold, design: .rounded)).foregroundColor(.white)
                 Text("Three things you'll love.")
-                    .font(.system(size: 15, weight: .light, design: .rounded)).foregroundColor(.white.opacity(0.4))
+                    .font(.system(size: 15, weight: .light, design: .rounded)).foregroundColor(.white.opacity(0.64))
             }
             .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 10)
             .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.1), value: appeared)
@@ -446,7 +446,7 @@ struct OBFeatureCard: View {
                     .foregroundColor(.white).multilineTextAlignment(.center)
                 Text(data.subtitle)
                     .font(.system(size: 14, weight: .light, design: .rounded))
-                    .foregroundColor(.white.opacity(0.45)).multilineTextAlignment(.center)
+                    .foregroundColor(.white.opacity(0.67)).multilineTextAlignment(.center)
                     .lineSpacing(4).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -527,7 +527,7 @@ struct OBInfoStep: View {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(.white.opacity(0.67))
                             .padding(10)
                             .background(Circle().fill(Color.white.opacity(0.08)))
                     }
@@ -576,7 +576,7 @@ struct OBInfoStep: View {
                     Text(isMe ? "Tell us who you are and where you live."
                               : "Add your person — name, city, and colour.")
                         .font(.system(size: 14, weight: .light, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4)).multilineTextAlignment(.center)
+                        .foregroundColor(.white.opacity(0.64)).multilineTextAlignment(.center)
                 }
                 .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 10)
                 .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.2), value: appeared)
@@ -613,7 +613,7 @@ struct OBInfoStep: View {
                         HStack {
                             Text("COLOUR")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white.opacity(0.28)).tracking(1.5)
+                                .foregroundColor(.white.opacity(0.57)).tracking(1.5)
                             Spacer()
                         }
                         HStack(spacing: 14) {
@@ -748,7 +748,7 @@ struct OBPairCodeStep: View {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(.white.opacity(0.67))
                             .padding(10).background(Circle().fill(Color.white.opacity(0.08)))
                     }
                     Spacer()
@@ -783,12 +783,12 @@ struct OBPairCodeStep: View {
                 Spacer().frame(height: 18)
 
                 VStack(spacing: 6) {
-                    Text("Connect with\nyour partner")
+                    Text("Connect with\nyour person")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundColor(.white).multilineTextAlignment(.center)
                     Text("Share your code so your locations sync in real time.")
                         .font(.system(size: 14, weight: .light, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4)).multilineTextAlignment(.center)
+                        .foregroundColor(.white.opacity(0.64)).multilineTextAlignment(.center)
                 }
                 .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 10)
                 .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.2), value: appeared)
@@ -837,7 +837,7 @@ struct OBPairCodeStep: View {
                             }) {
                                 Label("Share", systemImage: "square.and.arrow.up")
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.65))
+                                    .foregroundColor(.white.opacity(0.79))
                                     .padding(.horizontal, 16).padding(.vertical, 9)
                                     .background(Color.white.opacity(0.08))
                                     .clipShape(Capsule())
@@ -859,7 +859,7 @@ struct OBPairCodeStep: View {
                         Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1)
                         Text("Have their code?")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.28)).fixedSize()
+                            .foregroundColor(.white.opacity(0.57)).fixedSize()
                         Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1)
                     }
 
@@ -914,8 +914,8 @@ struct OBPairCodeStep: View {
 
                 Spacer().frame(height: 16)
 
-                Text("You can connect later in Settings → Partner Sync.")
-                    .font(.system(size: 12, design: .rounded)).foregroundColor(.white.opacity(0.22))
+                Text("You can connect later in Settings → Location Sync.")
+                    .font(.system(size: 12, design: .rounded)).foregroundColor(.white.opacity(0.53))
                     .multilineTextAlignment(.center).padding(.horizontal, 28)
                     .opacity(appeared ? 1 : 0)
                     .animation(.easeIn(duration: 0.4).delay(0.45), value: appeared)
@@ -979,7 +979,7 @@ struct OBPermissionsStep: View {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.45))
+                        .foregroundColor(.white.opacity(0.67))
                         .padding(10).background(Circle().fill(Color.white.opacity(0.08)))
                 }
                 Spacer()
@@ -1013,7 +1013,7 @@ struct OBPermissionsStep: View {
                     .foregroundColor(.white).multilineTextAlignment(.center)
                 Text("OurSky keeps your data private and on-device.")
                     .font(.system(size: 14, weight: .light, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4)).multilineTextAlignment(.center)
+                    .foregroundColor(.white.opacity(0.64)).multilineTextAlignment(.center)
             }
             .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 10)
             .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.2), value: appeared)
@@ -1072,7 +1072,7 @@ struct OBPermissionsStep: View {
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                     Image(systemName: "arrow.right").font(.system(size: 14, weight: .bold))
                 }
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(.white.opacity(0.91))
                 .frame(maxWidth: .infinity).frame(height: 58)
                 .background(Color.white.opacity(0.10))
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -1114,7 +1114,7 @@ struct OBPermissionsStep: View {
                     .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundColor(.white)
                 Text(subtitle)
                     .font(.system(size: 12, weight: .light, design: .rounded))
-                    .foregroundColor(.white.opacity(0.4)).fixedSize(horizontal: false, vertical: true)
+                    .foregroundColor(.white.opacity(0.64)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             if granted {
@@ -1133,7 +1133,7 @@ struct OBPermissionsStep: View {
                 .buttonStyle(.plain)
             } else {
                 Text("Skipped")
-                    .font(.system(size: 12, design: .rounded)).foregroundColor(.white.opacity(0.22))
+                    .font(.system(size: 12, design: .rounded)).foregroundColor(.white.opacity(0.53))
             }
         }
         .padding(18).background(.ultraThinMaterial)
@@ -1196,21 +1196,21 @@ struct OBReadyScreen: View {
                                 Text(myName.uppercased())
                                     .font(.system(size: 8, weight: .heavy, design: .rounded))
                                     .foregroundColor(myColor).tracking(0.5)
-                                Text("NOW").font(.system(size: 7, design: .rounded)).foregroundColor(.white.opacity(0.35))
+                                Text("NOW").font(.system(size: 7, design: .rounded)).foregroundColor(.white.opacity(0.61))
                             }
                         }
                         Image(systemName: "sun.max.fill").font(.system(size: 36)).symbolRenderingMode(.multicolor)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("24°").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundColor(.white)
-                            Text("Sunny").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.5))
+                            Text("Sunny").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.7))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
 
                     VStack(spacing: 4) {
                         Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1, height: 36)
-                        Image(systemName: "airplane").font(.system(size: 11)).foregroundColor(.white.opacity(0.28))
-                        Text("8,432 km").font(.system(size: 8, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.22))
+                        Image(systemName: "airplane").font(.system(size: 11)).foregroundColor(.white.opacity(0.57))
+                        Text("8,432 km").font(.system(size: 8, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.53))
                         Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1, height: 36)
                     }
 
@@ -1221,7 +1221,7 @@ struct OBReadyScreen: View {
                                 Text(partnerName.uppercased())
                                     .font(.system(size: 8, weight: .heavy, design: .rounded))
                                     .foregroundColor(herColor).tracking(0.5)
-                                Text("NOW").font(.system(size: 7, design: .rounded)).foregroundColor(.white.opacity(0.35))
+                                Text("NOW").font(.system(size: 7, design: .rounded)).foregroundColor(.white.opacity(0.61))
                             }
                             ZStack {
                                 Circle()
@@ -1237,7 +1237,7 @@ struct OBReadyScreen: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("17°").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundColor(.white)
-                            Text("Rainy").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.5))
+                            Text("Rainy").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.7))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing).padding(16)
@@ -1264,14 +1264,14 @@ struct OBReadyScreen: View {
                     Text(myName)
                         .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundColor(myColor)
                     Image(systemName: "heart.fill").font(.system(size: 18))
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.white.opacity(0.88))
                         .scaleEffect(heartbeat ? 1.22 : 1.0)
                         .animation(.easeInOut(duration: 0.72).repeatForever(autoreverses: true), value: heartbeat)
                     Text(partnerName)
                         .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundColor(herColor)
                 }
                 Text("You're sharing the sky.")
-                    .font(.system(size: 17, weight: .light, design: .rounded)).foregroundColor(.white.opacity(0.42))
+                    .font(.system(size: 17, weight: .light, design: .rounded)).foregroundColor(.white.opacity(0.65))
             }
             .opacity(appeared ? 1 : 0).offset(y: appeared ? 0 : 14)
             .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.35), value: appeared)
@@ -1348,7 +1348,7 @@ struct OnboardingCitySearch: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 17))
-                            .foregroundColor(.white.opacity(0.4))
+                            .foregroundColor(.white.opacity(0.64))
                     }
                 }
             }
@@ -1391,7 +1391,7 @@ struct OnboardingCitySearch: View {
                                     if !result.subtitle.isEmpty {
                                         Text(result.subtitle)
                                             .font(.system(size: 11))
-                                            .foregroundColor(.white.opacity(0.45))
+                                            .foregroundColor(.white.opacity(0.67))
                                     }
                                 }
                                 Spacer()

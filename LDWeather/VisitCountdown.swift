@@ -97,13 +97,13 @@ struct VisitCountdownCard: View {
                         .foregroundColor(partnerAccent)
                     Text("NEXT VISIT")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.4))
+                        .foregroundColor(.white.opacity(0.64))
                         .tracking(0.5)
                     Spacer()
                     if let d = Visit.date(from: day) {
                         Text(d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(.white.opacity(0.67))
                     }
                 }
 
@@ -114,7 +114,7 @@ struct VisitCountdownCard: View {
                                                         startPoint: .leading, endPoint: .trailing))
                     Text(subline)
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.75))
+                        .foregroundColor(.white.opacity(0.85))
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
 
@@ -130,15 +130,15 @@ struct VisitCountdownCard: View {
                                 .lineLimit(1)
                             Text("H \(temp(f.temp.max))  L \(temp(f.temp.min))\(f.pop.map { "  ·  \(Int(($0 * 100).rounded()))% rain" } ?? "")")
                                 .font(.system(size: 12, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.55))
+                                .foregroundColor(.white.opacity(0.73))
                         }
                     } else {
                         Image(systemName: "calendar.badge.clock")
                             .font(.system(size: 15))
-                            .foregroundColor(.white.opacity(0.4))
+                            .foregroundColor(.white.opacity(0.64))
                         Text("\(destination.isEmpty ? "The" : destination + "'s") forecast shows up a week before")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(.white.opacity(0.67))
                             .lineLimit(2)
                     }
                     Spacer(minLength: 0)
@@ -150,7 +150,7 @@ struct VisitCountdownCard: View {
                 LinearGradient(colors: [myAccent.opacity(0.14), partnerAccent.opacity(0.14)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
             )
-            .background(.ultraThinMaterial)
+            .background(SkyGlass())
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(LinearGradient(colors: [myAccent.opacity(0.45), partnerAccent.opacity(0.45)],

@@ -12,12 +12,12 @@ struct DissolvePreview: View {
                 ZStack(alignment: .leading) {
                     // Standard Weather Info
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("CHICAGO").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.5)).tracking(1)
+                        Text("CHICAGO").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(0.7)).tracking(1)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("-1°").font(.system(size: 54, weight: .semibold, design: .rounded)).foregroundColor(.white)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Snowing").font(.system(size: 14, weight: .medium)).foregroundColor(.white.opacity(0.9))
-                                Text("H:2° L:-4°").font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.5))
+                                Text("Snowing").font(.system(size: 14, weight: .medium)).foregroundColor(.white.opacity(0.94))
+                                Text("H:2° L:-4°").font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.7))
                             }
                         }
                     }
