@@ -25,6 +25,8 @@ struct DashboardView: View {
     @AppStorage("weatherSource")      private var weatherSourceRaw  = WeatherSource.openMeteo.rawValue
     @AppStorage("myAccentColorHex")   private var myAccentHex       = "7CB98A"
     @AppStorage("partnerAccentHex")   private var partnerAccentHex  = "FF99BF"
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
 
     // Cached — recomputed only when hex strings change, not on every render
     @State private var myAccent:      Color = Color(hex: "7CB98A")
@@ -64,6 +66,10 @@ struct DashboardView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     headerSection
+                    // Everyone you follow — tap to put more people on screen
+                    if !weatherService.people.isEmpty {
+                        PeopleBar(weatherService: weatherService)
+                    }
                     // Connection badge
                     if let badge = connectionBadge {
                         ConnectionBadgeView(badge: badge)
@@ -545,7 +551,7 @@ struct DashboardView: View {
     // MARK: Reunion Card
     var reunionHeroCard: some View {
         VStack(spacing: 16) {
-            Image(systemName: "heart.fill")
+            Image(systemName: relation.icon)
                 .font(.system(size: 36))
                 .foregroundColor(.roseLight)
                 .padding(.top, 12)
@@ -1026,7 +1032,7 @@ struct DashboardView: View {
         if diff <= 2           { return ("Thermal Twins", "thermometer.sun.fill", .sunGold) }
         let stormy = { (i: String) in i.contains("rain") || i.contains("snow") || i.contains("bolt") }
         if stormy(myIcon) && stormy(herIcon) { return ("Same Storm", "cloud.bolt.rain.fill", .skyBlue) }
-        if same                { return ("Sharing the Sky", "heart.fill", .roseLight) }
+        if same                { return ("Sharing the Sky", relation.matchIcon, .roseLight) }
         return nil
     }
 
@@ -1034,11 +1040,13 @@ struct DashboardView: View {
         guard let hers = weatherService.herWeather else { return nil }
         let temp = hers.current.temp; let desc = hers.current.weather.first?.description.lowercased() ?? ""
         let city = herSearchQuery; let name = partnerName
-        if desc.contains("bolt") || desc.contains("thunder") { return ("Stay safe in the storm in \(city)! ⚡️❤️", "Send \(name) a storm note", "cloud.bolt.fill") }
+        // Love notes for a partner; warm check-ins for family and friends
+        let love = relation == .partner
+        if desc.contains("bolt") || desc.contains("thunder") { return (love ? "Stay safe in the storm in \(city)! ⚡️❤️" : "Stay safe in the storm in \(city)! ⚡️", "Send \(name) a storm note", "cloud.bolt.fill") }
         if desc.contains("snow") { return ("It's snowing in \(city)! Stay warm. ❄️☕️", "Send \(name) a cozy note", "snowflake") }
-        if desc.contains("rain") { return ("Raining in \(city). Thinking of you. ☔️💕", "Send \(name) a rainy note", "cloud.rain.fill") }
+        if desc.contains("rain") { return (love ? "Raining in \(city). Thinking of you. ☔️💕" : "Raining in \(city) today. Hope you're staying dry! ☔️", "Send \(name) a rainy note", "cloud.rain.fill") }
         if temp > 32 { return ("So hot in \(city)! 🍦 Sending cool vibes.", "Send \(name) a 'stay cool' note", "sun.max.fill") }
-        if temp < 0  { return ("Freezing in \(city)! Sending a warm hug. 🧣", "Send \(name) a warm hug", "thermometer.snowflake") }
+        if temp < 0  { return (love ? "Freezing in \(city)! Sending a warm hug. 🧣" : "Freezing in \(city)! Bundle up. 🧣", love ? "Send \(name) a warm hug" : "Send \(name) a warm note", "thermometer.snowflake") }
         if desc.contains("clear") && temp > 18 && temp < 26 { return ("Perfect day in \(city)! 🌸✨", "Send \(name) a 'perfect day' note", "sun.max.fill") }
         return nil
     }

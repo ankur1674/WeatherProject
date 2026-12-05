@@ -425,6 +425,25 @@ class WeatherService: ObservableObject {
     @Published var herWeatherSource: String = UserDefaults.standard.string(forKey: "herWeatherSource") ?? "open_meteo"
     @Published var pendingSourcePicker: (isMe: Bool, cityName: String, lat: Double, lon: Double)? = nil
 
+    // MARK: - People
+    /// Everyone you follow besides yourself. The selected person is mirrored into the
+    /// "her" fields above, so the whole two-person dashboard works unchanged for them.
+    @Published var people: [Person] = Person.loadAll() {
+        didSet { Person.saveAll(people) }
+    }
+    @Published var selectedPersonID: UUID? = UserDefaults.standard.string(forKey: "selectedPersonID").flatMap(UUID.init) {
+        didSet { UserDefaults.standard.set(selectedPersonID?.uuidString, forKey: "selectedPersonID") }
+    }
+    /// Who's on the dashboard right now, in order (up to Person.maxOnScreen). The
+    /// first is the selected person that widgets and notifications follow.
+    @Published var visiblePeopleIDs: [UUID] = (UserDefaults.standard.stringArray(forKey: "visiblePeople") ?? []).compactMap(UUID.init) {
+        didSet { UserDefaults.standard.set(visiblePeopleIDs.map(\.uuidString), forKey: "visiblePeople") }
+    }
+    /// Current weather per person, so anyone can appear on screen instantly
+    @Published var peopleWeather: [UUID: OneCallResponse] = [:]
+    /// Current US AQI per person, for the group dashboard
+    @Published var peopleAQI: [UUID: Int] = [:]
+
     // Public properties to allow access from views
     var myLat = 0.0
     var myLon = 0.0
@@ -478,6 +497,8 @@ class WeatherService: ObservableObject {
             herLat = UserDefaults.standard.double(forKey: "lastHerLat")
             herLon = UserDefaults.standard.double(forKey: "lastHerLon")
         }
+        // Existing two-person installs: turn the saved partner into the first person
+        syncSelectedPerson()
 
         locationManager.$location
             .filter { $0 == nil }
@@ -581,6 +602,7 @@ class WeatherService: ObservableObject {
         if !loc.cityName.isEmpty {
             UserDefaults.standard.set(loc.cityName, forKey: "lastHerCity")
         }
+        syncSelectedPerson()
         await fetchAllData()
     }
 
@@ -602,7 +624,8 @@ class WeatherService: ObservableObject {
         // Fire CloudKit partner fetch concurrently so weather starts immediately.
         // skipPartnerFetch = true when the caller just manually set herLat/herLon.
         let pls = PartnerLocationService.shared
-        let shouldFetchPartner = !skipPartnerFetch
+        // Location sync belongs to the first person; never let it overwrite someone else
+        let shouldFetchPartner = !skipPartnerFetch && isFirstPersonSelected
         if shouldFetchPartner {
             Task { [weak self] in
                 guard let self else { return }
@@ -617,6 +640,7 @@ class WeatherService: ObservableObject {
                 }
                 UserDefaults.standard.set(loc.lat, forKey: "lastHerLat")
                 UserDefaults.standard.set(loc.lon, forKey: "lastHerLon")
+                self.syncSelectedPerson()
                 // Only re-fetch weather if partner moved (avoids redundant network call)
                 if changed { await self.fetchAllData(skipPartnerFetch: true) }
             }
@@ -738,6 +762,8 @@ class WeatherService: ObservableObject {
             updateLiveActivity()
             recomputeSkyMoments()
             refreshNotifications()
+            if herReady, let id = selectedPersonID { peopleWeather[id] = patchedHerWeather }
+            if people.count >= 2 { Task { await fetchPeopleWeather() } }
 
             if let sharedDefaults = UserDefaults(suiteName: "group.com.ankur.LDWeather") {
                 sharedDefaults.set(lat1, forKey: "myLat")
@@ -952,7 +978,7 @@ class WeatherService: ObservableObject {
         }
     }
 
-    private static func staticFetchAQIOpenMeteo(lat: Double, lon: Double) async throws -> AQIResponse {
+    static func staticFetchAQIOpenMeteo(lat: Double, lon: Double) async throws -> AQIResponse {
         var comps = URLComponents(string: "https://air-quality-api.open-meteo.com/v1/air-quality")!
         comps.queryItems = [
             .init(name: "latitude",  value: "\(lat)"),
@@ -1184,7 +1210,8 @@ class WeatherService: ObservableObject {
         UserDefaults.standard.set(herLat, forKey: "lastHerLat")
         UserDefaults.standard.set(herLon, forKey: "lastHerLon")
         UserDefaults.standard.set(herCity, forKey: "lastHerCity")
-        
+        syncSelectedPerson()
+
         recomputeSkyMoments()
         updateLiveActivity()
     }
@@ -1204,6 +1231,7 @@ class WeatherService: ObservableObject {
             UserDefaults.standard.set(lat, forKey: "lastHerLat")
             UserDefaults.standard.set(lon, forKey: "lastHerLon")
             UserDefaults.standard.set(cityName, forKey: "lastHerCity")
+            syncSelectedPerson()
         }
         // Manual city change — reset transit state so the distance comparison starts fresh
         activeTransitDistanceKm = 0
@@ -1237,6 +1265,7 @@ class WeatherService: ObservableObject {
             UserDefaults.standard.set(coord.latitude,  forKey: "lastHerLat")
             UserDefaults.standard.set(coord.longitude, forKey: "lastHerLon")
             UserDefaults.standard.set(displayName,     forKey: "lastHerCity")
+            syncSelectedPerson()
         }
         // Manual city change — reset transit state so the distance comparison starts fresh
         activeTransitDistanceKm = 0

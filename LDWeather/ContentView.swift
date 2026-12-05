@@ -32,9 +32,9 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             TabView(selection: $selectedTab) {
-                DashboardView(weatherService: weatherService,
-                              mySearchQuery: $mySearchQuery,
-                              herSearchQuery: $herSearchQuery)
+                HomeView(weatherService: weatherService,
+                         mySearchQuery: $mySearchQuery,
+                         herSearchQuery: $herSearchQuery)
                     .tabItem { Label("OurSky", systemImage: "cloud.sun.fill") }.tag(0)
                 SearchView(weatherService: weatherService,
                            mySearchQuery: $mySearchQuery,

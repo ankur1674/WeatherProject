@@ -15,6 +15,8 @@ import UserNotifications
 
 // MARK: - MOON PHASE CARD
 struct MoonPhaseCard: View {
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
     let myPhase:     Double
     let herPhase:    Double
     let myName:      String
@@ -213,7 +215,7 @@ struct MoonPhaseCard: View {
         if isSameMoon {
             return "Same moon, different cities. \(myName) & \(partnerName) sharing the same \(phaseName(myPhase).lowercased()) tonight."
         }
-        return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). Different skies, still connected."
+        return "\(myName) sees a \(phaseName(myPhase).lowercased()) while \(partnerName) has a \(phaseName(herPhase).lowercased()). \(relation == .partner ? "Different skies, same love." : "Different skies, still connected.")"
     }
 
     @State private var showDetails = false
@@ -291,7 +293,7 @@ struct MoonPhaseCard: View {
 
                 VStack(spacing: 6) {
                     if isSameMoon {
-                        Image(systemName: "heart.fill")
+                        Image(systemName: relation.matchIcon)
                             .foregroundColor(partnerAccent)
                             .font(.system(size: 16))
                         Text("same moon")

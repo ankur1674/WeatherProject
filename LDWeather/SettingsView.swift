@@ -184,6 +184,9 @@ struct SettingsView: View {
     @State private var showManageSubscriptions = false
     @State private var showPrivacyPolicy = false
     @State private var showPaywall = false
+    @State private var editingPerson: Person?
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
     @AppStorage("interactionGuideSeen") private var interactionGuideSeen = false
 
     private let swatches: [(label: String, hex: String)] = [
@@ -256,7 +259,10 @@ struct SettingsView: View {
                 partnerAccent = Color(hex: partnerAccentHex)
             }
             .onChange(of: myAccentHex)      { myAccent      = Color(hex: $0) }
-            .onChange(of: partnerAccentHex) { partnerAccent = Color(hex: $0) }
+            .onChange(of: partnerAccentHex) {
+                partnerAccent = Color(hex: $0)
+                if weatherService.people.count <= 1 { weatherService.syncSelectedPerson() }
+            }
             .onDisappear { commit() }
             .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
             .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
@@ -271,11 +277,101 @@ struct SettingsView: View {
                       label: "You", placeholder: "Your name", icon: "person.fill")
             MeetingThread()
                 .padding(.horizontal, 18)
-            personRow(draft: $partnerDraft, accentHex: $partnerAccentHex,
-                      label: "Them", placeholder: "Their name", icon: "heart.fill")
+            // One other person: edit them inline, as always. More: a list, each opening an editor.
+            if weatherService.people.count <= 1 {
+                personRow(draft: $partnerDraft, accentHex: $partnerAccentHex,
+                          label: "Them", placeholder: "Their name", icon: relation.icon)
+                if let only = weatherService.people.first {
+                    RowDivider()
+                    SettingsRow(icon: relation.icon, tint: partnerAccent, title: "Relationship",
+                                subtitle: relation == .partner ? "Love touches on" : "Warm, without the romance") {
+                        Menu {
+                            ForEach(Relation.allCases) { r in
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    weatherService.setRelation(r, for: only.id)
+                                } label: {
+                                    if r == relation { Label(r.label, systemImage: "checkmark") } else { Text(r.label) }
+                                }
+                            }
+                        } label: {
+                            ValuePill(text: relation.label, tint: partnerAccent)
+                        }
+                    }
+                }
+            } else {
+                ForEach(Array(weatherService.people.enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { RowDivider() }
+                    personListRow(p)
+                }
+            }
+            RowDivider()
+            addPersonRow
             RowDivider()
             nextVisitRow
         }
+        .sheet(item: $editingPerson) { p in
+            PersonEditorSheet(weatherService: weatherService, person: p)
+        }
+    }
+
+    private func personListRow(_ p: Person) -> some View {
+        let accent = Color(hex: p.accentHex)
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            editingPerson = p
+        } label: {
+            HStack(spacing: 12) {
+                Text(p.initials.isEmpty ? "?" : p.initials)
+                    .font(.system(size: 13, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(LinearGradient(colors: [accent, accent.opacity(0.6)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.name)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(p.city)
+                        .font(.system(size: 12, design: .rounded))
+                        .foregroundColor(.white.opacity(0.7))
+                }
+                Spacer(minLength: 8)
+                Chevron()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Two people (you + one) are free; more is Premium, up to eight including you
+    private var addPersonRow: some View {
+        let count = weatherService.people.count
+        let atMax = count >= Person.maxOthers
+        let locked = !premium.isPremium && count >= Person.freeOthers
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if locked { showPaywall = true } else { editingPerson = Person.blank(avoiding: weatherService.people) }
+        } label: {
+            SettingsRow(icon: "person.badge.plus", tint: myAccent, title: "Add Person",
+                        subtitle: atMax ? "Up to 8 people, including you" : "Family, friends, anyone far away") {
+                if locked {
+                    Text("Premium")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.black.opacity(0.8))
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Capsule().fill(Color.sunGold))
+                } else {
+                    Chevron()
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(atMax)
+        .opacity(atMax ? 0.5 : 1)
     }
 
     // MARK: Display
@@ -622,7 +718,12 @@ struct SettingsView: View {
         let a = myDraft.trimmingCharacters(in: .whitespaces)
         let b = partnerDraft.trimmingCharacters(in: .whitespaces)
         if !a.isEmpty { storedMyName = a }
-        if !b.isEmpty { storedPartnerName = b }
+        // The inline "Them" row only exists with one other person; with more, each
+        // person is edited in their own sheet, so never overwrite the selected one here
+        if !b.isEmpty && weatherService.people.count <= 1 {
+            storedPartnerName = b
+            weatherService.syncSelectedPerson()
+        }
     }
 }
 

@@ -28,6 +28,8 @@ struct DayCardView: View {
     let isToday:       Bool
     let activeMetric:  ComparisonMetric
     let useImperial:   Bool
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
     let myAccent:      Color
     let partnerAccent: Color
     let onTap: () -> Void
@@ -105,7 +107,7 @@ struct DayCardView: View {
             // Match heart — fixed height slot so layout never shifts
             Group {
                 if match {
-                    Image(systemName: "heart.fill")
+                    Image(systemName: relation.matchIcon)
                         .font(.system(size: 7))
                         .foregroundColor(.roseLight)
                 } else {
@@ -315,6 +317,8 @@ struct DayDetailPageView: View {
 
 // MARK: - DAY DETAIL SHEET
 struct DayDetailSheet: View {
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
     let myDaily:      DailyWeather
     let herDaily:     DailyWeather
     let myHourly:     [HourlyWeather]
@@ -501,7 +505,7 @@ struct DayDetailSheet: View {
                                 // Heart divider
                                 VStack(spacing: 5) {
                                     Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 28)
-                                    Image(systemName: "heart.fill")
+                                    Image(systemName: relation.matchIcon)
                                         .font(.system(size: 8))
                                         .foregroundColor(.white.opacity(0.12))
                                     Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 28)

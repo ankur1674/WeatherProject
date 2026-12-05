@@ -321,6 +321,8 @@ struct CityActionSheet: View {
     @AppStorage("partnerName")      private var partnerName      = "Them"
     @AppStorage("myAccentColorHex") private var myAccentHex      = "7CB98A"
     @AppStorage("partnerAccentHex") private var partnerAccentHex = "FF99BF"
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
     @State private var myAccent: Color = Color(hex: "7CB98A")
     @State private var partnerAccent: Color = Color(hex: "FF99BF")
 
@@ -397,7 +399,7 @@ struct CityActionSheet: View {
                     assignRow(
                         name: partnerName,
                         subtitle: "Their location",
-                        icon: "heart.fill",
+                        icon: relation.icon,
                         accent: partnerAccent
                     ) {
                         shown = false

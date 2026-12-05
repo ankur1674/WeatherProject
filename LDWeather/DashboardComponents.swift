@@ -158,6 +158,8 @@ struct FiveDaySectionView: View {
     let useImperial: Bool
     let sharedWeatherMatch: String?
     var animation: Namespace.ID
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
     let myAccent: Color; let partnerAccent: Color
 
     @State private var selectedDayIndex: Int? = nil
@@ -224,7 +226,7 @@ struct FiveDaySectionView: View {
             Spacer()
             if let match = sharedWeatherMatch {
                 HStack(spacing: 4) {
-                    Image(systemName: "heart.fill").foregroundColor(.roseLight).font(.system(size: 9))
+                    Image(systemName: relation.matchIcon).foregroundColor(.roseLight).font(.system(size: 9))
                     Text(match).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundColor(.white)
                 }
             }
@@ -543,6 +545,8 @@ struct VibeCheckView: View {
     let partnerName: String
     let nameColor:   Color
     @ObservedObject var aiService:   AIService
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
 
     private var humidity:   Int    { weather?.daily.first?.humidity ?? 0 }
     private var uvi:        Double { weather?.daily.first?.uvi ?? 0 }
@@ -720,6 +724,22 @@ private var advice: (text: String, action: String?, isFaceTime: Bool) {
     private var loveNoteText: String {
         let d = desc.lowercased()
         let name = partnerName
+        if relation != .partner {
+            // Same moments, without the romance, for family and friends
+            if isMe {
+                if d.contains("rain") { return "Hey! It's raining here in \(city) ☔️" }
+                if d.contains("snow") { return "It's snowing here in \(city)! ❄️" }
+                if temp < 0           { return "Freezing here in \(city) 🥶 Hope you're warmer!" }
+                if temp > 30          { return "So hot in \(city)! 🥵 Sending you cool vibes 🍦" }
+                return "Beautiful day in \(city) ✨ Hope yours is going well, \(name)!"
+            }
+            if d.contains("bolt") { return "Stay safe in the storm, \(name)! ⚡️" }
+            if d.contains("rain") { return "Hope you're staying dry, \(name)! ☔️" }
+            if d.contains("snow") { return "Stay warm out there, \(name)! ❄️☕️" }
+            if temp < 0           { return "It's freezing where you are! Stay warm, \(name) 🧣" }
+            if temp > 25          { return "Stay cool out there, \(name)! 🍦☀️" }
+            return "Thinking of you, \(name)! 😊"
+        }
         if isMe {
             if d.contains("rain") { return "Hey! It's raining here in \(city) ☔️ Thinking of you 💕" }
             if d.contains("snow") { return "It's snowing here in \(city)! ❄️ Wish you could see it 🤍" }

@@ -40,6 +40,8 @@ struct LivingSkyView: View {
     var stretch: CGFloat = 1
     /// false renders a single still frame (secondary screens like Settings)
     var live: Bool = true
+    /// false when both halves are the same sky (the group dashboard's backdrop)
+    var showsMeetingLine: Bool = true
 
     @AppStorage("animatedSky") private var animatedSky = true
     @Environment(\.scenePhase) private var scenePhase
@@ -117,8 +119,10 @@ struct LivingSkyView: View {
         drawScene(ctx, size, t, bot, field.bot, isTopHalf: false, par)
 
         // Reactive meeting line sits last so it reads as the boundary between you.
-        drawMeetingLine(ctx, W, H, t, topTurb: top.turbulence, botTurb: bot.turbulence,
-                        spread: tempSpread)
+        if showsMeetingLine {
+            drawMeetingLine(ctx, W, H, t, topTurb: top.turbulence, botTurb: bot.turbulence,
+                            spread: tempSpread)
+        }
     }
 
     // Smoothstep-based height fade so each half dissolves into the other

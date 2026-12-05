@@ -123,6 +123,8 @@ struct ShareCardView: View {
     let myCity:      String
     let herCity:     String
     let useImperial: Bool
+    @AppStorage(Relation.storeKey) private var relationRaw = Relation.partner.rawValue
+    private var relation: Relation { Relation(rawValue: relationRaw) ?? .partner }
 
     private func fmtTemp(_ t: Double) -> String {
         useImperial ? "\(Int(t * 9/5 + 32))°" : "\(Int(t.rounded()))°"
@@ -159,9 +161,11 @@ struct ShareCardView: View {
         let diff = abs(myWeather.current.temp - herWeather.current.temp)
         if myIcon.prefix(3) == herIcon.prefix(3) && diff < 2 { return "Same sky, different cities" }
         if isThunder               { return "Even storms can't reach you" }
-        if isSnow                  { return "Snow days, miles apart" }
+        // Romantic lines for a partner; the same moments, warmly, for anyone else
+        let love = relation == .partner
+        if isSnow                  { return love ? "Snow can't freeze what we have" : "Snow days, miles apart" }
         if isRain                  { return "Every raindrop, thinking of you" }
-        if isClear && herIcon.contains("01") { return "Clear skies in both cities" }
+        if isClear && herIcon.contains("01") { return love ? "Clear skies and clearer hearts" : "Clear skies in both cities" }
         if isNight                 { return "Sharing the same stars tonight" }
         if diff < 4                { return "Almost the same weather today" }
         if myWeather.current.temp > herWeather.current.temp { return "\(myName) sends warmth your way" }
@@ -229,7 +233,7 @@ struct ShareCardView: View {
                                 colors: [.clear, Color.white.opacity(0.15), .clear],
                                 startPoint: .top, endPoint: .bottom))
                             .frame(width: 0.5, height: 110)
-                        Image(systemName: "heart.fill")
+                        Image(systemName: relation.matchIcon)
                             .font(.system(size: 13))
                             .foregroundColor(Color(red: 1.0, green: 0.55, blue: 0.75))
                             .shadow(color: Color(red: 1.0, green: 0.55, blue: 0.75).opacity(0.5), radius: 6)
