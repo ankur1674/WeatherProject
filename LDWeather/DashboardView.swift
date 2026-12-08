@@ -251,7 +251,8 @@ struct DashboardView: View {
                         herWeather: weatherService.herWeather,
                         nextEvent: weatherService.skyEvents.first,
                         partnerAccent: partnerAccent,
-                        formatTemp: formatTemp)
+                        formatTemp: formatTemp,
+                        onClose: { showBedside = false })
         }
         .sheet(isPresented: $showVisitEditor) {
             VisitEditorSheet(partnerName: partnerName == "Them" ? "them" : partnerName,
