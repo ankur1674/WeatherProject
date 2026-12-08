@@ -214,8 +214,8 @@ struct OBWelcomeScreen: View {
             Spacer().frame(height: 60)
 
             VStack(spacing: 18) {
-                Text("OurSky")
-                    .font(.system(size: 54, weight: .heavy, design: .rounded))
+                Text("OURSKY")
+                    .brandStyle(40)
                     .foregroundStyle(LinearGradient(
                         colors: [.white, Color.white.opacity(0.80)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
