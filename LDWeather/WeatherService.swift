@@ -801,6 +801,10 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(herNewWeather.daily.first?.moon_phase ?? 0.0, forKey: "herMoonPhase")
                 sharedDefaults.set(herNewWeather.timezone, forKey: "herTimezone")
                 sharedDefaults.set(stdDefaults.bool(forKey: "use24HourClock"), forKey: "use24HourClock")
+                // For Siri / Shortcuts answers (SiriShortcuts.swift)
+                sharedDefaults.set(herNewWeather.current.weather.first?.description ?? "", forKey: "herDesc")
+                sharedDefaults.set(myNewWeather.timezone, forKey: "myTimezone")
+                sharedDefaults.set(Date().timeIntervalSince1970, forKey: "weatherUpdatedAt")
 
                 let diff     = abs(myNewWeather.current.temp - herNewWeather.current.temp)
                 let myIconStr  = getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "")
