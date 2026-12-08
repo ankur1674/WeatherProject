@@ -57,6 +57,7 @@ struct DashboardView: View {
     @State private var skyDetailIsMe       = true
     @State private var scrollOffset: CGFloat = 0   // drives Living Sky parallax
     @State private var showVisitEditor     = false
+    @State private var showBedside         = false
     @AppStorage(Visit.dayKey)       private var visitDay       = ""
     @AppStorage(Visit.toPartnerKey) private var visitToPartner = true
 
@@ -242,6 +243,16 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showPaywall) { PaywallView() }
         .sheet(isPresented: $showCardCustomizer) { CardCustomizationView() }
+        .fullScreenCover(isPresented: $showBedside) {
+            BedsideView(partnerName: partnerName,
+                        herCity: herSearchQuery,
+                        myCity: mySearchQuery,
+                        herTimeZone: weatherService.herWeather.flatMap { TimeZone(identifier: $0.timezone) } ?? .current,
+                        herWeather: weatherService.herWeather,
+                        nextEvent: weatherService.skyEvents.first,
+                        partnerAccent: partnerAccent,
+                        formatTemp: formatTemp)
+        }
         .sheet(isPresented: $showVisitEditor) {
             VisitEditorSheet(partnerName: partnerName == "Them" ? "them" : partnerName,
                              accent: partnerAccent) {
@@ -341,6 +352,7 @@ struct DashboardView: View {
         case "five_day":  fiveDayComparisonSection
         case "moon":      moonPhaseSection
         case "same_sky":  sameSkySection
+        case "sky_events": skyEventsSection
         default:          EmptyView()
         }
     }
@@ -392,6 +404,21 @@ struct DashboardView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     withAnimation { gpsSuccess = false }
                 }
+            }
+            // Bedside mode — their clock and sky, dimmed for the night
+            if weatherService.herWeather != nil, !weatherService.herCity.isEmpty {
+                Button(action: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showBedside = true
+                }) {
+                    Image(systemName: "moon.zzz.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(partnerAccent)
+                        .frame(width: 30, height: 30)
+                        .background(SkyGlass())
+                        .clipShape(Circle())
+                }
+                .accessibilityLabel("Bedside mode")
             }
             // Feels / Actual toggle pill
             Button(action: {
@@ -1012,6 +1039,17 @@ struct DashboardView: View {
                         herCity: herSearchQuery,
                         herTimeZone: weatherService.herWeather.flatMap { TimeZone(identifier: $0.timezone) } ?? .current,
                         myAccent: myAccent, partnerAccent: partnerAccent)
+        }
+    }
+
+    @ViewBuilder var skyEventsSection: some View {
+        if weatherService.myWeather != nil, weatherService.herWeather != nil, !weatherService.herCity.isEmpty,
+           weatherService.locationState != .proximity {
+            SkyEventsCard(events: weatherService.skyEvents,
+                          partnerName: partnerName,
+                          herCity: herSearchQuery,
+                          herTimeZone: weatherService.herWeather.flatMap { TimeZone(identifier: $0.timezone) } ?? .current,
+                          myAccent: myAccent, partnerAccent: partnerAccent)
         }
     }
 

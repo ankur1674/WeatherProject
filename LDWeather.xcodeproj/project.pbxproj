@@ -112,6 +112,7 @@
 		92610A352F515145006653D0 /* Exceptions for "LDWeather" folder in "DistanceWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				MoonMath.swift,
 				SharedWeatherAttributes.swift,
 			);
 			target = 92610A132F515026006653D0 /* DistanceWidgetExtension */;
