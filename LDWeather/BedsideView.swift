@@ -4,7 +4,8 @@ import UIKit
 // MARK: - BEDSIDE MODE
 // A full-screen, dimmed night clock for the bedside table: their time, their sky
 // and the Moon, with your own time underneath. Keeps the screen awake while open.
-// Tap anywhere for a deeper red night tint; the close button fades out after a few seconds.
+// Tap anywhere for a deeper red night tint. Close with the button (it dims after a few
+// seconds but stays tappable) or by swiping down.
 struct BedsideView: View {
     let partnerName:   String
     let herCity:       String
@@ -14,8 +15,7 @@ struct BedsideView: View {
     let nextEvent:     SkyEvent?
     let partnerAccent: Color
     let formatTemp:    (Double) -> String
-
-    @Environment(\.dismiss) private var dismiss
+    let onClose:       () -> Void
     @AppStorage("use24HourClock") private var use24h = false
     @AppStorage("bedsideRedTint") private var redTint = false
     @State private var showControls = true
@@ -24,40 +24,51 @@ struct BedsideView: View {
     private let ink = Color(red: 0.86, green: 0.84, blue: 0.95)
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            let now = context.date
-            GeometryReader { geo in
-                let landscape = geo.size.width > geo.size.height
-                ZStack {
-                    background
-                    if landscape {
-                        HStack(spacing: 40) {
-                            moonColumn(now: now, size: 110)
-                            clockColumn(now: now, clockSize: min(geo.size.height * 0.42, 150))
+        ZStack(alignment: .topTrailing) {
+            // The clock face: full-bleed, tap anywhere to toggle the red night tint
+            TimelineView(.everyMinute) { context in
+                let now = context.date
+                GeometryReader { geo in
+                    let landscape = geo.size.width > geo.size.height
+                    ZStack {
+                        background
+                        if landscape {
+                            HStack(spacing: 40) {
+                                moonColumn(now: now, size: 110)
+                                clockColumn(now: now, clockSize: min(geo.size.height * 0.42, 150))
+                            }
+                            .padding(.horizontal, 32)
+                        } else {
+                            VStack(spacing: 36) {
+                                moonColumn(now: now, size: 120)
+                                clockColumn(now: now, clockSize: min(geo.size.width * 0.24, 96))
+                            }
+                            .padding(.horizontal, 24)
                         }
-                        .padding(.horizontal, 32)
-                    } else {
-                        VStack(spacing: 36) {
-                            moonColumn(now: now, size: 120)
-                            clockColumn(now: now, clockSize: min(geo.size.width * 0.24, 96))
-                        }
-                        .padding(.horizontal, 24)
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
             }
+            // Red night tint: multiplies everything toward deep red so it doesn't light the room
+            .overlay(Color(red: 1, green: 0.1, blue: 0.05).blendMode(.multiply).opacity(redTint ? 1 : 0).allowsHitTesting(false))
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation(.easeInOut(duration: 0.4)) { redTint.toggle() }
+                revealControls()
+            }
+            // Swipe down anywhere to close
+            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                if v.translation.height > 80 && abs(v.translation.width) < v.translation.height { onClose() }
+            })
+
+            // Close button: a sibling of the clock face (not under its tap gesture), inside the
+            // safe area, and always tappable even while faded out
+            closeButton
+                .padding(.top, 12).padding(.trailing, 16)
         }
-        // Red night tint: multiplies everything toward deep red so it doesn't light the room
-        .overlay(Color(red: 1, green: 0.1, blue: 0.05).blendMode(.multiply).opacity(redTint ? 1 : 0).allowsHitTesting(false))
-        .overlay(alignment: .topTrailing) { closeButton }
-        .ignoresSafeArea()
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.4)) { redTint.toggle() }
-            revealControls()
-        }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             revealControls()
@@ -135,17 +146,18 @@ struct BedsideView: View {
     }
 
     private var closeButton: some View {
-        Button { dismiss() } label: {
+        Button { onClose() } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(ink.opacity(0.7))
-                .frame(width: 36, height: 36)
-                .background(Color.white.opacity(0.08))
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(ink.opacity(0.8))
+                .frame(width: 40, height: 40)
+                .background(Color.white.opacity(0.10))
                 .clipShape(Circle())
+                .frame(width: 56, height: 56)      // bigger tap target than the circle
+                .contentShape(Rectangle())
+                .opacity(showControls ? 1 : 0.25)
         }
-        .padding(.top, 24).padding(.trailing, 24)
-        .opacity(showControls ? 1 : 0)
-        .allowsHitTesting(showControls)
+        .buttonStyle(.plain)
         .accessibilityLabel("Close bedside mode")
     }
 
