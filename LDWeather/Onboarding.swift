@@ -197,67 +197,14 @@ struct OBWelcomeScreen: View {
         VStack(spacing: 0) {
             Spacer()
 
-            // Globe illustration
+            // Brand mark: one heart, two skies
             ZStack {
-                Circle().stroke(Color.white.opacity(0.05), lineWidth: 1).frame(width: 230, height: 230)
-                Circle().stroke(Color.white.opacity(0.03), lineWidth: 1).frame(width: 165, height: 165)
-                ForEach([0.28, 0.52, 0.76], id: \.self) { f in
-                    Ellipse().stroke(Color.white.opacity(0.04), lineWidth: 0.7)
-                        .frame(width: 230, height: 230 * f)
-                }
-                ForEach([0, 55, 110], id: \.self) { deg in
-                    Ellipse().stroke(Color.white.opacity(0.04), lineWidth: 0.7)
-                        .frame(width: 46, height: 230).rotationEffect(.degrees(Double(deg)))
-                }
-
-                // Glowing arc
-                GeometryReader { geo in
-                    let c = CGPoint(x: geo.size.width/2, y: geo.size.height/2)
-                    Path { p in
-                        p.move(to: CGPoint(x: c.x - 58, y: c.y - 36))
-                        p.addCurve(to: CGPoint(x: c.x + 54, y: c.y + 38),
-                                   control1: CGPoint(x: c.x - 12, y: c.y - 72),
-                                   control2: CGPoint(x: c.x + 12, y: c.y + 74))
-                    }
-                    .stroke(LinearGradient(colors: [myColor.opacity(0.8), herColor.opacity(0.8)],
-                                           startPoint: .leading, endPoint: .trailing),
-                            style: StrokeStyle(lineWidth: 1.8, dash: [5, 3]))
-                    .opacity(appeared ? 1 : 0)
-                    .animation(.easeIn(duration: 1.2).delay(0.8), value: appeared)
-                }
-
-                // My dot
-                ZStack {
-                    Circle().fill(myColor.opacity(0.22)).frame(width: 36, height: 36)
-                        .scaleEffect(pulse1 ? 1.8 : 1).opacity(pulse1 ? 0 : 0.6)
-                    Circle().fill(myColor).frame(width: 13, height: 13)
-                        .shadow(color: myColor.opacity(0.9), radius: 9)
-                }
-                .offset(x: -58, y: -36)
-
-                // Partner dot
-                ZStack {
-                    Circle().fill(herColor.opacity(0.22)).frame(width: 36, height: 36)
-                        .scaleEffect(pulse2 ? 1.8 : 1).opacity(pulse2 ? 0 : 0.6)
-                    Circle().fill(herColor).frame(width: 13, height: 13)
-                        .shadow(color: herColor.opacity(0.9), radius: 9)
-                }
-                .offset(x: 54, y: 38)
-
-                // Floating weather icons
-                Image(systemName: "cloud.sun.fill")
-                    .font(.system(size: 30)).symbolRenderingMode(.multicolor)
-                    .offset(x: 82, y: -72).offset(y: float ? -7 : 7)
-                    .opacity(appeared ? 0.75 : 0)
-                    .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: float)
-                    .animation(.easeIn(duration: 0.8).delay(1.0), value: appeared)
-
-                Image(systemName: "moon.stars.fill")
-                    .font(.system(size: 24)).symbolRenderingMode(.multicolor)
-                    .offset(x: -86, y: 70).offset(y: float ? 6 : -6)
-                    .opacity(appeared ? 0.65 : 0)
-                    .animation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true).delay(0.5), value: float)
-                    .animation(.easeIn(duration: 0.8).delay(1.2), value: appeared)
+                Image("BrandHeart")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 200)
+                    .offset(y: float ? -6 : 6)
+                    .animation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true), value: float)
             }
             .frame(width: 230, height: 230)
             .opacity(appeared ? 1 : 0)

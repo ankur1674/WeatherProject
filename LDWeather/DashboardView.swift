@@ -353,6 +353,11 @@ struct DashboardView: View {
     // MARK: Header
     var headerSection: some View {
         HStack(spacing: 6) {
+            Image("BrandHeart")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 30)
+                .accessibilityHidden(true)
             Text("OurSky")
                 .font(.system(size: 28, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
