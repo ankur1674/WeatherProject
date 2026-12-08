@@ -557,8 +557,8 @@ struct GroupDashboardView: View {
 
     private var header: some View {
         HStack {
-            Text("OurSky")
-                .font(.system(size: 28, weight: .heavy, design: .rounded))
+            Text("OURSKY")
+                .brandStyle(22)
                 .foregroundColor(.white)
             Spacer()
             Button {

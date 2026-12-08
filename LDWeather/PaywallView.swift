@@ -164,8 +164,9 @@ struct PaywallView: View {
             }
 
             VStack(spacing: 7) {
-                Text("OurSky Premium")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                Text("OURSKY PREMIUM")
+                    .brandStyle(22)
+                    .multilineTextAlignment(.center)
                     .foregroundColor(.white)
                 Text("Connect closer, whatever the weather.")
                     .font(.system(size: 15, weight: .light, design: .rounded))

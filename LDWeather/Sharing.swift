@@ -631,10 +631,9 @@ struct OurSkyWatermark: View {
                     .offset(x: 4.5)
             }
             .frame(width: 22, height: 13)
-            Text("OurSky")
-                .font(.system(size: 13, weight: .heavy, design: .rounded))
+            Text("OURSKY")
+                .brandStyle(12)
                 .foregroundColor(.white.opacity(0.69))
-                .tracking(0.4)
         }
     }
 }

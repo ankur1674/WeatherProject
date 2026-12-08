@@ -11,5 +11,9 @@
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Cinzel-SemiBold.ttf</string>
+	</array>
 </dict>
 </plist>

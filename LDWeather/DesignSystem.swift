@@ -13,6 +13,24 @@ import CoreLocation
 import StoreKit
 import UserNotifications
 
+// MARK: - BRAND TYPE
+// The OurSky name is set in Cinzel SemiBold (SIL OFL), in capitals with wide
+// letter spacing. The font is bundled in Fonts/ and listed under UIAppFonts in
+// Info.plist; SwiftUI falls back to the system font if it is ever missing.
+// Everything else stays SF Pro Rounded.
+extension Font {
+    static func brandName(_ size: CGFloat) -> Font {
+        .custom("Cinzel-SemiBold", fixedSize: size)
+    }
+}
+
+extension Text {
+    /// "OURSKY" in the brand face, tracked to 16% of the size.
+    func brandStyle(_ size: CGFloat) -> Text {
+        self.font(.brandName(size)).tracking(size * 0.16)
+    }
+}
+
 // MARK: - CACHED FORMATTERS
 // DateFormatter is extremely expensive to create — never instantiate inline
 enum Fmt {

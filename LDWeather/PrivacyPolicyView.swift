@@ -105,8 +105,8 @@ struct PrivacyPolicyView: View {
                 Text("Privacy Policy")
                     .font(.system(size: 24, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
-                Text("OurSky")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                Text("OURSKY")
+                    .brandStyle(12)
                     .foregroundColor(.white.opacity(0.64))
             }
             Spacer(minLength: 8)
