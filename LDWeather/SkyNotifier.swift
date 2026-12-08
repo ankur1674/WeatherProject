@@ -10,6 +10,8 @@ import UIKit
 //   • Same weather         — you're both under the same notable weather
 //   • Partner alerts       — official weather alerts in their city (premium only)
 //   • Same sky moments     — shared moon / golden hour / sunset↔sunrise, scheduled ahead
+//   • Sky events           — meteor showers, lunar eclipses, auroras you can both see,
+//                            a heads-up in the early evening before
 //   • Visit countdown      — first forecast look, the evening before, the morning of
 // "Instant" ones are skipped while the app is open (you can already see it) and
 // during quiet hours (10 PM–7 AM). Weather alerts ignore quiet hours.
@@ -40,6 +42,7 @@ enum SkyNotifier {
         }
         let herTZ = s.herWeather.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
         await scheduleSkyMoments(herReady ? s.skyMoments : [], herCity: s.herCity, herTZ: herTZ, now: now)
+        await scheduleSkyEvents(herReady ? s.skyEvents : [], herCity: s.herCity, herTZ: herTZ, now: now)
         visit(s, now: now, canInstant: canInstant)
     }
 
@@ -235,6 +238,59 @@ enum SkyNotifier {
             kindsUsed.insert(m.kind)
             scheduled += 1
         }
+    }
+
+    // MARK: Sky events (a heads-up at 7 PM before the best viewing time)
+    private static func scheduleSkyEvents(_ events: [SkyEvent], herCity: String, herTZ: TimeZone, now: Date) async {
+        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("skyevent.") }
+        center.removePendingNotificationRequests(withIdentifiers: pending)
+        guard enabled("skyEventsEnabled") else { return }
+
+        let cal = Calendar.current
+        var sent = Set(ud.stringArray(forKey: "notif.skyEventKeys") ?? [])
+        var scheduled = 0
+        for e in events where scheduled < 3 && !sent.contains(e.key) {
+            // 7 PM on the evening before the best time (same evening when that's after 7 PM),
+            // and never less than an hour ahead of it.
+            let eveningOf = e.myTime.addingTimeInterval(-12 * 3600)
+            guard var fire = cal.date(bySettingHour: 19, minute: 0, second: 0, of: eveningOf) else { continue }
+            fire = min(fire, e.myTime.addingTimeInterval(-3600))
+            // Aurora forecasts arrive at short notice: if the evening heads-up time has passed, send now
+            let immediate = e.kind == .aurora && fire <= now && e.myTime > now
+            if immediate { fire = now }
+            guard immediate || fire > now, fire.timeIntervalSince(now) < 14 * 86_400, !isQuiet(fire) else { continue }
+            // Clouds forecast in both cities: only stay quiet if the forecast is sure
+            if e.myClear == false && e.herClear == false { continue }
+
+            let herTime = time(e.herTime, in: herTZ)
+            let myTime  = time(e.myTime)
+            let (title, body): (String, String) = {
+                switch e.kind {
+                case .meteor:
+                    return ("☄️ \(e.title) tonight",
+                            "Best around \(myTime) for you and \(herTime) in \(herCity). Find a dark spot and look up together.")
+                case .eclipse:
+                    return ("🌕 \(e.title) tonight",
+                            "Watch around \(myTime). It's visible in \(herCity) too, at \(herTime) there.")
+                case .aurora:
+                    return ("🌌 Aurora chance for you both",
+                            "The aurora could reach your city and \(herCity) tonight. Look around \(myTime) (\(herTime) there).")
+                }
+            }()
+            if immediate {
+                post("skyevent.\(e.key)", title: title, body: body)
+                sent.insert(e.key)
+            } else {
+                post("skyevent.\(e.key)", title: title, body: body, at: fire)
+            }
+            scheduled += 1
+        }
+        // Remember events whose heads-up has already gone out, so each fires once
+        let fired = events.filter { e in
+            let eve = cal.date(bySettingHour: 19, minute: 0, second: 0, of: e.myTime.addingTimeInterval(-12 * 3600)) ?? e.myTime
+            return min(eve, e.myTime.addingTimeInterval(-3600)) <= now
+        }.map(\.key)
+        ud.set(Array(sent.union(fired).suffix(40)), forKey: "notif.skyEventKeys")
     }
 
     // MARK: Visit countdown

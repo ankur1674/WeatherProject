@@ -48,6 +48,20 @@ enum MoonMath {
         altitude(lat: lat, lon: lon, epoch: date.timeIntervalSince1970) * 180 / .pi
     }
 
+    /// SF Symbol for a phase in the OpenWeather convention (0 new, 0.5 full).
+    static func symbolName(phase: Double) -> String {
+        switch phase {
+        case 0..<0.03, 0.97...1:  return "moonphase.new.moon"
+        case 0.03..<0.22:         return "moonphase.waxing.crescent"
+        case 0.22..<0.28:         return "moonphase.first.quarter"
+        case 0.28..<0.47:         return "moonphase.waxing.gibbous"
+        case 0.47..<0.53:         return "moonphase.full.moon"
+        case 0.53..<0.72:         return "moonphase.waning.gibbous"
+        case 0.72..<0.78:         return "moonphase.last.quarter"
+        default:                  return "moonphase.waning.crescent"
+        }
+    }
+
     /// Fraction of the disc lit (0 = new, 1 = full).
     static func illumination(at date: Date = Date()) -> Double {
         (1 - cos(2 * .pi * phase(at: date))) / 2

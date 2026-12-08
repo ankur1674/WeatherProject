@@ -738,6 +738,7 @@ struct NotificationSettingsSection: View {
     @AppStorage("partnerSkyEnabled")    private var partnerSkyEnabled    = true
     @AppStorage("partnerAlertsEnabled") private var partnerAlertsEnabled = true
     @AppStorage("skyMomentsEnabled")    private var skyMomentsEnabled    = true
+    @AppStorage("skyEventsEnabled")     private var skyEventsEnabled     = true
     @AppStorage("visitNotifEnabled")    private var visitNotifEnabled    = true
     @AppStorage("morningReportHour")    private var morningReportHour    = 8
     @StateObject private var premium  = PremiumManager.shared
@@ -800,6 +801,10 @@ struct NotificationSettingsSection: View {
             notifRow(icon: "moon.stars.fill", color: .sunGold,
                      title: "Same Sky Moments", subtitle: "Shared moonlight, sunsets and sunrises",
                      isOn: $skyMomentsEnabled)
+            RowDivider()
+            notifRow(icon: "star.fill", color: Color(red: 0.78, green: 0.70, blue: 1.0),
+                     title: "Sky Events", subtitle: "Meteor showers, eclipses and auroras you can both see",
+                     isOn: $skyEventsEnabled)
             RowDivider()
             notifRow(icon: "airplane", color: myAccent,
                      title: "Visit Countdown", subtitle: "First forecast look, the night before, the day of",

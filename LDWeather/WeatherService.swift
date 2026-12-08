@@ -384,6 +384,10 @@ class WeatherService: ObservableObject {
     @Published var herWeather: OneCallResponse?
     /// Upcoming shared-sky windows (moon / golden hour), recomputed after each fetch.
     @Published var skyMoments: [SkyMoment] = []
+    /// Meteor showers, lunar eclipses and aurora chances visible from both cities.
+    @Published var skyEvents: [SkyEvent] = []
+    /// Latest NOAA Kp forecast (cached by AuroraForecast).
+    private var auroraKp: [KpSlot] = []
     
     @Published var myAQIForecast: [AQIData] = []
     @Published var herAQIForecast: [AQIData] = []
@@ -762,6 +766,7 @@ class WeatherService: ObservableObject {
             updateLiveActivity()
             recomputeSkyMoments()
             refreshNotifications()
+            refreshAuroraForecast()
             if herReady, let id = selectedPersonID { peopleWeather[id] = patchedHerWeather }
             if people.count >= 2 { Task { await fetchPeopleWeather() } }
 
@@ -794,6 +799,8 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(stdDefaults.string(forKey: "partnerName")      ?? "Them",   forKey: "herName")
                 sharedDefaults.set(myNewWeather.daily.first?.moon_phase  ?? 0.0, forKey: "myMoonPhase")
                 sharedDefaults.set(herNewWeather.daily.first?.moon_phase ?? 0.0, forKey: "herMoonPhase")
+                sharedDefaults.set(herNewWeather.timezone, forKey: "herTimezone")
+                sharedDefaults.set(stdDefaults.bool(forKey: "use24HourClock"), forKey: "use24HourClock")
 
                 let diff     = abs(myNewWeather.current.temp - herNewWeather.current.temp)
                 let myIconStr  = getWeatherIcon(for: myNewWeather.current.weather.first?.icon  ?? "")
@@ -811,6 +818,7 @@ class WeatherService: ObservableObject {
                 sharedDefaults.set(myWeatherSource,  forKey: "myWeatherSource")
                 sharedDefaults.set(herWeatherSource, forKey: "herWeatherSource")
                 WidgetCenter.shared.reloadTimelines(ofKind: "DistanceWidget")
+                WidgetCenter.shared.reloadTimelines(ofKind: "BedsideWidget")
                 // Keep the Apple Watch complication's inputs fresh
                 WatchSync.shared.push(myLat: myLat, myLon: myLon,
                                       herLat: herLat, herLon: herLon,
@@ -1190,9 +1198,35 @@ class WeatherService: ObservableObject {
     }
 
     func recomputeSkyMoments() {
-        guard !(herLat == 0 && herLon == 0), let my = myWeather, let her = herWeather else { skyMoments = []; return }
+        guard !(herLat == 0 && herLon == 0), let my = myWeather, let her = herWeather else {
+            skyMoments = []; skyEvents = []; return
+        }
         skyMoments = SkyMoments.upcoming(myLat: myLat, myLon: myLon, herLat: herLat, herLon: herLon,
                                          myHourly: my.hourly, herHourly: her.hourly)
+        skyEvents = SkyEvents.upcoming(myLat: myLat, myLon: myLon, herLat: herLat, herLon: herLon,
+                                       kp: auroraKp,
+                                       myClear:  { WeatherService.nightClear(my,  at: $0) },
+                                       herClear: { WeatherService.nightClear(her, at: $0) })
+    }
+
+    /// Clear or mostly clear at `date`: the hourly forecast when it reaches, else that day's summary.
+    private static func nightClear(_ w: OneCallResponse, at date: Date) -> Bool? {
+        if let h = SkyMoments.isClear(w.hourly, at: date) { return h }
+        let t = date.timeIntervalSince1970
+        guard let d = w.daily.min(by: { abs($0.dt - t) < abs($1.dt - t) }), abs(d.dt - t) <= 18 * 3600,
+              let icon = d.weather.first?.icon else { return nil }
+        return icon.hasPrefix("01") || icon.hasPrefix("02")
+    }
+
+    /// Pulls NOAA's Kp forecast (cached 3 h) and re-evaluates sky events when it changes.
+    func refreshAuroraForecast() {
+        Task { @MainActor [weak self] in
+            let slots = await AuroraForecast.slots()
+            guard let self, slots != self.auroraKp else { return }
+            self.auroraKp = slots
+            self.recomputeSkyMoments()
+            self.refreshNotifications()
+        }
     }
 
     /// Re-evaluates every local notification (see SkyNotifier).
