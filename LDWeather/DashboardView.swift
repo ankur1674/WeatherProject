@@ -425,17 +425,28 @@ struct DashboardView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showFeelsLike.toggle()
             }) {
-                HStack(spacing: 4) {
+                // Drops to the icon alone when the header is short on room (never wraps)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) {
+                        Image(systemName: showFeelsLike ? "hand.raised.fill" : "thermometer.medium")
+                            .font(.system(size: 11))
+                        Text(showFeelsLike ? "Feels" : "Actual")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, 10)
                     Image(systemName: showFeelsLike ? "hand.raised.fill" : "thermometer.medium")
                         .font(.system(size: 11))
-                    Text(showFeelsLike ? "Feels" : "Actual")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .frame(width: 16)
+                        .padding(.horizontal, 7)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
+                .padding(.vertical, 7)
                 .background(SkyGlass())
                 .foregroundColor(showFeelsLike ? .sunGold : .white)
                 .clipShape(Capsule())
             }
+            .accessibilityLabel(showFeelsLike ? "Showing feels-like temperature" : "Showing actual temperature")
             // °C | °F pill
             Button(action: {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
