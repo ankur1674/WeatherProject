@@ -79,6 +79,8 @@ struct VisitCountdownCard: View {
     let onEdit:        () -> Void
 
     @AppStorage(Visit.flightKey) private var flight = ""
+    @ObservedObject private var premium = PremiumManager.shared
+    @State private var showPaywall = false
 
     private var days: Int { Visit.daysUntil(day) ?? 0 }
     private var destination: String { toPartner ? herCity : myCity }
@@ -170,16 +172,34 @@ struct VisitCountdownCard: View {
             if !flight.isEmpty {
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
                     .padding(.horizontal, 16)
-                HStack(spacing: 8) {
-                    Image(systemName: "airplane")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(partnerAccent)
-                    FlightLinkText(text: flightLine, linkColor: UIColor(partnerAccent))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Text("Tap for live status")
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                Group {
+                    if premium.isPremium && FlightConfig.isConfigured {
+                        // Premium: live status from FlightAware + travel-day Live Activity
+                        FlightStatusRow(ident: flight, day: day, accent: partnerAccent)
+                    } else {
+                        // Free: iOS's own flight card on tap
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "airplane")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(partnerAccent)
+                                FlightLinkText(text: flightLine, linkColor: UIColor(partnerAccent))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Text("Tap for status")
+                                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.5))
+                            }
+                            if !premium.isPremium && FlightConfig.isConfigured {
+                                Button { showPaywall = true } label: {
+                                    Label("Live tracking on your Lock Screen with Premium", systemImage: "lock.fill")
+                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.6))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
             }
@@ -195,6 +215,7 @@ struct VisitCountdownCard: View {
                 .stroke(LinearGradient(colors: [myAccent.opacity(0.45), partnerAccent.opacity(0.45)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1.2))
+            .sheet(isPresented: $showPaywall) { PaywallView() }
     }
 
     /// "AC 856 · Fri, Dec 12": the date helps iOS find the right flight.
