@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // MARK: - VISIT COUNTDOWN
@@ -8,6 +9,17 @@ import WidgetKit
 enum Visit {
     static let dayKey       = "visitDay"        // "" = no visit planned
     static let toPartnerKey = "visitToPartner"  // true = I travel to them
+    static let flightKey    = "visitFlight"     // e.g. "AC 856"; "" = none
+
+    /// Tidies a typed flight number: "ac856" / "AC-856" → "AC 856". Returns "" if it doesn't look like one.
+    static func normalizedFlight(_ raw: String) -> String {
+        let s = raw.uppercased().filter { $0.isLetter || $0.isNumber }
+        // 2–3 character airline code (letters, or letter+digit like "U2"), then 1–4 digits
+        guard let split = s.indices.first(where: { s[$0].isNumber && s.distance(from: s.startIndex, to: $0) >= 2 }) else { return "" }
+        let code = String(s[..<split]), number = String(s[split...])
+        guard (2...3).contains(code.count), (1...4).contains(number.count), number.allSatisfy(\.isNumber) else { return "" }
+        return "\(code) \(number)"
+    }
 
     private static func formatter(_ tz: TimeZone = .current) -> DateFormatter {
         let f = DateFormatter()
@@ -47,6 +59,7 @@ enum Visit {
         guard let shared = UserDefaults(suiteName: "group.com.ankur.LDWeather") else { return }
         shared.set(std.string(forKey: dayKey) ?? "", forKey: dayKey)
         shared.set(std.object(forKey: toPartnerKey) as? Bool ?? true, forKey: toPartnerKey)
+        shared.set(std.string(forKey: flightKey) ?? "", forKey: flightKey)
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -64,6 +77,8 @@ struct VisitCountdownCard: View {
     let myAccent:      Color
     let partnerAccent: Color
     let onEdit:        () -> Void
+
+    @AppStorage(Visit.flightKey) private var flight = ""
 
     private var days: Int { Visit.daysUntil(day) ?? 0 }
     private var destination: String { toPartner ? herCity : myCity }
@@ -86,6 +101,7 @@ struct VisitCountdownCard: View {
     private func temp(_ c: Double) -> String { "\(Int((useImperial ? c * 9 / 5 + 32 : c).rounded()))°" }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
         Button(action: {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onEdit()
@@ -146,6 +162,29 @@ struct VisitCountdownCard: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+            // Flight: outside the edit button so a tap reaches Apple's flight card
+            if !flight.isEmpty {
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+                    .padding(.horizontal, 16)
+                HStack(spacing: 8) {
+                    Image(systemName: "airplane")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(partnerAccent)
+                    FlightLinkText(text: flightLine, linkColor: UIColor(partnerAccent))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Text("Tap for live status")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 LinearGradient(colors: [myAccent.opacity(0.14), partnerAccent.opacity(0.14)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -156,8 +195,53 @@ struct VisitCountdownCard: View {
                 .stroke(LinearGradient(colors: [myAccent.opacity(0.45), partnerAccent.opacity(0.45)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1.2))
-        }
-        .buttonStyle(.plain)
+    }
+
+    /// "AC 856 · Fri, Dec 12": the date helps iOS find the right flight.
+    private var flightLine: String {
+        guard let d = Visit.date(from: day) else { return flight }
+        return "\(flight) · \(d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))"
+    }
+}
+
+// MARK: - Flight link
+// A read-only text view with iOS's flight-number data detector. Tapping the flight
+// opens Apple's own flight card (live status, gate, delays, map) over the app,
+// the same one Messages shows. The app never sees the flight data.
+struct FlightLinkText: UIViewRepresentable {
+    let text: String
+    let linkColor: UIColor
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.isScrollEnabled = false
+        tv.backgroundColor = .clear
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
+        tv.dataDetectorTypes = [.flightNumber]
+        tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return tv
+    }
+
+    func updateUIView(_ tv: UITextView, context: Context) {
+        let base = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        let font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 13) } ?? base
+        tv.attributedText = NSAttributedString(string: text, attributes: [
+            .font: font,
+            .foregroundColor: UIColor.white,
+        ])
+        tv.linkTextAttributes = [
+            .foregroundColor: linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 240
+        let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: min(width, fit.width), height: fit.height)
     }
 }
 
@@ -169,7 +253,9 @@ struct VisitEditorSheet: View {
 
     @AppStorage(Visit.dayKey)       private var visitDay  = ""
     @AppStorage(Visit.toPartnerKey) private var toPartner = true
+    @AppStorage(Visit.flightKey)    private var flight    = ""
     @Environment(\.dismiss) private var dismiss
+    @State private var flightText = ""
     @State private var date = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
     @State private var direction = true
 
@@ -192,9 +278,28 @@ struct VisitEditorSheet: View {
                         .background(Color.white.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "airplane")
+                                .foregroundColor(accent)
+                            TextField("Flight number (optional), e.g. AC 856", text: $flightText)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 15, weight: .medium, design: .rounded))
+                        }
+                        .padding(14)
+                        .background(Color.white.opacity(0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        Text(flightHint)
+                            .font(.system(size: 12, weight: .regular, design: .rounded))
+                            .foregroundColor(flightInvalid ? .orange : .white.opacity(0.5))
+                            .padding(.horizontal, 4)
+                    }
+
                     Button {
                         visitDay  = Visit.dayString(from: date)
                         toPartner = direction
+                        flight    = Visit.normalizedFlight(flightText)
                         finish()
                     } label: {
                         Text("Save Visit")
@@ -208,6 +313,7 @@ struct VisitEditorSheet: View {
                     if !visitDay.isEmpty {
                         Button(role: .destructive) {
                             visitDay = ""
+                            flight   = ""
                             finish()
                         } label: {
                             Text("Remove Visit")
@@ -230,7 +336,17 @@ struct VisitEditorSheet: View {
         .onAppear {
             if let d = Visit.date(from: visitDay), d >= Calendar.current.startOfDay(for: Date()) { date = d }
             direction = toPartner
+            flightText = flight
         }
+    }
+
+    private var flightInvalid: Bool {
+        !flightText.trimmingCharacters(in: .whitespaces).isEmpty && Visit.normalizedFlight(flightText).isEmpty
+    }
+
+    private var flightHint: String {
+        flightInvalid ? "That doesn't look like a flight number. Use the airline code and number, like AC 856."
+                      : "Tap it on the Visit card for live status, gate and delays."
     }
 
     private func finish() {
