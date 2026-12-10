@@ -698,7 +698,7 @@ class WeatherService: ObservableObject {
             // the OpenWeather key. WeatherKit and Google carry their own alerts;
             // Open-Meteo and MET Norway borrow WeatherKit's. Any legacy "open_weather"
             // preference falls through to Open-Meteo.
-            func fetchOne(lat: Double, lon: Double, source: String) async throws -> OneCallResponse {
+            func fetchFrom(lat: Double, lon: Double, source: String) async throws -> OneCallResponse {
                 switch source {
                 case "weather_kit":
                     let base = try await WeatherService.staticFetchWeatherKit(lat: lat, lon: lon)
@@ -717,6 +717,22 @@ class WeatherService: ObservableObject {
                     let model = WeatherService.shortRangeModel(lat: lat, lon: lon, country: country)
                     let base = try await WeatherService.staticFetchOpenMeteo(lat: lat, lon: lon, shortRangeModel: model)
                     return WeatherService.injectLocalMoon(into: WeatherService.withAlerts(base, await alerts), lat: lat, lon: lon)
+                }
+            }
+
+            // If the chosen source fails (e.g. a WeatherKit outage or signing problem),
+            // fall back to Open-Meteo instead of blanking the whole screen.
+            func fetchOne(lat: Double, lon: Double, source: String) async throws -> OneCallResponse {
+                guard source != "open_meteo" && source != "open_weather" else {
+                    return try await fetchFrom(lat: lat, lon: lon, source: source)
+                }
+                do {
+                    return try await fetchFrom(lat: lat, lon: lon, source: source)
+                } catch {
+                    #if DEBUG
+                    print("[WeatherService] \(source) failed (\(error)); falling back to Open-Meteo")
+                    #endif
+                    return try await fetchFrom(lat: lat, lon: lon, source: "open_meteo")
                 }
             }
 
