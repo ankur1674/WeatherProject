@@ -1,0 +1,24 @@
+name = "oursky-flights"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Re-check tracked flights every 5 minutes (the worker decides per flight whether it's due).
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Create with:  npx wrangler kv namespace create FLIGHTS   and paste the id here.
+[[kv_namespaces]]
+binding = "FLIGHTS"
+id = "PASTE_KV_NAMESPACE_ID_HERE"
+
+[vars]
+FLIGHT_PROVIDER = "flightaware"
+APNS_TEAM_ID = "KX8856QC22"
+APNS_BUNDLE_ID = "com.ankur.LDWeather"
+# APNS_KEY_ID is set below as a var too, once you have the key:
+APNS_KEY_ID = "PASTE_APNS_KEY_ID_HERE"
+
+# Secrets (never committed):  npx wrangler secret put <NAME>
+#   AEROAPI_KEY  FlightAware AeroAPI key
+#   APNS_KEY     contents of the AuthKey_XXXXXXXXXX.p8 file
+#   APP_TOKEN    any long random string; the same value goes in the app (FlightConfig.appToken)
