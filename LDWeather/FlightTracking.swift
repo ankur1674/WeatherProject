@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import ActivityKit
+import Combine
 
 // MARK: - LIVE FLIGHT TRACKING (premium)
 // The Visit card's flight, looked up through the OurSky flight worker
