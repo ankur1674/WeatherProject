@@ -10,7 +10,7 @@ import ActivityKit
 
 enum FlightConfig {
     /// Set after deploying flight-worker (`npx wrangler deploy` prints it).
-    static let workerURL = "https://oursky-flights.PASTE-SUBDOMAIN.workers.dev"
+    static let workerURL = "https://oursky-flights.ankurdeshpande10-df5.workers.dev"
     /// Must equal the worker's APP_TOKEN secret.
     static let appToken = "PASTE_APP_TOKEN"
 
